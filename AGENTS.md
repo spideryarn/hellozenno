@@ -7,6 +7,11 @@ See also:
 - `docs/DOCUMENTATION_ORGANISATION.md` - Complete documentation guide
 - `docs/reference/PROJECT_STRUCTURE.md` - Directory structure and data flow
 
+**Knowledge belongs in this repo's markdown docs, never only in Claude's memory.** Write what you
+learn into the doc that owns the subject, and signpost it from here if missing it would do harm.
+Greg, 2026-12-23: *"I don't really want important knowledge to be in the Claude memory. I want it
+to be in our markdown documents ... with appropriate links and signposts, e.g., from CLAUDE.md"*.
+
 ## Project Navigation
 
 **Core directories**:
@@ -71,10 +76,16 @@ Key points:
 - **Styling**: Bootstrap dark theme, `--hz-color-*` variables
 - **Components**: Enhanced text, DataGrid, Cards
 - **API**: Type-safe with generated routes
+- **Root-relative `/api/...` URLs work in dev and 404 in production.** Pass any path the API
+  returns through `resolveApiPath()` before giving it to the browser. See
+  `frontend/docs/BACKEND_FLASK_API_INTEGRATION.md`, "Root-relative /api URLs"
 - See: `frontend/docs/VISUAL_DESIGN_STYLING.md`, `frontend/docs/ENHANCED_TEXT.md`
 
 ### Testing
-- Backend: `pytest backend/tests/`
+- Backend: `pytest backend/tests/`, from the repo root
+- **Only one pytest run at a time.** Every session shares the `hellozenno_test` database, and two
+  runs at once give random failures in both. Check `ps aux | grep pytest` first. See
+  `backend/docs/BACKEND_TESTING.md`, "One run at a time"
 - See: `docs/reference/TESTING.md`, `backend/docs/BACKEND_TESTING.md`
 - Local test user credentials: `docs/reference/LOCAL_TEST_USERS.md`
 - Dummy Greek learner: `greek@hellozenno.com` / `hello123`. Signed up through the app's
@@ -131,6 +142,9 @@ Before unpinning `ast-types`, diff 0.16.1...0.16.3 and run `npm audit signatures
 - See: `backend/docs/DEBUGGING.md`
 
 ### Git Workflow
+- Several agent sessions may share one checkout, so the branch, HEAD and staged files can change
+  while you work. Re-run `git status -sb` and `git log --oneline -3` immediately before you commit.
+  Don't switch branches in a shared checkout: it switches for everyone.
 - Atomic commits: `git reset HEAD unwanted && git add wanted && git commit -m "type: message"`
 - See: `gjdutils/docs/instructions/GIT_COMMIT_CHANGES.md`
 
@@ -181,6 +195,6 @@ source /Users/greg/.venvs/hellozenno__backend/bin/activate
 ```
 
 Tip:
-- If port 5173 is in use, find out who holds it first with `lsof -nP -iTCP:5173 -sTCP:LISTEN` - on Greg's shared remote box it is probably another project's dev server, and killing it destroys somebody else's work. Run on 5174 instead: `cd frontend && PORT=5174 npm run dev`.
+- If port 5173 is in use, find out who holds it first with `lsof -nP -iTCP:5173 -sTCP:LISTEN` - on Greg's shared remote box it is probably another project's dev server, and killing it destroys somebody else's work. Run on 5174 instead: `cd frontend && npm run dev -- --port 5174 --strictPort` (Vite ignores a `PORT` variable), with `VITE_FRONTEND_URL=http://localhost:5174` in `.env.local` so the API accepts calls from it. The full recipe for that box is in `backend/docs/DEVOPS.md`, "Running on the shared Hetzner box".
 
 - Flask backend should auto-reload on Python changes in development, but it can occasionally get stuck. If changes don't show up, restart `./scripts/local/run_backend.sh`.

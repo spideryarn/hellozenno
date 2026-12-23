@@ -13,11 +13,26 @@ The tests are organized into the following directories:
 
 ## Test Environment Configuration
 
-- Test configuration and environment variables are managed through `.env.testing` (version controlled), e.g. `source .env.testing && pytest ...`
-- Run tests from the root directory (e.g. reference `tests/backend/test_blah.py`)
+- Test configuration and environment variables are managed through `.env.testing` (gitignored, so each machine needs its own copy), e.g. `source .env.testing && pytest ...`
+- Run tests from the repo root (e.g. `pytest backend/tests/backend/test_blah.py`), not from `backend/`. From `backend/`, `test_typescript_routes_match_flask_routes` cannot find the routes file and silently skips
 - Safety checks ensure we only connect to test databases (names must end with `_test`)
 - Test client/configuration/database, setup & teardown, fixtures etc are handled in `tests/backend/conftest.py`, `tests/frontend/conftest.py`, `pytest.ini`, and `tests/fixtures_for_tests.py`
 - Environment variables are validated using `env_config.getenv()`
+
+## One run at a time
+
+All sessions on a machine share one `hellozenno_test` database. At the start of a run,
+`tests/backend/conftest.py` drops and recreates every table, and it empties them all around each
+test. So two runs at once break each other: the failure count changes from run to run, with errors
+such as `relation "userlemma" does not exist` and foreign key violations, though nothing is wrong
+with the code.
+
+- Before trusting a result, check that nobody else is running the suite: `ps aux | grep pytest`.
+- There is nothing to repair afterwards. The next run on its own rebuilds the tables.
+- Don't reach for `./scripts/local/migrate.sh`. The test tables come from the Peewee models, not
+  from migrations, and that script migrates the **dev** database named in `.env.local`.
+- To compare before and after while others are working, use a separate git worktree with its own
+  test database (its name must end in `_test`).
 
 ## Test Utilities
 
@@ -108,6 +123,10 @@ When writing or fixing backend tests, watch for these common issues:
              return True
          monkeypatch.setattr(auth_utils, "_attempt_authentication_and_set_g", fake_attempt)
      ```
+
+   - The suite does this for every test, and also sets `g.user` before each request. So **no test
+     exercises the logged-out path** unless it registers a later `before_request` that clears
+     `g.user`.
 
 3) External services called during tests (Medium impact)
    - Never call ElevenLabs/Whisper/YouTube in tests. Use mocks from `tests/mocks/`.

@@ -23,6 +23,10 @@ files have been renamed since this doc was written:
 
 This doc holds only the part that is **Hello Zenno's own work**.
 
+**To run the app on the box**, follow
+[DEVOPS.md § Running on the shared Hetzner box](../../backend/docs/DEVOPS.md#running-on-the-shared-hetzner-box).
+It was first stood up there on 2026-09-03, after the "Outcome" below was written.
+
 ## The shape of the answer, in one paragraph
 
 `gjd-remote` will not learn anything about Hello Zenno. Per-repo variation is absorbed by committed

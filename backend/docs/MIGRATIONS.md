@@ -10,6 +10,12 @@ and that it writes to the `migratehistory` table.
 
 See also: DATABASE.md
 
+**A fresh database needs `peewee-migrate` 1.13.0.** Version 1.14.0 removed `add_columns`,
+`drop_columns` and `change_columns`, which eight of our migrations call, so they fail with
+`'Migrator' object has no attribute 'add_columns'`. `backend/requirements.txt` still allows newer
+versions, so run `pip install peewee-migrate==1.13.0` first. In new migrations use `add_fields`,
+`remove_fields` and `change_fields`, which both versions have.
+
 ## Core Principles
 
 1. **Safety First**
