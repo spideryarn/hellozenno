@@ -108,13 +108,16 @@ def check_claude():
         fail("Claude", f"{type(error).__name__}: {error}")
 
 
+# Prices in December 2026: ElevenLabs $6 for 30,000 credits, at one per character; gpt-transcribe
+# $0.0045 a minute; Claude Sonnet 5.6 $2 and $10 per million tokens in and out, and at most 1000 out
 voices = len(ELEVENLABS_VOICE_POOL)
+cost = voices * len(WORD) * 6 / 30_000 + 0.001
 print(
     f"This makes at most {voices + 2} requests:\n"
     f"  ElevenLabs ({ELEVENLABS_MODEL}): {voices}, using about {voices * len(WORD)} credits\n"
     f"  OpenAI ({audio_utils.TRANSCRIPTION_MODEL}): 1, of about a second of audio\n"
     f"  Claude ({CLAUDE_MODEL_NAME}): 1, of a few words\n"
-    "COST_LINE\n"
+    f"Expected cost: ${cost:.3f}, nearly all of it from the monthly ElevenLabs credit\n"
 )
 check_transcription(check_voices())
 check_claude()

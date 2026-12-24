@@ -113,7 +113,7 @@ The test suite fakes ElevenLabs' server but uses its real SDK and tables built f
 ELEVENLABS_LIVE_API_KEY=... pytest backend/tests/backend/test_elevenlabs_live.py
 ```
 
-Run it before a deploy that touches audio, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
+`deploy.sh` makes the same recordings with production's key (`scripts/prod/check_paid_services.py`), and stops if any voice fails. Run the test above when you change the voices, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
 
 The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so that a deploy uses the one that was tested. Voices are used by ID, so they needn't be in the account's "My Voices", but that needs a paid ElevenLabs plan.
 

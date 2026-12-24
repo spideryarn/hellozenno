@@ -17,7 +17,9 @@ So this is everything on `main` since then:
 
 ## Before
 
-1. Merge #14, then the PR with this runbook.
+Everything here can be run by anyone with the production files. None of it uses the `vercel` command. Greg runs the deploy itself.
+
+1. Merge everything that is going out, and test the result.
 2. Make a clean checkout. The usual one may hold unfinished work, and its virtualenv is too old.
 
    ```bash
@@ -34,13 +36,13 @@ So this is everything on `main` since then:
    ./scripts/prod/check_ready.sh
    ```
 
-3. Check the voices work on the account production uses. This spends about 100 characters of ElevenLabs credit.
+3. Check that ElevenLabs, OpenAI and Claude work with production's keys. It costs about 1.5 cents, and prints that first. `deploy.sh` runs it again, but it is better to find a problem now.
 
    ```bash
-   python scripts/prod/check_voices.py
+   python scripts/prod/check_paid_services.py
    ```
 
-   Every voice must work.
+   It must end "All the paid services work".
 4. Back up the database, then test the backup by restoring it into a throwaway local Postgres:
 
    ```bash
@@ -55,20 +57,15 @@ So this is everything on `main` since then:
    (cd backend && USE_LOCAL_TO_PROD=1 python -m utils.migrate migrate --dry-run)
    ```
 
-6. Write down the deployments that serve the site now, for a rollback:
-
-   ```bash
-   (cd backend && vercel inspect https://api.hellozenno.com)
-   (cd frontend && vercel inspect https://www.hellozenno.com)
-   ```
-
 ## Deploy
 
+Greg runs this. It needs `vercel login` to have been done on this machine.
+
 ```bash
-cd ~/dev/hellozenno-release && source .venv/bin/activate && ./scripts/prod/deploy.sh
+cd ~/dev/hellozenno-release && source .venv/bin/activate && BACKUP_DIR=~/dev/hellozenno/backup ./scripts/prod/release.sh
 ```
 
-It checks everything it needs, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. It stops at the first failure. Don't run anything else against production meanwhile.
+It records the two live deployments in `BACKUP_DIR`, then runs `deploy.sh`: this checks everything it needs, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Last, it checks the live site, which reads only and costs nothing. It stops at the first failure. However it ends, it says which parts have changed, with the exact command to roll each one back. Don't run anything else against production meanwhile.
 
 **What readers may notice:** very little. Vercel switches to each new version once it is built. For the few minutes between the API and the frontend, the old pages use the new API, which they can. A tab left open from before may reload in full at the next click.
 
@@ -78,22 +75,19 @@ It checks everything it needs, runs migration 049, writes the sitemaps, deploys 
 | The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
 | The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
 | The API health check | The API is new, the frontend is old | Roll back the API, or fix and run it again |
+| The check of the paid services | Nothing | Fix the one it names. For an urgent fix while a service is down, add `--skip-paid-check` |
 | The frontend deploy | The API is new, the frontend is old. They work together | `./scripts/prod/deploy_frontend.sh` |
 | The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
 
-If the connection drops and it isn't clear what went live, run the two `vercel inspect` commands again before retrying. On Vercel's free plan you can only roll back to the deployment just before the live one, so don't deploy twice over a problem: roll back first.
+If the connection drops and it isn't clear what went live, look before retrying: `(cd backend && vercel inspect https://api.hellozenno.com)` and `(cd frontend && vercel inspect https://www.hellozenno.com)`. Compare them with the file `live_before_...txt` in `BACKUP_DIR`. If you run `release.sh` twice, the earliest file has the versions from before the release. On Vercel's free plan you can only roll back to the deployment just before the live one, so don't deploy twice over a problem: roll back first.
 
 If Vercel refuses because of the commit's author, that is because GitHub makes the merge commits. Ask Greg to check that their Vercel account is linked to their GitHub one.
 
 ## After
 
-1. Run the quick checks. They read only, and cost nothing:
+1. `release.sh` has already run the quick checks. To run them again: `python3 scripts/prod/check_live_site.py`
 
-   ```bash
-   python3 scripts/prod/check_live_site.py
-   ```
-
-2. Then these, in a browser, logged in:
+2. Check these, in a browser, logged in:
 
    - [ ] Still logged in from before the deploy, or can log in, and return to the page you were on
    - [ ] "My Language" is in the profile menu
@@ -113,7 +107,7 @@ If Vercel refuses because of the commit's author, that is because GitHub makes t
 
 Each part can be rolled back alone. Any mix works, because the old API and the new one both work without the dropped column.
 
-**Frontend or API:** use the deployment you wrote down.
+**Frontend or API:** Greg runs the command that `release.sh` printed. The old deployments' IDs are also in `live_before_...txt`. Without that output:
 
 ```bash
 (cd frontend && vercel rollback <old frontend deployment>)
