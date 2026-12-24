@@ -255,8 +255,13 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/language/el/lemmas')).toBe('/language/el/lemmas');
 		expect(await location('https://elsewhere.example')).toBe('/auth/profile');
 		expect(await location('//elsewhere.example')).toBe('/auth/profile');
+		// A browser reads these two as another site as well
 		expect(await location('/\\elsewhere.example/about')).toBe('/auth/profile');
 		expect(await location('/\t/elsewhere.example/about')).toBe('/auth/profile');
+		expect(await location('/.//elsewhere.example/about')).toBe('/auth/profile');
+		expect(await location('/language/el/wordform/α?q=ά#top')).toBe(
+			'/language/el/wordform/%CE%B1?q=%CE%AC#top'
+		);
 		// Not pages: the address of a 404 page, and one that cannot be decoded
 		expect(await location('/no-such-page')).toBe('/auth/profile');
 		expect(await location('/bad%')).toBe('/auth/profile');
@@ -268,6 +273,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 				await (await get(`/auth?next=${encodeURIComponent(next)}`)).text()
 			)?.[1];
 		expect(await shown('/language/el/lemmas')).toBe('/language/el/lemmas');
+		expect(await shown('/\\elsewhere.example/about')).toBe('/auth/profile');
 		expect(await shown('/no-such-page')).toBe('/auth/profile');
 		expect(await shown('/bad%')).toBe('/auth/profile');
 	});
