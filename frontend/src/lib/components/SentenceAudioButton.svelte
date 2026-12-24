@@ -149,6 +149,7 @@
   }
 
   async function loadUrls(): Promise<{ urls: string[]; error: string | null }> {
+    const startedVersion = version;
     const info = await ensureSentenceInfo();
     if (!info) {
       return { urls: [], error: 'Failed to load audio.' };
@@ -169,6 +170,8 @@
     // one-variant sentence ever reaching the full set.
     const variantsSoFar = Array.isArray(variants) ? variants.length : 0;
     if (variantsSoFar < SENTENCE_AUDIO_SAMPLES) {
+      // Don't pay for a recording that is no longer wanted
+      if (version !== startedVersion) return { urls: [], error: null };
       const { variants: ensured, error } = await ensureVariants(sentenceSlug);
       if (!error) {
         // Only reached against a backend too old to return the variants

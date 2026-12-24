@@ -121,12 +121,15 @@
   }
 
   async function loadUrls(): Promise<{ urls: string[]; error: string | null }> {
+    const startedVersion = version;
     // 1) Get existing variants
     let variants = await fetchVariants();
     
     // 2) Ensure up to N exist if needed (best-effort, don't block playback on failure)
     const needed = LEMMA_AUDIO_SAMPLES - variants.length;
     if (needed > 0) {
+      // Don't pay for a recording that is no longer wanted
+      if (version !== startedVersion) return { urls: [], error: null };
       if (supabaseClient) {
         const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
         if (!error) {
