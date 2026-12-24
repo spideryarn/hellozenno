@@ -1,23 +1,29 @@
 /**
- * Tries the server part of the production build, as Vercel would run it. After `npm run build`:
+ * Tries the server part of the production build, as Vercel would run it. `npm run build` ends with
+ * this, on Vercel too, so a build that can't open its pages never goes live. To run only this:
  *
- *   node --no-experimental-require-module scripts/check-server-build.js
+ *   node --no-experimental-require-module check-server-build.js
  *
  * Vercel refuses require() of an ES module, which Node allows by default. So a CommonJS package that
- * does this works everywhere else, and gives a 500 on Vercel. It uses the function that Vercel gets,
- * with only the packages that were put in it, and contacts nothing.
+ * does this works everywhere else, and gives a 500 on Vercel. It uses a copy of the function that
+ * Vercel gets, away from node_modules, so a package that was left out shows up. It contacts nothing.
  */
-import { readdir } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { cp, mkdtemp, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 if (process.features.require_module) {
 	console.error('Run this with: node --no-experimental-require-module');
 	process.exit(1);
 }
 
-const app = new URL(
-	`../.vercel/output/functions/${encodeURIComponent('![-]')}/catchall.func/.svelte-kit/`,
-	import.meta.url
-);
+const copy = await mkdtemp(join(tmpdir(), 'server-build-'));
+process.on('exit', () => rmSync(copy, { recursive: true, force: true }));
+const built = fileURLToPath(new URL('.vercel/output/functions/', import.meta.url));
+await cp(join(built, '![-]/catchall.func'), copy, { recursive: true });
+const app = pathToFileURL(join(copy, '.svelte-kit/'));
 let failures = 0;
 
 async function check(name, run) {

@@ -122,7 +122,8 @@ For a worked example, with rollback, see
 
 Each part is deployed with `--skip-domain`, then given the live address with `vercel promote`. After a
 rollback, nothing goes live without that. The address of a single deployment needs a Vercel login, so
-the scripts can't check its pages before it is live.
+the scripts can't check its pages before it is live. Instead, `npm run build` ends by opening a text and
+a sentence, so a build that can't do that fails on Vercel, and never goes live.
 
 Each deployment script includes health checks to verify successful deployment. Then check the live
 site properly, in about a minute, reading only: `python3 scripts/prod/check_live_site.py`

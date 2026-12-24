@@ -66,7 +66,7 @@ BACKUP_DIR=~/dev/hellozenno/backup ~/dev/hellozenno-release/scripts/prod/release
 ```
 
 1. It checks the checkout, and that Vercel is logged in, and records the two live deployments.
-2. It runs `deploy.sh`, which checks the paid services, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Before any of that, it builds the frontend and opens a text and a sentence as Vercel would. Each part is built first, and only then given the live address. It stops at the first failure.
+2. It runs `deploy.sh`, which checks the paid services, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Before any of that, it builds the frontend and opens a text and a sentence as Vercel would. Vercel's own build does so too. Each part is built first, and only then given the live address. It stops at the first failure.
 3. It checks the live site. This reads only, and costs nothing.
 4. However it ends, it prints the commands to roll back, and which parts are new.
 
@@ -83,7 +83,7 @@ All its output is also saved in `BACKUP_DIR`. Run it somewhere that won't stop i
 | The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
 | The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
 | The API health check | The API is new, the frontend is old | Roll back the API, or fix and run it again |
-| The frontend deploy | The API is new, the frontend is old. They work together | Fix, then run `release.sh --frontend-only` |
+| The frontend deploy | The API is new, the frontend is old. They work together | Fix, then run the same command with `--frontend-only` |
 | "was built, but is not live" | That part is still the old one, unless Vercel was only slow | Look at what is live, with the commands below. If it is still the old one, run `vercel promote <the ID it gave>` in that part's folder |
 | The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
 

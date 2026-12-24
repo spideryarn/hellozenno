@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the live site after a deploy, in under a minute. Reads only, and costs nothing.
 
-    python3 scripts/prod/check_live_site.py [--built-within MINUTES]
+    python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api]
 
 Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails.
 For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
@@ -66,6 +66,11 @@ parser.add_argument(
     metavar="MINUTES",
     help="fail if the live frontend was built longer ago than this (default 120)",
 )
+parser.add_argument(
+    "--any-api",
+    action="store_true",
+    help="accept the API from before December 2026, e.g. after rolling it back",
+)
 args = parser.parse_args()
 fresh = f"deploycheck={int(time.time())}"  # so that no answer comes from a cache
 
@@ -78,6 +83,8 @@ def _():
     expect(health["status"] == "healthy", f"it says {health['status']}")
     expect(health["database"]["connected"] is True, "no database connection")
     # Versions before December 2026 also gave the database's address
+    if args.any_api:
+        return "yes"
     expect("connection_info" not in health["database"], "this is the old API")
     return "yes, and it is not the version from before December 2026"
 
@@ -170,8 +177,9 @@ def _():
     path = f"/language/el/sentence/{sentence['slug']}"
     status, _, content = fetch(f"{SITE}{path}?{fresh}")
     expect(status == 200, f"{path}: status {status}")
-    # As text, because its words may be links
-    page = html.unescape(re.sub(r"<[^>]*>", "", content.decode()))
+    # Only what a reader sees, as text, because its words may be links
+    page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
+    page = html.unescape(page)
     expect(
         "".join(sentence["text"].split()) in "".join(page.split()),
         f"{path}: the sentence is not on it",

@@ -87,7 +87,7 @@ elif read -r RECORD_API RECORD_SITE < "$RECORD" && [ "$RECORD_SITE" != "$OLD_SIT
     echo "Live before the release: $(cat "$RECORD")"
     echo "Live now:                $OLD_API $OLD_SITE"
     echo "If only the first of the two has changed, finish with:"
-    echo "  $SCRIPT --frontend-only"
+    printf '  BACKUP_DIR=%q %q --frontend-only\n' "$OUT_DIR" "$SCRIPT"
     echo "To roll back instead, see docs/plans/261224a_release_runbook.md"
     exit 1
 fi
@@ -143,5 +143,9 @@ PROBLEM="deploy.sh stopped. The reason is above"
 ./scripts/prod/deploy.sh "$@"
 step "3 of 4: Checking the live site"
 PROBLEM="The deploy finished, but the live site failed a check"
-python scripts/prod/check_live_site.py
+if [ $FRONTEND_ONLY = true ]; then
+    python scripts/prod/check_live_site.py --any-api
+else
+    python scripts/prod/check_live_site.py
+fi
 step "4 of 4: Checking that what was deployed is live"

@@ -89,13 +89,9 @@ jobs:
       - name: Unit and component tests
         run: npm run test:unit -- --run
 
-      # ENFORCING. The same build Vercel runs.
+      # ENFORCING. The same build Vercel runs. It ends by opening pages from the result, as Vercel would.
       - name: Production build
         run: npm run build
-
-      # ENFORCING. Vercel refuses require() of an ES module, so a build can pass and still give a 500.
-      - name: The built pages open as they would on Vercel
-        run: node --no-experimental-require-module scripts/check-server-build.js
 
       # ADVISORY (prettier reports 193 files needing formatting, and because
       # `lint` is `prettier --check && eslint`, eslint does not even get to run
