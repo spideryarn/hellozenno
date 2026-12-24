@@ -10,8 +10,10 @@
   import WordformCard from '$lib/components/WordformCard.svelte';
   import PhraseCard from '$lib/components/PhraseCard.svelte';
   import { goto } from '$app/navigation';
+  import { trackPresence } from '$lib/still-here';
   
   // Get parameters
+  const ifStillHere = trackPresence();
   export let data;
   const { phrase, target_language_code: languageCode, supabase, session } = data;
   
@@ -56,10 +58,10 @@
           options: { method: 'POST' }
         });
 
-        goto(`/language/${languageCode}/phrases`);
+        ifStillHere(() => goto(`/language/${languageCode}/phrases`));
       } catch (err: any) {
         console.error('Error deleting phrase:', err);
-        alert(`An error occurred while deleting the phrase: ${err.message || 'Unknown error'}`);
+        ifStillHere(() => alert(`An error occurred while deleting the phrase: ${err.message || 'Unknown error'}`));
       }
     }
   }

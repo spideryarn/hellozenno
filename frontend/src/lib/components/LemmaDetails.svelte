@@ -5,6 +5,7 @@
   import { LemmaContent, LoadingSpinner } from '$lib';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
+  import { trackPresence } from '$lib/still-here';
   import type { Lemma } from '$lib/types';
   import type { Session } from '@supabase/supabase-js';
   
@@ -13,6 +14,7 @@
   export let lemma: string | null = null;
   export let session: Session | null = null; // Auth session
   
+  const ifStillHere = trackPresence();
   let isLoading = false;
   let error: string | null = null;
   let authError = false;
@@ -90,7 +92,9 @@
       // This ensures we have fresh data from the server
       if (browser && !authError) {
         if (import.meta.env.DEV) console.log('Reloading page to show fresh lemma data');
-        setTimeout(() => window.location.reload(), 500);
+        setTimeout(() => {
+          ifStillHere(() => window.location.reload());
+        }, 500);
       }
       
       isLoading = false;

@@ -11,6 +11,7 @@
   import { onMount } from 'svelte';
   import { browser } from '$app/environment';
   import { Breadcrumbs, type BreadcrumbItem } from '$lib';
+  import { trackPresence } from '$lib/still-here';
 
   // Define a type for the lemma row data
   interface LemmaRow {
@@ -26,6 +27,7 @@
     created_by_id: string;
   }
 
+  const ifStillHere = trackPresence();
   export let data: PageData;
   
   // Destructure data for easier access
@@ -72,10 +74,10 @@
           options: { method: 'POST' }
         });
         
-        window.location.reload();
+        ifStillHere(() => window.location.reload());
       } catch (error: any) {
         console.error('Error deleting lemma (DataGrid):', error);
-        alert(`Failed to delete lemma: ${error.message || 'Unknown error'}. Please try again.`);
+        ifStillHere(() => alert(`Failed to delete lemma: ${error.message || 'Unknown error'}. Please try again.`));
       }
     }
   }
