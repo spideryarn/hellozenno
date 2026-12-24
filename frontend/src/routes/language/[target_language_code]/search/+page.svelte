@@ -1,10 +1,7 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import { goto } from '$app/navigation';
-  import { unifiedSearch } from '$lib/api';
   import { getLoginUrl } from '$lib/navigation';
   import type { SearchResult } from '$lib/types';
-  import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { SITE_NAME } from '$lib/config';
   import { truncate } from '$lib/utils';
@@ -12,15 +9,17 @@
   import { Breadcrumbs, type BreadcrumbItem } from '$lib';
   
   export let data: PageData;
-  // Get supabase client from data prop (passed from +layout.ts)
-  $: supabase = data.supabase;
-  
-  let query = data.query || '';
-  let result: SearchResult | null = data.initialResult || null;
-  // Normalize possibly undefined values for strict typing
-  const targetLanguageCode = data.target_language_code ?? '';
-  const langName = data.langName ?? 'Language';
-  let loading = false;
+  $: query = data.query;
+  $: targetLanguageCode = data.target_language_code;
+  $: langName = data.langName ?? 'Language';
+  // The server has already searched. Searching here too would ask the AI twice
+  $: result = (data.initialResult ?? {
+    status: 'empty_query',
+    query: '',
+    target_language_code: targetLanguageCode,
+    target_language_name: langName,
+    data: {}
+  }) as SearchResult;
 
   // Breadcrumb items
   $: breadcrumbItems = [
@@ -29,88 +28,6 @@
     { label: langName ?? targetLanguageCode, href: `/language/${targetLanguageCode}/sources` },
     { label: 'Search' }
   ] as BreadcrumbItem[];
-  
-  // Ensure query is properly set from URL on mount and perform search if needed
-  // Extract the query from the URL parameter
-  $: urlQuery = $page.url.searchParams.get('q') || '';
-  
-  // Update local query when URL changes
-  $: query = urlQuery;
-  
-  // Track query changes to trigger search
-  $: {
-    if (urlQuery) {
-      // If we have a query parameter but no valid search result, perform the search
-      if (!result || result.status === 'empty_query' || result.query !== urlQuery) {
-        handleClientSearch(urlQuery);
-      }
-    } else if (!result) {
-      // If no query and no result, show empty state
-      result = {
-        status: 'empty_query',
-        query: '',
-        target_language_code: targetLanguageCode,
-        target_language_name: langName,
-        data: {}
-      };
-    }
-  }
-  
-  // This is a client-side search function to be used only when needed
-  // (like when the user navigates directly to the page with a query parameter
-  // or when the URL changes due to client-side navigation)
-  async function handleClientSearch(searchQuery: string) {
-    // Skip if query is empty or hasn't changed and we already have results
-    if (!searchQuery.trim() || (result?.query === searchQuery && result?.status !== 'empty_query')) {
-      return;
-    }
-    
-    // If not logged in, redirect to auth page immediately
-    if (!data.session) {
-      goto(getLoginUrl($page.url));
-      return;
-    }
-    
-    loading = true;
-    
-    try {
-      // Use the supabase client from the data prop
-      result = await unifiedSearch(supabase, targetLanguageCode, searchQuery);
-      
-      // Handle direct navigation for single matches
-      if (result.status === 'redirect') {
-        goto(`/language/${targetLanguageCode}/wordform/${encodeURIComponent(result.data.wordform)}`);
-      } else if (result.status === 'found') {
-        const wordform = result.data.wordform_metadata.wordform;
-        const lemma = result.data.wordform_metadata.lemma;
-        
-        if (wordform === lemma) {
-          goto(`/language/${targetLanguageCode}/lemma/${encodeURIComponent(lemma)}`);
-        } else {
-          goto(`/language/${targetLanguageCode}/wordform/${encodeURIComponent(wordform)}`);
-        }
-      }
-    } catch (error: any) {
-      console.error('Client-side search error:', error);
-      
-      // Check if this is an authentication error (401)
-      if (error.status === 401) {
-        goto(getLoginUrl($page.url));
-        return;
-      }
-      
-      result = {
-        status: 'error',
-        query: searchQuery,
-        target_language_code: targetLanguageCode,
-        target_language_name: langName,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        data: {}
-      };
-    } finally {
-      loading = false;
-    }
-  }
 </script>
 
 <svelte:head>
@@ -142,15 +59,6 @@
            class="btn btn-primary mt-2">
           Log in to Search
         </a>
-      </div>
-    {/if}
-    
-    {#if loading}
-      <div class="d-flex justify-content-center my-4">
-        <div class="spinner-border text-primary" role="status">
-          <span class="visually-hidden">Loading...</span>
-        </div>
-        <p class="ms-3">Searching for "{query}"...</p>
       </div>
     {/if}
   </div>

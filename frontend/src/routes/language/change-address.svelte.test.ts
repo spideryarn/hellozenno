@@ -8,6 +8,7 @@ import Lemma from './[target_language_code]/lemma/[lemma]/+page.svelte';
 import Lemmas from './[target_language_code]/lemmas/+page.svelte';
 import Phrase from './[target_language_code]/phrase/[slug]/+page.svelte';
 import Phrases from './[target_language_code]/phrases/+page.svelte';
+import Search from './[target_language_code]/search/+page.svelte';
 import Sentences from './[target_language_code]/sentences/+page.svelte';
 import Wordform from './[target_language_code]/wordform/[wordform]/+page.svelte';
 import Wordforms from './[target_language_code]/wordforms/+page.svelte';
@@ -126,5 +127,27 @@ it('a link from a list to a word opens it once, so asks for its details once', a
 	expect(
 		fetch.mock.calls.filter(([url]) => url.endsWith('/lemma/el/lemma/first/metadata'))
 	).toHaveLength(1);
+	vi.unstubAllGlobals();
+});
+
+it('a second search shows what the server found, and does not search again', async () => {
+	const fetch = vi.fn(() => new Promise<Response>(() => {}));
+	vi.stubGlobal('fetch', fetch);
+	const found = (query: string) => {
+		const base = props(Search, 'el', ''); // the parameters stay the same, so the component does too
+		const initialResult = { status: 'invalid', query, data: {} };
+		return { ...base, data: { ...base.data, query, initialResult } };
+	};
+	const show = (query: string) => {
+		const { url, ...rest } = address('el', 'search');
+		page.set({ ...rest, url: new URL(`?q=${query}`, url) });
+	};
+	show('first');
+	const { rerender } = render(PageInLayout, found('first'));
+	await screen.findByText(/"first" did not match/);
+	void rerender(found('second'));
+	show('second');
+	await screen.findByText(/"second" did not match/);
+	expect(fetch).not.toHaveBeenCalled();
 	vi.unstubAllGlobals();
 });
