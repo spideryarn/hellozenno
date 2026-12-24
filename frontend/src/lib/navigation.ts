@@ -34,13 +34,14 @@ export type PageType =
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { goto } from '$app/navigation';
+import { match } from '$app/paths';
 import { apiFetch } from './api';
 import { RouteName } from './generated/routes';
 
 /**
  * Handles post-authentication redirection based on user profile
  * If the user has a target language set, redirects to that language's sources page
- * Otherwise, falls back to the provided URL
+ * Otherwise, falls back to the provided URL, or to the profile page if that is not a page of ours
  * 
  * @param supabaseClient The Supabase client instance
  * @param fallbackUrl URL to redirect to if no target language is set
@@ -50,30 +51,30 @@ export async function redirectBasedOnProfile(
   supabaseClient: SupabaseClient | null,
   fallbackUrl: string
 ): Promise<void> {
-  if (!supabaseClient) {
-    await goto(fallbackUrl);
-    return;
+  let destination = fallbackUrl;
+
+  if (supabaseClient) {
+    try {
+      const profile = await apiFetch({
+        supabaseClient,
+        routeName: RouteName.PROFILE_API_GET_CURRENT_PROFILE_API,
+        params: {},
+        options: { method: 'GET' }
+      });
+
+      // If user has a target language set, redirect to sources page
+      if (profile && profile.target_language_code) {
+        destination = getPageUrl('sources', { target_language_code: profile.target_language_code });
+      }
+    } catch (err) {
+      // Keep the original redirect if profile fetch fails
+      console.error('Error fetching profile for redirection:', err);
+    }
   }
 
-  try {
-    const profile = await apiFetch({
-      supabaseClient,
-      routeName: RouteName.PROFILE_API_GET_CURRENT_PROFILE_API,
-      params: {},
-      options: { method: 'GET' }
-    });
-    
-    // If user has a target language set, redirect to sources page
-    if (profile && profile.target_language_code) {
-      await goto(getPageUrl('sources', { target_language_code: profile.target_language_code }));
-    } else {
-      await goto(fallbackUrl);
-    }
-  } catch (err) {
-    // Fall back to the original redirect if profile fetch fails
-    console.error('Error fetching profile for redirection:', err);
-    await goto(fallbackUrl);
-  }
+  // goto() rejects for a path that is not one of our pages, which would look like a failed login.
+  // It happens after "Login" on a 404 page, whose own address becomes the fallback.
+  await goto((await match(destination)) ? destination : '/auth/profile');
 }
 export function getPageUrl(
   page: PageType,

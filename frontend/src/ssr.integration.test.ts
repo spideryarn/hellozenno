@@ -187,11 +187,13 @@ describe('server loading', { timeout: 60_000 }, () => {
 		const html = await response.text();
 
 		expect(response.status).toBe(200);
-		// The rendered text went through sanitizeHtml ...
-		expect(html).toContain('<span class="word" data-word="ok">ok</span>');
+		// The rendered text went through sanitizeHtml: nothing is left of the tag, handler or scheme ...
+		const rendered = /<div class="hz-foreign-text[^"]*">([\s\S]*?)<\/div>/.exec(html)?.[1];
+		expect(rendered?.replace(/<!--.*?-->/g, '').trim()).toBe(
+			'<span class="word" data-word="ok">ok</span><a rel="noopener noreferrer">x</a>'
+		);
 		// ... and the copy serialized for the browser cannot close its own script tag.
 		expect(html).not.toContain('<script>window.pwned');
-		expect(html).not.toContain('<img src=x');
 		expect(html).toContain('&lt;/script');
 	});
 

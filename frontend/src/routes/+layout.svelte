@@ -2,7 +2,7 @@
   // Import necessary functions and stores
   import { onMount, setContext } from 'svelte';
   import { invalidateAll } from '$app/navigation'; // Use invalidateAll for simplicity
-  import { page } from '$lib/page-store'; 
+  import { page } from '$lib/page-store';
   import type { LayoutData } from './$types'; // Import the type for LayoutData
   import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
   import { SITE_NAME, TAGLINE, CONTACT_EMAIL } from '$lib/config'; // Added Import

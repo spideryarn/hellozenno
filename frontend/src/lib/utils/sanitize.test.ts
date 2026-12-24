@@ -113,6 +113,7 @@ describe('sanitizeHtml', () => {
 				}
 			}
 			expect(document.head.children).toHaveLength(0);
+			expect(document.body.attributes).toHaveLength(0);
 		});
 
 		it('gives every link a safe rel, whatever the input asked for', () => {
