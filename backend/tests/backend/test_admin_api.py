@@ -66,12 +66,27 @@ def test_users_can_be_sorted_by_language(get_users):
         assert listed == sorted(languages, reverse=direction == "desc")
 
 
-@pytest.mark.parametrize("step", ["count", "paginate"])
-def test_a_list_that_cannot_be_read_is_an_error(get_users, monkeypatch, step):
-    def fail(*args, **kwargs):
-        raise RuntimeError("the database went away")
+def test_users_with_different_dates_are_listed_by_date(get_users):
+    for user_id, day in zip(USER_IDS, (3, 5, 1, 4, 2)):
+        AuthUser.update(created_at=datetime(2026, 1, day)).where(
+            AuthUser.id == user_id
+        ).execute()
+    oldest_first = [USER_IDS[n] for n in (2, 4, 0, 3, 1)]
+    assert ids(get_users(sortField="created_at", sortDir="asc")) == oldest_first
+    assert ids(get_users()) == oldest_first[::-1]
 
-    monkeypatch.setattr("peewee.ModelSelect." + step, fail)
+
+@pytest.mark.parametrize("query", ["COUNT(", "LIMIT"])
+def test_a_list_that_cannot_be_read_is_an_error(get_users, monkeypatch, query):
+    database = AuthUser._meta.database
+    execute_sql = database.execute_sql
+
+    def fail(sql, *args, **kwargs):
+        if query in sql and '"users"' in sql:
+            raise RuntimeError("the database went away")
+        return execute_sql(sql, *args, **kwargs)
+
+    monkeypatch.setattr(database, "execute_sql", fail)
     response = get_users()
     assert response.status_code == 500
     assert "went away" not in response.get_data(as_text=True)
