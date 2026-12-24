@@ -71,11 +71,11 @@ It records the two live deployments in `BACKUP_DIR`, then runs `deploy.sh`: this
 
 | If it stops at | What has changed | What to do |
 | --- | --- | --- |
-| "Not ready to deploy" | Nothing | Fix what it lists, run it again |
+| "Not ready to deploy", or "Couldn't look up the deployment" | Nothing | Fix what it says, run it again |
+| The check of the paid services | Nothing | Fix the one it names. For an urgent fix while a service is down, add `--skip-paid-check` |
 | The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
 | The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
 | The API health check | The API is new, the frontend is old | Roll back the API, or fix and run it again |
-| The check of the paid services | Nothing | Fix the one it names. For an urgent fix while a service is down, add `--skip-paid-check` |
 | The frontend deploy | The API is new, the frontend is old. They work together | `./scripts/prod/deploy_frontend.sh` |
 | The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
 
