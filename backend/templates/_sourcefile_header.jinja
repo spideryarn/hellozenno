@@ -60,14 +60,6 @@
             </a>
             {% endif %}
         </li>
-        <li class="button-group">
-            <a href="{{ url_for('sourcefile_views.process_sourcefile_vw', target_language_code=target_language_code, sourcedir_slug=sourcedir_slug, sourcefile_slug=sourcefile_slug) }}" class="button">
-                Process this text
-            </a>
-            {# <button onclick="processIndividualWords()" class="button">
-                Process individual words
-            </button> #}
-        </li>
         {% if sourcefile_entry.text_target %}
         <li class="button-group">
             <a href="{{ url_for('flashcard_views.flashcard_landing_vw', target_language_code=target_language_code, sourcefile=sourcefile_slug) }}" class="button">
