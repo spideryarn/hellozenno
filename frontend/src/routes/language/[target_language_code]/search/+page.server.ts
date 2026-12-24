@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
                     if (searchResult.status === 'redirect') {
                         // Handle explicit redirect status
                         return {
-                            redirect: `/language/${target_language_code}/wordform/${searchResult.data.redirect_to}`
+                            redirect: `/language/${target_language_code}/wordform/${encodeURIComponent(searchResult.data.wordform)}`
                         };
                     } else if (searchResult.status === 'found') {
                         // For exact matches:

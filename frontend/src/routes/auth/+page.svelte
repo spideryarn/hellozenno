@@ -2,7 +2,8 @@
     import type { PageData } from './$types';
     // Remove direct import of supabase client
     // import { supabase } from '$lib/supabaseClient'; 
-    import { goto } from '$app/navigation';
+    import { onMount } from 'svelte';
+    import { goto, invalidateAll } from '$app/navigation';
     import { AuthApiError } from '@supabase/supabase-js';
     import type { SupabaseClient } from '@supabase/supabase-js'; // Import type
     import { SITE_NAME } from '$lib/config';
@@ -13,6 +14,12 @@
 
     // Need to update supabase when data changes (e.g., after SSR)
     $: supabase = data.supabase;
+
+    // The server shows this page only to a reader it takes to be signed out. If the browser still has
+    // a session, it is out of date, and so is the header
+    onMount(() => {
+        if (data.session) invalidateAll();
+    });
 
     let email = '';
     let password = '';

@@ -25,7 +25,7 @@ export const load: LayoutServerLoad = async ({ locals: { session, user, supabase
       const resp = await fetch(`${API_BASE_URL}/api/admin/whoami`, { headers, method: 'GET' });
       if (resp.ok) {
         const json = await resp.json().catch(() => ({ is_admin: false }));
-        is_admin = !!json?.is_admin;
+        is_admin = json?.is_admin === true;
       } else if (resp.status === 403) {
         is_admin = false;
       } else {

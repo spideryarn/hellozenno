@@ -81,11 +81,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         } else if (apiResult && apiResult.status === "redirect") {
             // Should redirect to another wordform
             // This is now only used as a fallback
-            if (import.meta.env.DEV) console.log(`[Wordform Page Server] Redirecting to: ${apiResult.data.redirect_to}`);
+            if (import.meta.env.DEV) console.log(`[Wordform Page Server] Redirecting to: ${apiResult.data.wordform}`);
             throw redirect(
                 302,
                 `/language/${target_language_code}/wordform/${
-                    encodeURIComponent(apiResult.data.redirect_to)
+                    encodeURIComponent(apiResult.data.wordform)
                 }`,
             );
         } else if (apiResult && apiResult.status === "invalid") {

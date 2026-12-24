@@ -18,7 +18,9 @@ async function isAdmin(accessToken: string): Promise<boolean | null> {
   return null;
 }
 
-export const load: LayoutServerLoad = async ({ locals: { session, user } }) => {
+export const load: LayoutServerLoad = async ({ url, locals: { session, user } }) => {
+  void url.pathname; // Reading it makes SvelteKit run this check again on each admin page
+
   if (!session || !user) redirect(307, '/auth?next=/admin');
 
   // Not a redirect to login: that page sends a signed-in reader straight back here

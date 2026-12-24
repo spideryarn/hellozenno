@@ -1,4 +1,4 @@
-import type { PageLoad } from './$types';
+import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 
 const AUTH_PATH = '/auth';
@@ -22,12 +22,13 @@ function destinationAfterLogin(next: string | null, origin: string): string {
     return url.pathname + url.search + url.hash;
 }
 
-export const load = (async ({ url, parent }) => {
-    const { session } = await parent();
+// On the server, because a browser with an open tab can still hold a session that has since been
+// rejected. It would send the reader back to a page that sends them here again.
+export const load: PageServerLoad = async ({ url, locals: { session, user } }) => {
     const nextUrl = destinationAfterLogin(url.searchParams.get('next'), url.origin);
 
     // If user is already logged in, redirect them
-    if (session) redirect(303, nextUrl);
+    if (session && user) redirect(303, nextUrl);
 
-    return { session, nextUrl };
-}) satisfies PageLoad;
+    return { nextUrl };
+};

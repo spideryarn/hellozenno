@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 
 const goto = vi.hoisted(() => vi.fn());
-vi.mock('$app/navigation', () => ({ goto }));
+const invalidateAll = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto, invalidateAll }));
 
 import AuthPage from './+page.svelte';
 
@@ -42,6 +43,20 @@ describe('login and signup', () => {
 		await waitFor(() => expect(goto).toHaveBeenCalled());
 		expect(goto.mock.calls).toEqual([[nextUrl]]);
 		expect(fetch).not.toHaveBeenCalled();
-		expect(auth.signInWithPassword).toHaveBeenCalledTimes(heading === 'Login' ? 1 : 0);
+		const [used, unused] =
+			heading === 'Login'
+				? [auth.signInWithPassword, auth.signUp]
+				: [auth.signUp, auth.signInWithPassword];
+		expect(used.mock.calls).toEqual([
+			[{ email: 'reader@example.test', password: 'not-a-real-one' }]
+		]);
+		expect(unused).not.toHaveBeenCalled();
+	});
+
+	it('reloads the page data only when the browser still has a session the server rejected', () => {
+		render(AuthPage, { data: { nextUrl: '/', session: null, supabase: null } as never });
+		expect(invalidateAll).not.toHaveBeenCalled();
+		render(AuthPage, { data: { nextUrl: '/', session, supabase: null } as never });
+		expect(invalidateAll).toHaveBeenCalledTimes(1);
 	});
 });

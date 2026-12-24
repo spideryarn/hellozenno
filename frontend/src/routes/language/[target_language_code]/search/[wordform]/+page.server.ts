@@ -1,4 +1,4 @@
-import { error, isRedirect, redirect } from "@sveltejs/kit";
+import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { getWordformWithSearch } from "$lib/api";
 import type { SearchResult } from "$lib/types";
@@ -23,11 +23,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             }
             throw redirect(302, `/language/${target_language_code}/wordform/${encodeURIComponent(apiResponse.data.wordform_metadata.wordform)}`);
         } else if (apiResponse.status === 'redirect') {
-            if (!apiResponse.data || !apiResponse.data.redirect_to) {
-                console.error("Search 'redirect' status received, but redirect_to field is missing in data:", apiResponse);
+            if (!apiResponse.data || !apiResponse.data.wordform) {
+                console.error("Search 'redirect' status received, but wordform field is missing in data:", apiResponse);
                 throw error(500, "Search redirect error: Missing redirect target.");
             }
-            throw redirect(302, `/language/${target_language_code}/wordform/${encodeURIComponent(apiResponse.data.redirect_to)}`);
+            throw redirect(302, `/language/${target_language_code}/wordform/${encodeURIComponent(apiResponse.data.wordform)}`);
         } else if (apiResponse.status === 'multiple_matches' || apiResponse.status === 'invalid'){
             // For these statuses, the API response's 'data' field contains the details.
             // We need to construct the SearchResult object for the page.
@@ -57,7 +57,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             };
         }
     } catch (err) {
-        if (isRedirect(err)) throw err;
+        if (isRedirect(err) || isHttpError(err)) throw err;
         console.error(`Error on search page for '${wordform}':`, err);
         const fallbackErrorResult: SearchResult = {
             status: 'error',

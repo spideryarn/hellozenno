@@ -83,13 +83,13 @@ This document outlines the authentication flow implemented in the SvelteKit fron
     - Error handling includes special cases for 401 responses with authentication-related flags.
 
 5.  **Data Loading & Auth Checks:**
-    - If Supabase rejects the session in the cookie, `hooks.server.ts` swaps `locals.supabase` for a signed-out client, so nothing later in that request can send the old token.
+    - If Supabase rejects the session in the cookie, `hooks.server.ts` swaps `locals.supabase` for a signed-out client, so nothing later in that request is authorized with the old token.
     - Protected routes (like `/auth/profile`) use server `load` functions that:
         - Access the server Supabase client via `locals.supabase`.
         - Check `locals.session` / `locals.user` to verify authentication.
         - Perform redirects (`throw redirect(...)`) if the user is not authenticated but tries to access a protected page.
         - Pass the `locals.supabase` client to API helper functions from `src/lib/api.ts`.
-    - Admin area: `/admin/+layout.server.ts` always calls `GET /api/admin/whoami` on the backend using the server Supabase client. Signed-out visitors are redirected to `/auth?next=/admin`, non-admins get a 403, and a check that fails gives a 503: nobody is let in without a clear yes. The root `+layout.server.ts` also calls `whoami` for convenience and sets `data.is_admin`.
+    - Admin area: `/admin/+layout.server.ts` always calls `GET /api/admin/whoami` on the backend using the server Supabase client. Signed-out visitors are redirected to `/auth?next=/admin`, non-admins get a 403, and a check that fails gives a 503: nobody is let in without a clear yes. The check runs again on each admin page. The root `+layout.server.ts` also calls `whoami` for convenience and sets `data.is_admin`.
 
 6.  **Client-Side Auth Operations (`src/routes/auth/+page.svelte`):**
     - The main auth page handles both login and signup.
@@ -97,7 +97,7 @@ This document outlines the authentication flow implemented in the SvelteKit fron
     - It accesses the browser Supabase client instance from the `data` prop (passed down from `+layout.ts`).
     - Uses this `data.supabase` instance to call Supabase methods like `auth.signInWithPassword()`, `auth.signUp()`.
     - It implements proper error handling for various error types (invalid credentials, already exists, etc.).
-    - After login or signup, the user goes back to the page they were on (`next`, which `+page.ts` only accepts if it is on this site), or to `/auth/profile` if there is none.
+    - After login or signup, the user goes back to the page they were on (`next`, which `+page.server.ts` only accepts if it is on this site), or to `/auth/profile` if there is none.
 
 7.  **Profile Management (`src/routes/auth/profile/`):**
     - Protected route that requires authentication.
