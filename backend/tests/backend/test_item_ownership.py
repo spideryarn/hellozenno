@@ -872,15 +872,9 @@ def test_a_sentence_cannot_be_renamed_to_an_existing_one(
     assert row(items["sentence"]) == before
 
 
-@pytest.mark.parametrize("just_taken", [False, True])
 @pytest.mark.parametrize("action", ["rename", "move"])
-def test_a_file_cannot_take_the_address_of_another(
-    client, items, sign_in, monkeypatch, action, just_taken
-):
+def test_a_file_cannot_take_the_address_of_another(client, items, sign_in, action):
     sign_in(is_admin=True)
-    if just_taken:
-        # As when a file is moved and renamed at once, so that each finds its name free
-        monkeypatch.setattr(sourcefile_api, "name_is_taken", lambda *args: False)
     file, folder = items["sourcefile"], items["sourcedir"]
     target = folder if action == "rename" else items["empty_dir"]
     Sourcefile.update(filename="ciao.txt", slug="ciao-txt").where(
@@ -914,6 +908,37 @@ def test_the_folder_is_locked_while_a_file_is_renamed(
     response = call(client, sourcefile_api.rename_sourcefile_api, items)
     assert response.status_code == 200
     assert blocked == [True]
+
+
+@pytest.mark.parametrize("meanwhile", ["moved", "renamed"])
+def test_a_file_that_somebody_else_has_just_changed(
+    client, items, sign_in, monkeypatch, meanwhile
+):
+    """A rename must not take a name in the new folder, which nobody has locked for it."""
+    sign_in(is_admin=True)
+    file, folder, target = items["sourcefile"], items["sourcedir"], items["empty_dir"]
+    lock = sourcefile_api.lock_sourcedir
+
+    def change_first(sourcedir):
+        with psycopg2.connect(DATABASE_URL.get_secret_value()) as other, other.cursor() as c:
+            if meanwhile == "moved":
+                c.execute("UPDATE sourcefile SET sourcedir_id = %s", (target.id,))
+            else:
+                c.execute("UPDATE sourcefile SET filename = 'new.txt', slug = 'new-txt'")
+        return lock(sourcedir)
+
+    monkeypatch.setattr(sourcefile_api, "lock_sourcedir", change_first)
+    before = row(file)
+    url = f"/api/lang/sourcefile/el/{folder.slug}/{file.slug}"
+    if meanwhile == "moved":
+        response = client.put(f"{url}/rename", json={"new_name": "mine"})
+        assert response.status_code == 404
+        assert row(file) == {**before, "sourcedir": target.id}
+    else:
+        response = client.put(f"{url}/move", json={"new_sourcedir_slug": target.slug})
+        assert response.status_code == 200
+        assert response.get_json()["new_sourcefile_slug"] == "new-txt"
+        assert (row(file)["slug"], row(file)["sourcedir"]) == ("new-txt", target.id)
 
 
 def test_a_generated_file_gets_a_free_address(client, items, sign_in, monkeypatch):

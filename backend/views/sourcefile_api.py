@@ -44,6 +44,7 @@ from utils.sourcedir_utils import (
     add_sourcefile,
     name_is_taken,
     lock_sourcedir,
+    lock_sourcefile,
 )
 from utils.sourcefile_utils import (
     _get_sourcefile_entry,
@@ -487,6 +488,7 @@ def move_sourcefile_api(
                 new_sourcedir_entry = lock_sourcedir(new_sourcedir_entry)
             except DoesNotExist:
                 return jsonify({"error": "Target directory not found"}), 404
+            sourcefile_entry = lock_sourcefile(sourcefile_entry)
 
             # Check if a file with the same filename already exists in the new sourcedir
             if name_is_taken(new_sourcedir_entry, sourcefile_entry.filename):
@@ -516,14 +518,6 @@ def move_sourcefile_api(
 
     except DoesNotExist:
         return jsonify({"error": "File not found"}), 404
-    except IntegrityError:
-        # It was renamed meanwhile
-        return (
-            jsonify(
-                {"error": "A file with this name already exists in the target directory"}
-            ),
-            409,
-        )
     except Exception as e:
         current_app.logger.error(f"Error moving sourcefile: {str(e)}")
         return jsonify({"error": safe_error_message(e, "move sourcefile")}), 500
@@ -642,10 +636,11 @@ def rename_sourcefile_api(
         sourcedir_entry = _get_sourcedir_entry(target_language_code, sourcedir_slug)
 
         with Sourcedir._meta.database.atomic():  # type: ignore
+            sourcedir_entry = lock_sourcedir(sourcedir_entry)
+            sourcefile_entry = lock_sourcefile(sourcefile_entry)
+
             # Check if a file with the new name already exists
-            if name_is_taken(
-                lock_sourcedir(sourcedir_entry), new_name, sourcefile_entry
-            ):
+            if name_is_taken(sourcedir_entry, new_name, sourcefile_entry):
                 return jsonify({"error": "A file with this name already exists"}), 409
 
             # Update the filename - this will trigger slug regeneration in save()
@@ -656,9 +651,6 @@ def rename_sourcefile_api(
 
     except DoesNotExist:
         return jsonify({"error": "File not found"}), 404
-    except IntegrityError:
-        # It was moved meanwhile
-        return jsonify({"error": "A file with this name already exists"}), 409
     except Exception as e:
         return jsonify({"error": safe_error_message(e, "rename sourcefile")}), 500
 

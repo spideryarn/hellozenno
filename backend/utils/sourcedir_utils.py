@@ -40,6 +40,23 @@ def lock_sourcedir(sourcedir: Sourcedir) -> Sourcedir:
     )
 
 
+def lock_sourcefile(sourcefile: Sourcefile) -> Sourcefile:
+    """Lock a file for the rest of the transaction, and get it as it is now.
+
+    Lock the folder that it will be in first. Raises DoesNotExist if the file has been deleted or
+    moved since it was looked up.
+    """
+    return (
+        Sourcefile.select_metadata()
+        .where(
+            Sourcefile.id == sourcefile.id,  # type: ignore
+            Sourcefile.sourcedir == sourcefile.sourcedir_id,  # type: ignore
+        )
+        .for_update()
+        .get()
+    )
+
+
 def add_sourcefile(sourcedir: Sourcedir, **values) -> Sourcefile:
     """Create a file in a folder that is still there, and still in the same language."""
     with Sourcedir._meta.database.atomic():  # type: ignore
