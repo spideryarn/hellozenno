@@ -226,32 +226,6 @@ def select_random_voices(n: int, exclude: set[str] | None = None) -> list[str]:
     return random.sample(available, n)
 
 
-def _is_duplicate_variant_error(exc: Exception) -> bool:
-    """True only when an insert failed because the same voice already exists.
-
-    Match the driver's SQLSTATE for unique_violation (23505), not peewee's
-    IntegrityError: peewee maps foreign-key violations to IntegrityError too, so
-    treating that class as "already there" would swallow a genuine failure to
-    persist and report it to the caller as success.
-
-    Note that neither audio table currently declares a uniqueness constraint on
-    (entity, voice_name), so in practice this cannot fire and the check-then-insert
-    above is the only guard against a concurrent duplicate. This stays as the
-    correct classifier for when that constraint is added; until then a race
-    inserts a duplicate row rather than raising.
-    """
-    seen: set[int] = set()
-    current: BaseException | None = exc
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-        if getattr(current, "pgcode", None) == "23505":
-            return True
-        # Peewee 3.18 re-raises inside a context manager, which puts the driver
-        # error in __context__ rather than __cause__. Walk both.
-        current = current.__cause__ or current.__context__
-    return False
-
-
 def _build_metadata(voice_name: str, settings: Optional[dict[str, Any]] = None) -> dict:
     return {
         "provider": DEFAULT_AUDIO_PROVIDER,
@@ -376,8 +350,6 @@ def _ensure_audio_variants(
                 )
                 created += 1
         except Exception as e:
-            if _is_duplicate_variant_error(e):
-                continue
             # Pass the error as an argument, never in an f-string: with keyword arguments,
             # loguru treats braces in the message as placeholders and crashes
             logger.opt(exception=True).error(

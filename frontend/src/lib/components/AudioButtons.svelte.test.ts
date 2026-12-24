@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { API_BASE_URL } from '$lib/config';
 import LemmaAudioButton from './LemmaAudioButton.svelte';
 import SentenceAudioButton from './SentenceAudioButton.svelte';
 
@@ -10,12 +11,15 @@ const supabaseClient = {
 
 const VARIANTS = [1, 2, 3].map((id) => ({ id, url: `/audio?variant_id=${id}` }));
 
+let requests: string[];
 let ensure: { status: number; body: unknown };
 let play: Mock<(src: string) => Promise<void>>;
 
 beforeEach(() => {
   play = vi.fn();
+  requests = [];
   vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(url);
     const { status, body } = url.includes('/audio/ensure') ? ensure : { status: 200, body: [] };
     return new Response(JSON.stringify(body), {
       status,
@@ -27,7 +31,7 @@ beforeEach(() => {
     'Audio',
     class {
       onended: (() => void) | null = null;
-      constructor(public src: string) {}
+      src = '';
       play() {
         return play(this.src).then(() => this.onended?.());
       }
@@ -58,6 +62,8 @@ describe.each([
     play.mockResolvedValue(undefined);
     await press();
     await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    // On the API's own domain: the frontend's has no /api in production
+    expect(play.mock.calls.flat().sort()).toEqual(VARIANTS.map((v) => API_BASE_URL + v.url));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -80,5 +86,16 @@ describe.each([
     play.mockRejectedValue(new DOMException('blocked', 'NotAllowedError'));
     await press();
     expect((await screen.findByRole('alert')).textContent).toContain('press again');
+
+    // The second press must play in the click itself, or the browser could refuse again
+    const before = requests.length;
+    play.mockClear();
+    play.mockResolvedValue(undefined);
+    await vi.waitFor(() => expect(screen.getByRole('button')).toHaveProperty('disabled', false));
+    screen.getByRole('button').click();
+    expect(play).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    expect(requests.length).toBe(before);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

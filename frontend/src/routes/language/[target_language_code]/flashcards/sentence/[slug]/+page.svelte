@@ -230,7 +230,7 @@
             <button 
               class="btn btn-secondary w-100 py-3 play-audio-btn" 
               on:click={currentStage === 1 ? playAudio : prevStage}
-              disabled={data.audio_requires_login}>
+              disabled={currentStage === 1 && !data.audio_url}>
               {currentStage === 1 ? 'Play audio (←)' : currentStage === 2 ? 'Play audio (←)' : 'Show sentence (←)'}
             </button>
           </div>
@@ -274,6 +274,10 @@
                   showDownload={false}
                 />
               </div>
+            {:else if !data.audio_url}
+              <Alert type="warning" className="mb-3">
+                {data.audio_error || 'No audio available for this sentence.'}
+              </Alert>
             {:else}
               <AudioPlayer
                 bind:this={audioPlayer}

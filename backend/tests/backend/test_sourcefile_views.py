@@ -1220,7 +1220,7 @@ def test_add_sourcefile_from_youtube(client, monkeypatch, fixture_for_testing_db
     assert b"Test error" in response.data
 
 
-def test_generate_sourcefile_audio(client, fixture_for_testing_db):
+def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
     """Test generating audio for a sourcefile using ElevenLabs."""
 
     # Create test sourcedir and sourcefile
@@ -1291,28 +1291,13 @@ def test_generate_sourcefile_audio(client, fixture_for_testing_db):
     assert response.status_code == 400
     assert b"No text content available for audio generation" in response.data
 
-    # Test handling of ElevenLabs API error
-    long_sourcefile = Sourcefile.create(
-        sourcedir=sourcedir,
-        filename="long.txt",
-        text_target="x" * 1500,  # Text that's too long
-        text_english="test",
-        metadata={},
-        sourcefile_type="text",
-    )
-
-    url_long = build_url_with_query(
-        client,
-        generate_sourcefile_audio_api,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=long_sourcefile.slug,
-    )
-
-    response = client.post(url_long)
-    # The mock might or might not trigger the error depending on how add_delays affects text length
-    # The important thing is that audio is generated without errors
-    assert response.status_code in [204, 500]
+    # ElevenLabs refuses: say why, and keep the recording there was
+    before = bytes(Sourcefile.get_by_id(sourcefile.id).audio_data)
+    elevenlabs.credit = 0
+    response = client.post(url)
+    assert response.status_code == 502
+    assert "quota_exceeded" in response.get_json()["message"]
+    assert bytes(Sourcefile.get_by_id(sourcefile.id).audio_data) == before
 
 
 def test_delete_sourcefile_with_wordforms(client):

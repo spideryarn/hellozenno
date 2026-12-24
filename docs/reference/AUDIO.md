@@ -12,7 +12,7 @@ HelloZenno now stores multiple text-to-speech variants for both sentences and le
 ### Core principles
 - **Auth**: streaming endpoints remain public; generation (`POST /audio/ensure`) requires authentication.
 - **Variants-first**: both sentences and lemmas keep up to three cached variants chosen from a shared ElevenLabs pool; deleting rows is safe as variants regenerate lazily.
-- **Metadata over columns**: provider details (`voice_name`, `model`, tuning) live inside a JSONB `metadata` field rather than dedicated columns.
+- **Metadata over columns**: provider details (`voice_name`, `model`, tuning) live inside a JSON `metadata` field rather than dedicated columns.
 - **Unified playback**: front-end components fetch the variant list, ensure the desired count exists, then play the stored URLs sequentially (shuffled each press).
 
 ---
@@ -23,7 +23,7 @@ HelloZenno now stores multiple text-to-speech variants for both sentences and le
 - `sentence_id` (FK → `sentence`, cascade delete)
 - `provider` (default `elevenlabs`)
 - `audio_data` (MP3 blob)
-- `metadata` (JSONB, e.g. `{ "provider": "elevenlabs", "voice_name": "Sawyer", "voice_id": "8dEUmyPMdDdK91vboYih", "model": "eleven_multilingual_v2", "settings": {...} }`)
+- `metadata` (JSON, e.g. `{ "provider": "elevenlabs", "voice_name": "Sawyer", "voice_id": "8dEUmyPMdDdK91vboYih", "model": "eleven_multilingual_v2", "settings": {...} }`)
 - `created_by` (nullable FK → `auth.users`)
 - `created_at`, `updated_at`
 - Indexes: `(sentence_id)`, `(sentence_id, created_at)`
@@ -33,7 +33,7 @@ HelloZenno now stores multiple text-to-speech variants for both sentences and le
 - Unique-per-voice enforcement happens in application logic by checking `metadata.voice_name`
 
 ### Legacy fields
-- `Sentence.audio_data` has been dropped; all consumers should pivot to `SentenceAudio`.
+- `Sentence.audio_data` is gone from the model, but the column and its old recordings are still in the database; all consumers should pivot to `SentenceAudio`.
 - `LemmaAudio.voice_name` has been replaced by the `metadata` JSON payload.
 
 ---
@@ -64,10 +64,10 @@ Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and
 | --- | --- | --- |
 | `GET /api/lang/sentence/{lang}/{id}/audio` | Streams a random sentence variant. Optional `?variant_id=123` pins a specific row. | Response headers: `X-Voice-Name`, `X-Voice-Variant-Id`, `X-Audio-Provider` |
 | `GET /api/lang/sentence/{lang}/{id}/audio/variants` | Lists variants `[{ id, provider, metadata, created_at, url }]`. | `url` already points to `?variant_id=` to simplify clients. |
-| `POST /api/lang/sentence/{lang}/{slug}/audio/ensure?n=3` | Ensures up to N variants exist. | Returns `{ "created": int, "total": int }`. Requires auth. |
+| `POST /api/lang/sentence/{lang}/{slug}/audio/ensure?n=3` | Ensures up to N variants exist. | Returns `{ "created": int, "total": int, "variants": [...] }`; use these variants, as the cached list may be stale. Requires auth. |
 | `GET /api/lang/lemma/{lang}/{lemma}/audio` | Same as sentence streaming (supports `?variant_id=`). | Headers mirror the sentence endpoint. |
 | `GET /api/lang/lemma/{lang}/{lemma}/audio/variants` | Lists lemma variants with URLs. | Public, useful for admin/debug. |
-| `POST /api/lang/lemma/{lang}/{lemma}/audio/ensure?n=3` | Ensures lemma variants exist. | Auth required; returns counts. |
+| `POST /api/lang/lemma/{lang}/{lemma}/audio/ensure?n=3` | Ensures lemma variants exist. | Same as for sentences. |
 
 Streaming endpoints cache-friendly: clients append `?variant_id=` for deterministic playback. Without the parameter, playback is random each request.
 
@@ -123,7 +123,7 @@ The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so tha
 
 - Update both `SentenceAudio` and `LemmaAudio` tables if schema changes are required.
 - Keep the metadata payload shaped like `{ provider, voice_name, model, settings }` so downstream tooling can reason about audio provenance.
-- When changing `ELEVENLABS_VOICE_POOL`, `ELEVENLABS_MODEL` or the `elevenlabs` version, run the live check below.
+- When changing `ELEVENLABS_VOICE_POOL`, `ELEVENLABS_MODEL` or the `elevenlabs` version, run the live check above.
 - Remember to adapt the front-end constants in `frontend/src/lib/config.ts` (`LEMMA_AUDIO_SAMPLES`, `SENTENCE_AUDIO_SAMPLES`) if default counts change.
 
 

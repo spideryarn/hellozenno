@@ -961,7 +961,8 @@ def generate_sourcefile_audio_api(
         sourcefile_entry.audio_data = ensure_audio_data(
             str(sourcefile_entry.text_target)
         )
-        sourcefile_entry.save()
+        # Only the audio, or it would undo a rename made while we were waiting for it
+        sourcefile_entry.save(only=["audio_data", "updated_at"])
         return "", 204
 
     except DoesNotExist:

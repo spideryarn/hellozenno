@@ -8,7 +8,7 @@
   import { SENTENCE_AUDIO_SAMPLES } from '$lib/config';
   import {
     generationErrorMessage,
-    playbackErrorMessage,
+    needsAnotherClick,
     playAudioSequence,
     shuffle,
     type PlaybackHandle,
@@ -29,6 +29,11 @@
   let resolvedSentenceId: string | null = null;
   let playbackHandle: PlaybackHandle | null = null;
   let errorMessage: string | null = null;
+
+  // Recordings the browser refused to play. The next click plays them without fetching anything
+  // first, or it could refuse again.
+  let blockedUrls: string[] = [];
+  $: target_language_code, sentenceSlug, (blockedUrls = []);
 
   onDestroy(() => {
     playbackHandle?.cancel();
@@ -99,9 +104,50 @@
       }));
   }
 
+  function play(urls: string[]) {
+    blockedUrls = [];
+    isGeneratingAudio = false;
+    isPlayingAudio = true;
+    
+    let playbackFailures = 0;
+    let playbackError: Error | null = null;
+    playbackHandle = playAudioSequence(urls, {
+      onProgress: (current, total) => {
+        progressCount = current;
+      },
+      onError: (err, index) => {
+        // Without this the sequence advances silently, so a run of failed
+        // loads looks identical to successful playback with no sound.
+        playbackFailures += 1;
+        playbackError = err;
+        console.warn(`SentenceAudioButton: playback failed for variant ${index}`, err);
+      },
+      onComplete: () => {
+        isPlayingAudio = false;
+        playbackHandle = null;
+        if (playbackFailures === urls.length) {
+          if (needsAnotherClick(playbackError)) {
+            blockedUrls = urls;
+            errorMessage = 'The audio is ready: press again to play it.';
+          } else {
+            errorMessage = 'Audio failed to play.';
+          }
+        }
+      },
+      onCancel: () => {
+        isPlayingAudio = false;
+        playbackHandle = null;
+      },
+    });
+  }
+
   async function handleClick() {
     if (!target_language_code || !sentenceSlug) return;
     errorMessage = null;
+    if (blockedUrls.length) {
+      play(blockedUrls);
+      return;
+    }
     isGeneratingAudio = true;
     progressCount = 0;
     
@@ -159,34 +205,7 @@
       variantCountDisplay = Math.min(urls.length, SENTENCE_AUDIO_SAMPLES);
       const toPlay = urls.length >= SENTENCE_AUDIO_SAMPLES ? shuffle(urls) : urls;
       
-      isGeneratingAudio = false;
-      isPlayingAudio = true;
-      
-      let playbackFailures = 0;
-      let playbackError: Error | null = null;
-      playbackHandle = playAudioSequence(toPlay, {
-        onProgress: (current, total) => {
-          progressCount = current;
-        },
-        onError: (err, index) => {
-          // Without this the sequence advances silently, so a run of failed
-          // loads looks identical to successful playback with no sound.
-          playbackFailures += 1;
-          playbackError = err;
-          console.warn(`SentenceAudioButton: playback failed for variant ${index}`, err);
-        },
-        onComplete: () => {
-          isPlayingAudio = false;
-          playbackHandle = null;
-          if (playbackFailures === toPlay.length) {
-            errorMessage = playbackErrorMessage(playbackError);
-          }
-        },
-        onCancel: () => {
-          isPlayingAudio = false;
-          playbackHandle = null;
-        },
-      });
+      play(toPlay);
     } catch (e) {
       console.warn('SentenceAudioButton error:', e);
       errorMessage = 'Failed to load audio.';

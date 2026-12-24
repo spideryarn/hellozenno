@@ -30,6 +30,7 @@ from loguru import logger
 # Import the exception
 from utils.exceptions import (
     AuthenticationRequiredForGenerationError,
+    SpeechGenerationError,
     DatabaseOverloadedError,
 )
 
@@ -161,6 +162,7 @@ def get_flashcard_sentence_data(
         return {"error": "Sentence not found"}
 
     audio_requires_login = False
+    audio_error = None
     variants = []
 
     try:
@@ -178,6 +180,8 @@ def get_flashcard_sentence_data(
             "No audio for flashcard sentence {}: {}", sentence.id, e
         )
         variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
+        if isinstance(e, SpeechGenerationError):
+            audio_error = e.user_message
 
     sourcefile_entry = None
     sourcedir_entry = None
@@ -289,6 +293,7 @@ def get_flashcard_sentence_data(
             else None
         ),  # Only provide URL if audio data exists or could be generated
         "audio_requires_login": audio_requires_login,
+        "audio_error": audio_error,  # Why there is no audio, in words for the reader
         "metadata": {
             "target_language_code": target_language_code,
             "language_name": language_name,

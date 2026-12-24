@@ -7,48 +7,18 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from datetime import datetime
 
-import psycopg2
 import pytest
 from flask import g
 from loguru import logger
-from peewee import __exception_wrapper__
+from peewee import IntegrityError
 
 from config import ELEVENLABS_MODEL, ELEVENLABS_VOICE_POOL
 from db_models import Lemma, LemmaAudio, Sentence, SentenceAudio
 from tests.mocks.audio_mocks import FAKE_MP3
 from utils import audio_utils
-from utils.audio_utils import _is_duplicate_variant_error
 from utils.flashcard_utils import get_flashcard_sentence_data
 from views.lemma_api import _serialise_lemma_audio_variants
 from views.sentence_api import _serialise_sentence_audio_variants
-
-
-class _PgError(psycopg2.IntegrityError):
-    """A psycopg2 error carrying a SQLSTATE, whose pgcode is read-only."""
-
-    def __init__(self, message: str, pgcode: str):
-        super().__init__(message)
-        self._pgcode = pgcode
-
-    @property
-    def pgcode(self) -> str:
-        return self._pgcode
-
-
-def _wrapped_pg_error(pgcode: str, message: str = "driver error") -> Exception:
-    """Raise a driver error through peewee's real wrapper and return the result.
-
-    Deliberately not hand-built: peewee 3.18 re-raises inside a context manager,
-    so the driver error lands in __context__ rather than __cause__. A fabricated
-    chain hid that, and the classifier read only __cause__ - the test passed
-    while production could not recognise a real uniqueness violation.
-    """
-    try:
-        with __exception_wrapper__:
-            raise _PgError(message, pgcode)
-    except Exception as exc:
-        return exc
-    raise AssertionError("expected the wrapper to re-raise")
 
 
 def _fake_variant(variant_id: int = 7):
@@ -58,29 +28,6 @@ def _fake_variant(variant_id: int = 7):
         metadata={"voice_name": "Alice"},
         created_at=datetime(2026, 1, 2, 3, 4, 5),
     )
-
-
-class TestIsDuplicateVariantError:
-    """Only a real uniqueness collision may be swallowed as 'already there'."""
-
-    def test_wrapped_unique_violation_is_a_duplicate(self):
-        assert _is_duplicate_variant_error(_wrapped_pg_error("23505"))
-
-    def test_unique_violation_on_the_exception_itself_is_a_duplicate(self):
-        assert _is_duplicate_variant_error(_PgError("duplicate key", "23505"))
-
-    def test_foreign_key_violation_is_not_a_duplicate(self):
-        # 23503 is foreign_key_violation - a created_by pointing at a missing
-        # user. Peewee maps this to IntegrityError just like a unique violation,
-        # so classifying by exception type is what turned a genuine persistence
-        # failure into a 200 with an empty variants list.
-        assert not _is_duplicate_variant_error(_wrapped_pg_error("23503"))
-
-    def test_not_null_violation_is_not_a_duplicate(self):
-        assert not _is_duplicate_variant_error(_wrapped_pg_error("23502"))
-
-    def test_arbitrary_error_is_not_a_duplicate(self):
-        assert not _is_duplicate_variant_error(RuntimeError("connection lost"))
 
 
 class TestSerialiseVariants:
@@ -215,8 +162,8 @@ class TestEnsureAudio:
     def test_failure_to_save_is_a_500_and_the_real_error_is_logged(
         self, client, owner, elevenlabs
     ):
-        # Not a duplicate: that's 23505. Braces, as they used to crash the logging.
-        boom = _wrapped_pg_error("23503", "row {id} is missing")
+        # Braces, as they used to crash the logging
+        boom = IntegrityError("row {id} is missing")
         logged = []
         handler = logger.add(logged.append, level="ERROR")
         try:
@@ -231,15 +178,6 @@ class TestEnsureAudio:
         assert "row {id} is missing" in logged[0]
         assert "Failed to make or save" in logged[0]
         assert len(elevenlabs.requests) == 1, "stops paying once it can't save"
-
-    def test_a_duplicate_insert_is_tolerated(self, client, owner):
-        dupe = _wrapped_pg_error("23505")  # another request won the race
-
-        with patch.object(owner.audio, "create", side_effect=dupe):
-            response = client.post(f"{owner.ensure_url}?n=1")
-
-        assert response.status_code == 200
-        assert response.get_json()["created"] == 0
 
 
 @pytest.fixture
@@ -283,3 +221,14 @@ def test_logged_out_visitor_can_play_a_flashcard_with_only_one_recording(
         data = get_flashcard_sentence_data("el", sentence.slug)
         assert data["audio_url"]
         assert not data["audio_requires_login"]
+
+
+def test_a_flashcard_without_audio_says_why(client, sentence, elevenlabs):
+    elevenlabs.credit = 0
+    with client.application.test_request_context():
+        g.user = {"id": "test"}
+        data = get_flashcard_sentence_data("el", sentence.slug)
+
+    assert data["audio_url"] is None
+    assert not data["audio_requires_login"]
+    assert "quota_exceeded" in data["audio_error"]
