@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Checks the live site after a deploy, in under a minute. Reads only, and costs nothing.
 
-    python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api]
+    python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api] [--pages-only]
 
-Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails.
+Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails, or with
+--pages-only 3 if every failure was because of the API.
 For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
 import argparse
-import html
 import json
 import re
 import sys
@@ -16,11 +16,18 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
+from html.parser import HTMLParser
 
 API = "https://api.hellozenno.com"
 SITE = "https://www.hellozenno.com"
 
 failures = 0
+api_failures = 0  # those of them that say nothing about the site's pages
+
+
+class ApiProblem(Exception):
+    pass
 
 
 def fetch(url, method="GET", body=None, headers=None):
@@ -39,15 +46,91 @@ def fetch(url, method="GET", body=None, headers=None):
         return error.code, error.headers, error.read()
 
 
-def check(name):
-    """Run the decorated check now. It returns a note to print, and raises if it fails."""
+class Page(HTMLParser):
+    """What a page's first HTML shows: its text without spaces, as words in it may be links, how many
+    of its words lead to a word's page, and where the rows of its list lead."""
+
+    def __init__(self, content):
+        super().__init__()
+        self.text = ""
+        self.words = 0
+        self.rows = set()
+        self.hidden = None
+        self.in_word = False
+        self.feed(content.decode())
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("head", "script", "style", "template"):
+            self.hidden = self.hidden or tag
+        elif tag == "a" and not self.hidden:
+            attrs = dict(attrs)
+            classes = (attrs.get("class") or "").split()
+            href = attrs.get("href") or ""
+            self.in_word = "word-link" in classes and bool(
+                re.fullmatch(r"/language/el/wordform/[^/]+", href)
+            )
+            if "grid-row-link" in classes and href:
+                self.rows.add(href)
+
+    def handle_endtag(self, tag):
+        if tag == self.hidden:
+            self.hidden = None
+        elif tag == "a":
+            self.in_word = False
+
+    def handle_data(self, data):
+        if self.hidden or not data.strip():
+            return
+        self.text += "".join(data.split())
+        if self.in_word:
+            self.words += 1
+            self.in_word = False
+
+
+def ask_api(path, pick=lambda answer: answer):
+    """What `pick` takes from the API's answer, for checks that need it to know which page to open."""
+    try:
+        status, _, content = fetch(f"{API}{path}?{fresh}")
+        expect(status == 200, f"status {status}")
+        return pick(json.loads(content))
+    except Exception as error:
+        raise ApiProblem(f"{path}: {type(error).__name__}: {error}")
+
+
+@contextmanager
+def needs_api(needs):
+    """If a page fails, see whether that is because the API doesn't give it what it needs.
+
+    `needs` has the paths that the page asks, each with something to take from the answer. This finds an
+    API that is down or has nothing, not every malformed answer. For those the page gets the blame, and
+    the deploy puts the old frontend back, which does no harm.
+    """
+    try:
+        yield
+    except ApiProblem:
+        raise
+    except Exception:
+        for path, pick in needs.items():
+            if not ask_api(path, pick):
+                raise ApiProblem(f"{path}: it has nothing for the page")
+        raise
+
+
+def check(name, page=False):
+    """Run the decorated check now. It returns a note to print, and raises if it fails.
+
+    `page` is for those that open the site's pages.
+    """
 
     def run(function):
-        global failures
+        global failures, api_failures
+        if args.pages_only and not page:
+            return
         try:
             print(f"ok      {name}: {function()}")
         except Exception as error:
             failures += 1
+            api_failures += isinstance(error, ApiProblem)
             print(f"FAILED  {name}: {type(error).__name__}: {error}")
 
     return run
@@ -70,6 +153,11 @@ parser.add_argument(
     "--any-api",
     action="store_true",
     help="accept the API from before December 2026, e.g. after rolling it back",
+)
+parser.add_argument(
+    "--pages-only",
+    action="store_true",
+    help="only open the site's pages, to see whether a new frontend works",
 )
 args = parser.parse_args()
 fresh = f"deploycheck={int(time.time())}"  # so that no answer comes from a cache
@@ -124,69 +212,113 @@ def _():
 
 # `pattern` shows that the page has its content, and isn't only an empty frame
 for path, pattern in {
-    "/": "Hello Zenno",
+    "/": "TryHelloZenno",
     "/languages": "Greek",
-    "/language/el/lemmas": r"[1-9]\d* rows",
-    "/language/el/sentences": r"[1-9]\d* rows",
-    "/language/el/flashcards": "lashcard",
-    "/auth?next=/languages": "assword",
+    "/language/el/flashcards": "StartFlashcards",
+    "/auth?next=/languages": "Password",
     "/sitemap.xml": "sitemap-generated-",
 }.items():
 
-    @check(f"Page {path}")
+    @check(f"Page {path}", page=True)
     def _():
         joiner = "&" if "?" in path else "?"
-        status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
-        expect(status == 200, f"status {status}")
-        expect(re.search(pattern, content.decode()), f"'{pattern}' is not on it")
+        needs = {}
+        if path.endswith("/flashcards"):
+            needs["/api/lang/el/flashcards/landing"] = lambda api: api["language_name"]
+        with needs_api(needs):
+            status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
+            expect(status == 200, f"status {status}")
+            expect(re.search(pattern, Page(content).text), f"'{pattern}' is not on it")
         return f"{len(content) // 1024} KB"
 
 
-@check("Search leads to the word's page")
+# These come from the database, not our API
+for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
+
+    @check(f"The list of {name} has rows", page=True)
+    def _():
+        status, _, content = fetch(f"{SITE}/language/el/{name}?{fresh}")
+        expect(status == 200, f"status {status}")
+        rows = Page(content).rows
+        expect(rows, "none in the page's first HTML")
+        return len(rows)
+
+
+WORD = "καλός"
+WORD_PAGE = f"/language/el/wordform/{urllib.parse.quote(WORD)}"
+
+
+@check("Search leads to the word's page", page=True)
 def _():
-    _, _, content = fetch(f"{API}/api/lang/el/search/{urllib.parse.quote('καλός')}")
-    path = json.loads(content)["redirect_url"]
-    status, _, content = fetch(f"{SITE}{path}?{fresh}")
-    page = content.decode()
-    expect(status == 200, f"status {status}")
-    expect("καλός" in page and "good" in page, "the word or its meaning is missing")
-    return "καλός"
+    path = f"/api/lang/el/search/{urllib.parse.quote(WORD)}"
+    leads_to = ask_api(path, lambda answer: answer["redirect_url"])
+    if leads_to != WORD_PAGE:
+        raise ApiProblem(f"it leads to {leads_to}")
+    return WORD
 
 
-@check("A text opens, with words to click on")
+@check("A word's page opens", page=True)
 def _():
-    _, _, content = fetch(f"{API}/api/lang/sourcedir/el/sources")
-    for folder in json.loads(content)["sources"]:
-        folder_url = f"{API}/api/lang/sourcedir/el/{folder['slug']}"
-        for file in json.loads(fetch(folder_url)[2])["sourcefiles"]:
-            if not file["metadata"]["wordform_count"]:
-                continue
-            path = f"/language/el/source/{folder['slug']}/{file['slug']}/text"
-            status, _, content = fetch(f"{SITE}{path}?{fresh}")
-            expect(status == 200, f"{path}: status {status}")
-            words = len(re.findall(r'class="[^"]*word-link', content.decode()))
-            expect(words > 0, f"{path}: no words to click on")
-            return f"{words} words"
-    raise AssertionError("no text has any words")
+    def has_the_word(answer):
+        return "good" in ", ".join(answer["data"]["wordform_metadata"]["translations"])
+
+    with needs_api(
+        {f"/api/lang/word/el/wordform/{urllib.parse.quote(WORD)}": has_the_word}
+    ):
+        status, _, content = fetch(f"{SITE}{WORD_PAGE}?{fresh}")
+        page = Page(content).text
+        expect(status == 200, f"status {status}")
+        expect(WORD in page and "good" in page, "the word or its meaning is missing")
+    return WORD
 
 
-@check("A sentence opens")
+@check("A text opens, with words to click on", page=True)
 def _():
-    _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
-    sentence = json.loads(content)[0]
-    # Several sentences can share an address, which shows only one of them
-    _, _, content = fetch(f"{API}/api/lang/sentence/el/{sentence['slug']}?{fresh}")
-    text = json.loads(content)["sentence"]["sentence"]
-    path = f"/language/el/sentence/{sentence['slug']}"
-    status, _, content = fetch(f"{SITE}{path}?{fresh}")
-    expect(status == 200, f"{path}: status {status}")
-    # Only what a reader sees, as text, because its words may be links
-    page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
-    page = html.unescape(page)
-    expect(
-        "".join(text.split()) in "".join(page.split()),
-        f"{path}: the sentence is not on it",
+    folders = ask_api(
+        "/api/lang/sourcedir/el/sources",
+        lambda answer: [folder["slug"] for folder in answer["sources"]],
     )
+    for folder in folders:
+        files = ask_api(
+            f"/api/lang/sourcedir/el/{folder}",
+            lambda answer: [
+                file["slug"]
+                for file in answer["sourcefiles"]
+                if file["metadata"]["wordform_count"]
+            ],
+        )
+        for file in files:
+            path = f"/language/el/source/{folder}/{file}/text"
+            api_path = f"/api/lang/sourcefile/el/{folder}/{file}"
+            needs = {
+                f"{api_path}/text": lambda answer: (
+                    answer["enhanced_text"] and answer["recognized_words"]
+                ),
+                f"{api_path}/status": lambda answer: answer["status"],
+            }
+            with needs_api(needs):
+                status, _, content = fetch(f"{SITE}{path}?{fresh}")
+                expect(status == 200, f"{path}: status {status}")
+                words = Page(content).words
+                expect(words > 0, f"{path}: no words to click on")
+            return f"{words} words"
+    raise ApiProblem("no text has any words")
+
+
+@check("A sentence opens", page=True)
+def _():
+    slug = ask_api("/api/lang/sentence/el/sentences", lambda answer: answer[0]["slug"])
+    path = f"/language/el/sentence/{slug}"
+
+    def the_sentence(answer):
+        return "".join(answer["sentence"]["sentence"].split())
+
+    # Not the list's text, as several sentences can share an address, which shows only one of them
+    text = ask_api(f"/api/lang/sentence/el/{slug}", the_sentence)
+    with needs_api({f"/api/lang/sentence/el/{slug}": the_sentence}):
+        status, _, content = fetch(f"{SITE}{path}?{fresh}")
+        expect(status == 200, f"{path}: status {status}")
+        expect(text in Page(content).text, f"{path}: the sentence is not on it")
     return path
 
 
@@ -233,4 +365,6 @@ for name, path, body in [
 
 
 print(f"\n{failures} FAILED" if failures else "\nAll passed")
+if args.pages_only and failures and failures == api_failures:
+    sys.exit(3)
 sys.exit(1 if failures else 0)

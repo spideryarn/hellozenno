@@ -101,9 +101,9 @@ def test_transcribe_audio(mock_openai_whisper, tmp_path):
 
 
 def test_ensure_audio_data(elevenlabs):
-    assert ensure_audio_data("One, two", "el", should_add_delays=False) == FAKE_MP3
+    assert ensure_audio_data("One, two", "es", should_add_delays=False) == FAKE_MP3
     assert (
-        ensure_audio_data("One, two", "el", voice_settings={"stability": 0.9})
+        ensure_audio_data("One, two", "es", voice_settings={"stability": 0.9})
         == FAKE_MP3
     )
 

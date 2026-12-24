@@ -63,7 +63,7 @@ From reading the code (2026-12-24). No amounts of money worked out. The AI never
 **When Learn starts work.** Opening a text's Learn page, before pressing "Start practice", already:
 
 - asks the AI to fill in the details of words that lack them
-- has it write sentences for up to 10 practice cards, or for as many as the text has no saved ones for
+- if any of the 10 practice cards has no saved sentence, has it write a whole batch, and keeps only as many as are missing
 - fetches the audio for the first 3 cards.
 
 This makes practice start quickly. Waiting for the button would save paying for people who only look, but

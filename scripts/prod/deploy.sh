@@ -51,6 +51,12 @@ if ! vercel whoami &> /dev/null; then
     exit 1
 fi
 
+# Each part's script checks this too, but the frontend's only runs once the API is live
+if ! check_project backend https://api.hellozenno.com || ! check_project frontend https://www.hellozenno.com; then
+    echo_error "Couldn't confirm that each part goes to its own Vercel project. Nothing has been changed."
+    exit 1
+fi
+
 if [[ "$FRONTEND_ONLY" == "true" ]]; then
     if [[ "$PREVIEW" == "true" ]]; then
         ./scripts/prod/deploy_frontend.sh --preview

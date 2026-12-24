@@ -53,14 +53,12 @@
       }
 
       const resp = await fetch(url, { method: 'GET', headers });
-      if (!resp.ok) {
-        return { rows: [], total: 0 };
-      }
+      if (!resp.ok) throw new Error(`Request failed: ${resp.status}`);
       const res = (await resp.json()) as { rows: UserRow[]; total: number };
       return { rows: res.rows ?? [], total: res.total ?? 0 };
     } catch (e) {
       console.error('Failed to load users:', e);
-      return { rows: [], total: 0 };
+      throw e; // for the grid to say so
     }
   }
 </script>
