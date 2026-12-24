@@ -37,13 +37,10 @@ So this is everything on `main` since then:
 3. Check the voices work on the account production uses. This spends about 100 characters of ElevenLabs credit.
 
    ```bash
-   python -m pip install pytest yt-dlp
-   cp ~/dev/hellozenno/.env.testing .
-   ELEVENLABS_LIVE_API_KEY="$(source .env.prod && echo "$ELEVENLABS_API_KEY")" \
-     pytest backend/tests/backend/test_elevenlabs_live.py
+   python scripts/prod/check_voices.py
    ```
 
-   It needs the local test database, and nobody else running pytest. **All 18 voices must pass, none skipped.**
+   It must end "18 of 18 voices work".
 4. Back up the database, then test the backup by restoring it into a throwaway local Postgres:
 
    ```bash
