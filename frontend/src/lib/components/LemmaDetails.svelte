@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getLemmaMetadata } from '$lib/api';
+  import { getLoginUrl } from '$lib/navigation';
   import { LemmaContent, LoadingSpinner } from '$lib';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
@@ -45,7 +46,7 @@
   
   // We'll handle page reloads directly in the fetch handlers
   // Use $page store for SSR-safe URL construction
-  $: loginUrl = `/auth?next=${encodeURIComponent($page.url.pathname)}`;
+  $: loginUrl = getLoginUrl($page.url);
   
   
   onMount(async () => {
@@ -142,7 +143,7 @@
       <button class="btn btn-sm btn-primary me-2" on:click={fetchCompleteData}>
         Try Again
       </button>
-      <a href="/auth?next={encodeURIComponent($page.url.pathname)}" class="btn btn-sm btn-outline-primary">
+      <a href={loginUrl} class="btn btn-sm btn-outline-primary">
         Re-login
       </a>
     {:else}

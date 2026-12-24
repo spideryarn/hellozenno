@@ -37,6 +37,7 @@ to be in our markdown documents ... with appropriate links and signposts, e.g., 
 - Database: `backend/docs/DATABASE.md`, `backend/docs/MODELS.md`
 - Auth: `frontend/docs/AUTHENTICATION_AUTHORISATION.md`
 - API: `frontend/docs/BACKEND_FLASK_API_INTEGRATION.md`
+- AI models (which, where they are set, upgrading before one retires): `docs/reference/AI_MODELS.md`
 
 ## Coding Principles
 

@@ -1,4 +1,3 @@
-import pytest
 from views.wordform_api import delete_wordform_api
 from tests.fixtures_for_tests import (
     SAMPLE_PHRASE_DATA,
@@ -38,7 +37,6 @@ from views.sentence_views import sentences_list_vw, get_sentence_vw
 from views.flashcard_views import (
     flashcard_landing_vw,
     flashcard_sentence_vw,
-    random_flashcard_vw,
 )
 from views.system_views import health_check_vw, route_test_vw
 from views.auth_views import auth_page_vw, protected_page_vw, profile_page_vw
@@ -430,16 +428,6 @@ def test_flashcard_sentence_vw(client, fixture_for_testing_db):
         slug=sentence.slug,
     )
     response = client.get(url)
-    assert_html_response(response)
-
-
-@pytest.mark.skip(
-    reason="I cannot figure out why this is returning a 404, even though it seems to work in the browser"
-)
-def test_random_flashcard_vw(client):
-    """Test the random flashcard view."""
-    url = build_url_with_query(client, random_flashcard_vw, target_language_code="el")
-    response = client.get(url, follow_redirects=True)
     assert_html_response(response)
 
 

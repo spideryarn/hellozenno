@@ -1,5 +1,7 @@
 """Unexpected errors are logged in full, but the caller only gets a plain message."""
 
+import anthropic
+import httpx
 import pytest
 from flask import Flask
 from loguru import logger
@@ -7,7 +9,11 @@ from loguru import logger
 from db_models import SentenceAudio
 
 from tests.fixtures_for_tests import TEST_TARGET_LANGUAGE_CODE, create_test_sentence
-from utils.error_utils import GENERIC_ERROR_MESSAGE, register_server_error_handler
+from utils.error_utils import (
+    GENERIC_ERROR_MESSAGE,
+    generation_error_message,
+    register_server_error_handler,
+)
 from views.search_api import search_api_bp
 
 DETAIL = "relation secret_table at db.internal does not exist"
@@ -130,3 +136,12 @@ def test_invalid_language_level_still_explains_itself(client):
 
     assert response.status_code == 400
     assert "Choose from: A1" in response.get_json()["error"]
+
+
+@pytest.mark.parametrize("status, busy", [(429, True), (529, True), (404, False)])
+def test_generation_error_message_says_when_the_ai_service_is_busy(status, busy):
+    response = httpx.Response(status, request=httpx.Request("POST", "http://ai.test"))
+    error = anthropic.APIStatusError("secret detail", response=response, body=None)
+    message = generation_error_message(error, "test")
+    assert ("busy" in message) == busy
+    assert "secret" not in message

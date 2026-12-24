@@ -6,7 +6,7 @@
   import type { LayoutData } from './$types'; // Import the type for LayoutData
   import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
   import { SITE_NAME, TAGLINE, CONTACT_EMAIL } from '$lib/config'; // Added Import
-  import { getPageUrl } from '$lib/navigation';
+  import { getLoginUrl, getPageUrl } from '$lib/navigation';
   import { getLanguageName } from '$lib/generated/languages';
   import AskingAiNotice from '$lib/components/AskingAiNotice.svelte';
   import NebulaBackground from '$lib/components/NebulaBackground.svelte';
@@ -163,16 +163,14 @@
           <div class="d-flex align-items-center">
             <a href="/languages" class="text-decoration-none text-white ms-4">Languages</a>
             <a href="/about" class="text-decoration-none text-white ms-4">About</a>
-            <!-- Links to pages that depend on being signed in do not preload on hover: SvelteKit would
-                 keep the answer, a redirect included, even if the session changes before the click -->
             {#if isAdmin}
-              <a href="/admin" data-sveltekit-preload-data="off" class="text-decoration-none text-white ms-4">Admin</a>
+              <a href="/admin" class="text-decoration-none text-white ms-4">Admin</a>
             {/if}
             
             <!-- Auth Status: Use reactive `session` from data -->
             {#if session}
               <!-- Reusable Dropdown Component for logged-in user -->
-              <div class="ms-4" data-sveltekit-preload-data="off">
+              <div class="ms-4">
                 <DropdownButton 
                   buttonText={'Profile'} 
                   buttonSvelteContent={isAdmin ? ShieldCheck : User}
@@ -184,7 +182,7 @@
               </div>
             {:else}
               <!-- Login Button for logged-out user -->
-              <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}`} class="btn btn-sm btn-primary ms-4">Login / Sign Up</a>
+              <a href={getLoginUrl($page.url)} class="btn btn-sm btn-primary ms-4">Login / Sign Up</a>
             {/if}
           </div>
         </div>
