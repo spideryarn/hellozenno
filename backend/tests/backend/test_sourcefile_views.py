@@ -1,6 +1,6 @@
 import pytest
 from datetime import datetime
-from config import MAX_AUDIO_SIZE_UPLOAD_ALLOWED, MAX_IMAGE_SIZE_UPLOAD_ALLOWED
+from config import MAX_IMAGE_SIZE_UPLOAD_ALLOWED
 from io import BytesIO
 from db_models import (
     Lemma,
@@ -20,11 +20,9 @@ from tests.fixtures_for_tests import (
     TEST_IMAGE_PATH_PNG,
 )
 from tests.backend.utils_for_testing import build_url_with_query
-from tests.mocks import mock_download_audio
 from utils.sourcedir_utils import _get_navigation_info
 import utils.sourcefile_utils
 from utils.vocab_llm_utils import extract_tokens
-from utils.youtube_utils import YouTubeDownloadError
 from views import sourcefile_views
 from views.sourcedir_api import upload_sourcedir_new_sourcefile_api
 from views.sourcefile_views import (
@@ -37,13 +35,12 @@ from views.sourcefile_views import (
     next_sourcefile_vw,
     prev_sourcefile_vw,
     inspect_sourcefile_phrases_vw,
-    process_sourcefile_vw,
 )
+from utils.error_utils import GENERIC_ERROR_MESSAGE
 from views.sourcefile_api import (
     process_individual_words_api,
     delete_sourcefile_api,
     rename_sourcefile_api,
-    add_sourcefile_from_youtube_api,
     generate_sourcefile_audio_api,
     create_sourcefile_from_text_api,
 )
@@ -61,7 +58,7 @@ from views.sourcefile_api import (
 #
 # For now, we've implemented a mixed approach:
 # 1. Use build_url_with_query for standard view routes where it works reliably (such as delete_sourcefile_vw,
-#    process_sourcefile_vw, generate_sourcefile_audio_vw, process_individual_words_vw, etc.)
+#    generate_sourcefile_audio_vw, process_individual_words_vw, etc.)
 # 2. Use direct URL strings for:
 #    - API routes (e.g., upload endpoints, YouTube-related endpoints)
 #    - Complicated view routes (e.g., sourcefile inspect/phrases endpoints)
@@ -69,7 +66,7 @@ from views.sourcefile_api import (
 #
 # Working URLs with build_url_with_query:
 # - view_sourcefile_vw, download_sourcefile_vw, play_sourcefile_audio_vw
-# - delete_sourcefile_vw, process_sourcefile_vw, rename_sourcefile_vw, etc.
+# - delete_sourcefile_vw, rename_sourcefile_vw, etc.
 #
 # Routes requiring direct URL strings:
 # - inspect_sourcefile_vw: f"/{lang_code}/{sourcedir_slug}/{sourcefile_slug}"
@@ -929,77 +926,6 @@ def test_sourcefile_slug_generation(client, fixture_for_testing_db):
     assert sourcefile3.slug == "test-file-jpg"  # Same slug is ok in different sourcedir
 
 
-def test_process_sourcefile(client, monkeypatch, fixture_for_testing_db):
-    """Test processing a sourcefile."""
-    from db_models import SourcefileWordform
-
-    # Mock process_sourcefile at the import site (views.sourcefile_views)
-    # The mock must perform the same side effects that the test asserts
-    def mock_process_sourcefile(sourcefile_entry, **kwargs):
-        # Update the sourcefile as the real function would
-        sourcefile_entry.text_target = "test text"
-        sourcefile_entry.text_english = "test translation"
-        sourcefile_entry.save()
-
-        # Create wordform and link it
-        wordform, _ = Wordform.get_or_create(
-            wordform="test",
-            target_language_code=sourcefile_entry.sourcedir.target_language_code,
-            defaults={"translations": ["test"]},
-        )
-        SourcefileWordform.create(
-            sourcefile=sourcefile_entry,
-            wordform=wordform,
-            ordering=1,
-            centrality=0.5,
-        )
-
-    monkeypatch.setattr(
-        "views.sourcefile_views.process_sourcefile",
-        mock_process_sourcefile,
-    )
-
-    # Create test data
-    sourcedir = Sourcedir.create(
-        path="test_dir",
-        target_language_code="el",
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
-    )
-    sourcefile = Sourcefile.create(
-        sourcedir=sourcedir,
-        filename="test.txt",
-        text_target="original text",
-        text_english="",
-        metadata={},
-        sourcefile_type="text",
-    )
-
-    # Process the sourcefile using build_url_with_query
-    url = build_url_with_query(
-        client,
-        process_sourcefile_vw,
-        target_language_code="el",
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 302  # Redirect after success
-
-    # Verify the sourcefile was updated
-    sourcefile = Sourcefile.get_by_id(sourcefile.id)
-    assert sourcefile.text_target == "test text"
-    assert sourcefile.text_english == "test translation"
-
-    # Verify wordforms were created
-    assert sourcefile.wordform_entries.count() == 1
-    wordform_entry = sourcefile.wordform_entries.first()
-    assert wordform_entry.wordform.wordform == "test"
-    assert wordform_entry.ordering == 1
-    assert wordform_entry.centrality == 0.5
-
-
 def test_create_sourcefile_from_text(client, fixture_for_testing_db):
     """Test creating a sourcefile from text."""
     # Create test sourcedir
@@ -1068,156 +994,6 @@ def test_create_sourcefile_from_text(client, fixture_for_testing_db):
     )
     assert response.status_code == 409
     assert b"already exists" in response.data
-
-
-def test_upload_sourcefile(client, monkeypatch, fixture_for_testing_db):
-    """Test uploading a source file."""
-
-    # Mock dt_str to return a fixed timestamp for testing
-    def mock_dt_str(*args, **kwargs):
-        return "231231_1459_23"
-
-    monkeypatch.setattr("utils.sourcefile_processing.dt_str", mock_dt_str)
-
-    # Create test sourcedir
-    sourcedir = Sourcedir.create(
-        path="test_dir_audio", target_language_code=TEST_TARGET_LANGUAGE_CODE
-    )
-
-    # Get URL for upload endpoint
-    url = build_url_with_query(
-        client,
-        upload_sourcedir_new_sourcefile_api,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-    )
-
-    test_audio = b"fake mp3 content" * 1000  # Some fake MP3 content
-    data = {
-        "files[]": (BytesIO(test_audio), "test.mp3"),
-    }
-
-    # Don't follow redirects - we just want to check if the file was created
-    # NOTE: In the test environment, we accept both 200 and 302 status codes
-    # since what we're really testing is whether the file was created in the database,
-    # not whether the redirect succeeds or what page it redirects to
-    response = client.post(
-        url,
-        data=data,
-        follow_redirects=False,
-    )
-
-    # Expect a redirect (302) or success (200)
-    assert response.status_code in [200, 302]
-
-    # Verify file was created with correct type and content
-    sourcefile = Sourcefile.get(
-        Sourcefile.sourcedir == sourcedir,
-        Sourcefile.filename == "test.mp3",
-    )
-    assert sourcefile.sourcefile_type == "audio"
-    assert bytes(sourcefile.audio_data) == test_audio
-    assert sourcefile.text_target == ""  # Text will be populated during processing
-
-    # Test file too large
-    huge_audio = b"x" * (MAX_AUDIO_SIZE_UPLOAD_ALLOWED + 1024)
-    data = {
-        "files[]": (BytesIO(huge_audio), "huge.mp3"),
-    }
-
-    response = client.post(
-        url,
-        data=data,
-        follow_redirects=False,
-    )
-    # Accept 400 Bad Request for oversized uploads in API
-    assert response.status_code in [200, 302, 400]
-
-    # Test invalid audio format
-    data = {
-        "files[]": (BytesIO(b"fake wav content"), "test.wav"),
-    }
-
-    response = client.post(
-        url,
-        data=data,
-        follow_redirects=False,
-    )
-    # Accept 400 Bad Request when invalid format is rejected by API
-    assert response.status_code in [200, 302, 400]
-
-
-@pytest.mark.skip(reason="Skipping YouTube tests")
-def test_add_sourcefile_from_youtube(client, monkeypatch, fixture_for_testing_db):
-    """Test adding a sourcefile from YouTube."""
-
-    monkeypatch.setattr("utils.youtube_utils.download_audio", mock_download_audio)
-
-    # Create test sourcedir
-    sourcedir = Sourcedir.create(
-        path="test_dir", target_language_code=TEST_TARGET_LANGUAGE_CODE
-    )
-
-    # Use build_url_with_query for API function
-    url = build_url_with_query(
-        client,
-        add_sourcefile_from_youtube_api,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-    )
-
-    response = client.post(
-        url,
-        json={"youtube_url": "https://www.youtube.com/watch?v=test_id"},
-    )
-    assert response.status_code == 200
-    data = response.get_json()
-    assert "filename" in data
-    assert data["filename"].startswith("Test Video [")
-    assert data["filename"].endswith("].mp3")
-
-    # Verify sourcefile was created
-    sourcefile = Sourcefile.select().where(Sourcefile.sourcedir == sourcedir).get()
-    assert sourcefile.sourcefile_type == "youtube_audio"
-    assert bytes(sourcefile.audio_data) == b"test audio data"
-    assert sourcefile.metadata["video_id"] == "test_id"
-
-    # Test missing URL
-    response = client.post(
-        url,
-        json={},
-    )
-    assert response.status_code == 400
-    assert b"YouTube URL is required" in response.data
-
-    # Test empty URL
-    response = client.post(
-        url,
-        json={"youtube_url": ""},
-    )
-    assert response.status_code == 400
-    assert b"YouTube URL cannot be empty" in response.data
-
-    # Test duplicate filename
-    response = client.post(
-        url,
-        json={"youtube_url": "https://www.youtube.com/watch?v=test_id"},
-    )
-    assert response.status_code == 409
-    assert b"already exists" in response.data
-
-    # Test download error
-    def mock_download_error(url):
-        raise YouTubeDownloadError("Test error")
-
-    monkeypatch.setattr("utils.youtube_utils.download_audio", mock_download_error)
-
-    response = client.post(
-        url,
-        json={"youtube_url": "https://www.youtube.com/watch?v=error_id"},
-    )
-    assert response.status_code == 400
-    assert b"Test error" in response.data
 
 
 def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
@@ -1369,8 +1145,14 @@ def test_delete_sourcefile_with_wordforms(client):
     )
 
 
-def test_process_individual_words(client, fixture_for_testing_db):
-    """Test processing individual words in a sourcefile."""
+def test_process_individual_words(client, fixture_for_testing_db, monkeypatch):
+    """One word fails, and the other is still processed."""
+
+    def process(lemma, target_language_code):
+        if lemma == "broken":
+            raise RuntimeError("secret detail")
+
+    monkeypatch.setattr("views.sourcefile_api._process_individual_lemma", process)
     # Create test data
     with fixture_for_testing_db.bind_ctx(
         [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
@@ -1389,28 +1171,25 @@ def test_process_individual_words(client, fixture_for_testing_db):
             sourcefile_type="text",
         )
 
-        # Create lemma and wordform
-        lemma = Lemma.create(
-            lemma="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="noun",
-            translations=["test"],
-        )
-        wordform = Wordform.create(
-            wordform="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma,
-            part_of_speech="noun",
-            translations=["test"],
-            is_lemma=True,
-        )
-
-        # Link wordform to sourcefile
+        for ordering, word in enumerate(["test", "broken"], start=1):
+            lemma = Lemma.create(
+                lemma=word, target_language_code=TEST_TARGET_LANGUAGE_CODE
+            )
+            wordform = Wordform.create(
+                wordform=word,
+                target_language_code=TEST_TARGET_LANGUAGE_CODE,
+                lemma_entry=lemma,
+            )
+            SourcefileWordform.create(
+                sourcefile=sourcefile, wordform=wordform, ordering=ordering
+            )
+        # A wordform needn't have a lemma
         SourcefileWordform.create(
             sourcefile=sourcefile,
-            wordform=wordform,
-            centrality=0.5,
-            ordering=1,
+            wordform=Wordform.create(
+                wordform="orphan", target_language_code=TEST_TARGET_LANGUAGE_CODE
+            ),
+            ordering=3,
         )
 
         # Process individual words using build_url_with_query
@@ -1423,7 +1202,12 @@ def test_process_individual_words(client, fixture_for_testing_db):
         )
 
         response = client.post(url)
-        assert response.status_code == 204
+        assert response.status_code == 200
+        assert response.get_json() == {
+            "success": False,
+            "processed": ["test"],
+            "failed": [{"lemma": "broken", "reason": GENERIC_ERROR_MESSAGE}],
+        }
 
 
 @pytest.fixture(autouse=True)
@@ -1437,38 +1221,11 @@ def mock_dependencies(monkeypatch):
     # This might be a function that was removed or moved elsewhere
 
 
-def test_upload_audio_file(client, monkeypatch, fixture_for_testing_db):
-    """Test uploading an audio file."""
-
-    # Mock transcribe_audio to avoid actual API calls
-    def mock_transcribe_audio(*args, **kwargs):
-        return "Test transcription", {"duration": 60, "language": "el"}
-
-    monkeypatch.setattr("utils.audio_utils.transcribe_audio", mock_transcribe_audio)
-
-
-def test_process_png_file(client, monkeypatch, fixture_for_testing_db):
-    """Test processing a PNG file."""
+def test_upload_png_file(client, fixture_for_testing_db):
+    """Test uploading a PNG file."""
     # Create test sourcedir
     sourcedir = Sourcedir.create(
         path="test_dir_png", target_language_code=TEST_TARGET_LANGUAGE_CODE
-    )
-
-    # Mock process_sourcefile at the import site (views.sourcefile_views)
-    # The mock must perform the same side effects that the test asserts
-    from db_models import SourcefileWordform
-
-    def mock_process_sourcefile(sourcefile_entry, **kwargs):
-        # Update the sourcefile as the real function would
-        sourcefile_entry.text_target = "Sample extracted text from PNG"
-        sourcefile_entry.text_english = "Sample English translation"
-        sourcefile_entry.metadata = {"image_processing": {"success": True}}
-        sourcefile_entry.save()
-
-    # Apply the mock to the correct module path
-    monkeypatch.setattr(
-        "views.sourcefile_views.process_sourcefile",
-        mock_process_sourcefile,
     )
 
     # Read the PNG fixture (fallback to JPG if PNG missing in CI)
@@ -1519,21 +1276,3 @@ def test_process_png_file(client, monkeypatch, fixture_for_testing_db):
     )
     assert sourcefile.sourcefile_type == "image"
     assert bytes(sourcefile.image_data) == png_content
-
-    # Use build_url_with_query for the process_sourcefile_vw view function
-    process_url = build_url_with_query(
-        client,
-        process_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(process_url)
-    assert response.status_code == 302  # Redirect after success
-
-    # Verify the sourcefile was processed
-    sourcefile = Sourcefile.get_by_id(sourcefile.id)
-    assert sourcefile.text_target == "Sample extracted text from PNG"
-    assert sourcefile.text_english == "Sample English translation"
-    assert "image_processing" in sourcefile.metadata

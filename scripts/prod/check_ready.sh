@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks this checkout and machine have what a deploy needs, before anything changes.
-# deploy.sh runs it first. It contacts nothing and prints no values.
+# deploy.sh runs it first. It prints no values.
+#
+#     ./scripts/prod/check_ready.sh [--skip-build]
 
 set -e
 cd "$(dirname "$0")/../.."
@@ -18,8 +20,16 @@ for file in .env.prod .env.local backend/.vercel/project.json frontend/.vercel/p
     [ -s "$file" ] || need "Missing $file: copy it from the main checkout"
 done
 
-if cmp -s backend/.vercel/project.json frontend/.vercel/project.json; then
-    need "backend/ and frontend/ are linked to the same Vercel project"
+if ! python -c '
+import json, sys
+links = [json.load(open(f"{part}/.vercel/project.json")) for part in ("backend", "frontend")]
+sys.exit(not all(x["orgId"] and x["projectId"] for x in links) or links[0]["projectId"] == links[1]["projectId"])
+' 2>/dev/null; then
+    need "backend/ and frontend/ must each be linked to their own Vercel project"
+fi
+
+if [ -e .vercel/repo.json ]; then
+    need "Remove .vercel/repo.json: the Vercel CLI would use it instead of the two project.json files"
 fi
 
 for name in DATABASE_URL CLAUDE_API_KEY OPENAI_API_KEY ELEVENLABS_API_KEY FLASK_SECRET_KEY \
@@ -33,6 +43,11 @@ if [ -z "$VIRTUAL_ENV" ]; then
     need "No virtual environment is active"
 elif ! python scripts/utils/check_requirements.py backend/requirements.txt; then
     need "Run: python -m pip install -r backend/requirements.txt"
+fi
+
+# Last, as it takes the longest
+if [ "$ready" = true ] && [ "$1" != "--skip-build" ]; then
+    ./scripts/prod/check_frontend_build.sh || need "The built frontend doesn't work"
 fi
 
 if [ "$ready" = false ]; then

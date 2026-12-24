@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from loguru import logger
 
@@ -100,8 +101,11 @@ def test_transcribe_audio(mock_openai_whisper, tmp_path):
 
 
 def test_ensure_audio_data(elevenlabs):
-    assert ensure_audio_data("One, two", should_add_delays=False) == FAKE_MP3
-    assert ensure_audio_data("One, two", voice_settings={"stability": 0.9}) == FAKE_MP3
+    assert ensure_audio_data("One, two", "el", should_add_delays=False) == FAKE_MP3
+    assert (
+        ensure_audio_data("One, two", "el", voice_settings={"stability": 0.9})
+        == FAKE_MP3
+    )
 
     plain, slow = elevenlabs.requests
     assert plain["text"] == "One, two"
@@ -110,13 +114,63 @@ def test_ensure_audio_data(elevenlabs):
     assert slow["voice_settings"]["stability"] == 0.9
 
 
+def test_a_language_the_usual_model_garbles_uses_one_that_supports_it(elevenlabs):
+    ensure_audio_data("một, hai", "vi")
+    [request] = elevenlabs.requests
+    assert request["model_id"] == "eleven_v4"
+    assert request["language_code"] == "vi"
+    assert request["text"] == "một, hai", "this model would misread <break>"
+
+
 def test_recording_too_large_to_store_is_refused(elevenlabs, monkeypatch):
     monkeypatch.setattr("utils.audio_utils.MAX_AUDIO_SIZE_FOR_STORAGE", 3)
     logged = []
     handler = logger.add(logged.append, level="ERROR")
     try:
         with pytest.raises(SpeechGenerationError, match="too large"):
-            ensure_audio_data("One")
+            ensure_audio_data("One", "el")
     finally:
         logger.remove(handler)
     assert "too large" in logged[0]
+
+
+@pytest.mark.parametrize(
+    "status_code, detail, about_the_voice",
+    [
+        (404, {"code": "voice_not_found"}, True),
+        (403, {"code": "voice_access_denied"}, True),
+        (400, {"status": "voice_not_found"}, True),  # the older form
+        (400, {"code": "invalid_parameters", "param": "voice_id"}, True),
+        (410, "Gone", True),
+        (402, {"code": "insufficient_credits"}, False),
+        (401, {"code": "unauthorized", "status": "quota_exceeded"}, False),
+        (401, {"code": "unauthorized", "status": "invalid_api_key"}, False),
+        (403, {"code": "insufficient_permissions"}, False),
+        (429, {"code": "rate_limit_exceeded", "param": "voice_id"}, False),
+        (400, {"code": "text_too_long", "param": "text"}, False),
+        (500, None, False),
+    ],
+)
+def test_whether_another_voice_might_work(
+    elevenlabs, monkeypatch, status_code, detail, about_the_voice
+):
+    monkeypatch.setattr(
+        elevenlabs,
+        "_respond",
+        lambda request: httpx.Response(status_code, json={"detail": detail}),
+    )
+    with pytest.raises(SpeechGenerationError) as error:
+        ensure_audio_data("One", "el")
+    assert error.value.about_the_voice is about_the_voice
+
+
+def test_an_error_is_logged_by_its_more_specific_code(elevenlabs, monkeypatch):
+    detail = {"code": "unauthorized", "status": "quota_exceeded"}
+    monkeypatch.setattr(
+        elevenlabs,
+        "_respond",
+        lambda request: httpx.Response(401, json={"detail": detail}),
+    )
+    with pytest.raises(SpeechGenerationError) as error:
+        ensure_audio_data("One", "el")
+    assert error.value.reason == "quota_exceeded"

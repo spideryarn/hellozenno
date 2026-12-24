@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { PageData } from './$types';
+  import { uploadProblem } from '$lib/upload-problem';
   import { getApiUrl, apiFetch } from '$lib/api';
+  import { getLoginUrl } from '$lib/navigation';
   import { RouteName } from '$lib/generated/routes';
   import Trash from 'phosphor-svelte/lib/Trash';
   import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
@@ -12,7 +14,8 @@
   import { Breadcrumbs, DescriptionFormatted, SourcedirHeader, type BreadcrumbItem } from '$lib';
   import { page } from '$app/stores';
   import DataGrid from '$lib/components/DataGrid.svelte';
-  import { createUserIdColumn } from '$lib/datagrid/utils';
+  import AiGeneratedIcon from '$lib/components/AiGeneratedIcon.svelte';
+  import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
   // PDF rendering library (browser-side)
   // We use a worker distributed with pdfjs-dist via Vite's ?url import to produce a URL string
   // @ts-ignore - types for GlobalWorkerOptions are not available in our env
@@ -25,7 +28,7 @@
   let { data }: { data: PageData } = $props();
   
   // Define login URL with redirect back to current page using $derived
-  const loginUrl = $derived(`/auth?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`);
+  const loginUrl = $derived(getLoginUrl($page.url));
   
   // Helper function to create headers with auth token
   // TODO: Consider merging this with apiFetch functionality since apiFetch already handles auth headers
@@ -142,58 +145,18 @@
     { 
       id: 'ai_generated', 
       header: 'AI Gen', 
-      accessor: (row: any) => {
-        if (row.ai_generated) {
-          // Robot icon with fill weight for AI-generated content
-          return `<span title="AI-generated content" style="cursor:help;display:inline-flex;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="var(--hz-color-accent-lavender)" viewBox="0 0 256 256">
-              <rect width="256" height="256" fill="none" />
-              <path d="M200,48H136V16a8,8,0,0,0-16,0V48H56A32,32,0,0,0,24,80V192a32,32,0,0,0,32,32H200a32,32,0,0,0,32-32V80A32,32,0,0,0,200,48ZM172,96a12,12,0,1,1-12,12A12,12,0,0,1,172,96ZM96,184H80a16,16,0,0,1,0-32H96ZM84,120a12,12,0,1,1,12-12A12,12,0,0,1,84,120Zm60,64H112V152h32Zm32,0H160V152h16a16,16,0,0,1,0,32Z" />
-            </svg>
-          </span>`;
-        } else {
-          // User icon with fill weight for human-generated content
-          return `<span title="Human-generated content" style="cursor:help;display:inline-flex;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="var(--hz-color-accent-peach)" viewBox="0 0 256 256">
-              <rect width="256" height="256" fill="none" />
-              <path d="M230.93,220a8,8,0,0,1-6.93,4H32a8,8,0,0,1-6.92-12c15.23-26.33,38.7-45.21,66.09-54.16a72,72,0,1,1,73.66,0c27.39,8.95,50.86,27.83,66.09,54.16A8,8,0,0,1,230.93,220Z" />
-            </svg>
-          </span>`;
-        }
-      },
-      isHtml: true,
+      component: AiGeneratedIcon,
+      componentProps: (row: any) => ({ aiGenerated: Boolean(row.ai_generated) }),
       width: 70, 
       class: 'text-center' 
     },
     createUserIdColumn({ header: 'Created By', width: 170 }),
-    { 
-      id: 'updated_at', 
-      header: 'Modified',
-      accessor: (row: any) => {
-        if (!row.updated_at) return '';
-        try {
-          const date = new Date(row.updated_at);
-          const formatted = date.toLocaleString('en-US', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-          });
-          return `<span class="metadata-timestamp">${formatted}</span>`;
-        } catch (e) {
-          return row.updated_at;
-        }
-      },
-      isHtml: true,
-      width: 180
-    },
+    createUpdatedAtColumn({ width: 180 }),
   ];
   
   // URL generator function for DataGrid rows
   function getSourcefileUrl(row: any): string {
-    return `/language/${target_language_code}/source/${sourcedir.slug}/${row.slug}`;
+    return `/language/${target_language_code}/source/${sourcedir.slug}/${encodeURIComponent(row.slug)}`;
   }
   
   // Tooltip generator function for DataGrid rows - show full filename
@@ -412,7 +375,7 @@
     
     // Track successful uploads count
     let successCount = 0;
-    let errorCount = 0;
+    const problems: string[] = [];
     const totalFiles = files.length;
     
     try {
@@ -450,14 +413,15 @@
           // Parse the response JSON
           const responseData = await response.json().catch(() => ({}));
           
-          if (response.ok) {
-            successCount++;
+          const problem = uploadProblem(file.name, response.status, responseData);
+          if (problem) {
+            problems.push(problem);
           } else {
-            errorCount++;
-            console.error(`Error uploading ${file.name}: ${responseData.error || response.statusText}`);
+            successCount++;
           }
         } catch (fileError) {
-          errorCount++;
+          // Vercel's own refusals look like this too
+          problems.push(`${file.name} couldn't be uploaded. It may be too big.`);
           console.error(`Error uploading ${file.name}:`, fileError);
         }
       }
@@ -467,14 +431,14 @@
       
       // Report results and reload if any files were uploaded successfully
       if (successCount > 0) {
-        if (errorCount > 0) {
-          alert(`Uploaded ${successCount} file(s) successfully. ${errorCount} file(s) failed.`);
+        if (problems.length > 0) {
+          alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
         }
         // Successful upload - reload the page to show newly uploaded files
         window.location.reload();
       } else {
         // All files failed
-        throw new Error(`Failed to upload any files. Please try again with smaller files.`);
+        throw new Error(problems.join('\n'));
       }
     } catch (error) {
       // Only show alerts for errors since they're important

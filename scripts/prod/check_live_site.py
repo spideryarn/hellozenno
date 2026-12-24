@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Checks the live site after a deploy, in under a minute. Reads only, and costs nothing.
 
-    python3 scripts/prod/check_live_site.py [--built-within MINUTES]
+    python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api]
 
 Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails.
 For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -65,6 +66,11 @@ parser.add_argument(
     metavar="MINUTES",
     help="fail if the live frontend was built longer ago than this (default 120)",
 )
+parser.add_argument(
+    "--any-api",
+    action="store_true",
+    help="accept the API from before December 2026, e.g. after rolling it back",
+)
 args = parser.parse_args()
 fresh = f"deploycheck={int(time.time())}"  # so that no answer comes from a cache
 
@@ -77,6 +83,8 @@ def _():
     expect(health["status"] == "healthy", f"it says {health['status']}")
     expect(health["database"]["connected"] is True, "no database connection")
     # Versions before December 2026 also gave the database's address
+    if args.any_api:
+        return "yes"
     expect("connection_info" not in health["database"], "this is the old API")
     return "yes, and it is not the version from before December 2026"
 
@@ -104,8 +112,9 @@ def _():
         },
     )
     expect(status == 200, f"status {status}")
+    allowed_headers = headers.get("Access-Control-Allow-Headers", "").lower()
     expect(
-        "authorization" in headers.get("Access-Control-Allow-Headers", "").lower(),
+        "authorization" in [name.strip() for name in allowed_headers.split(",")],
         "it does not allow logged-in calls",
     )
     allowed = headers.get("Access-Control-Allow-Origin")
@@ -161,6 +170,23 @@ def _():
     raise AssertionError("no text has any words")
 
 
+@check("A sentence opens")
+def _():
+    _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
+    sentence = json.loads(content)[0]
+    path = f"/language/el/sentence/{sentence['slug']}"
+    status, _, content = fetch(f"{SITE}{path}?{fresh}")
+    expect(status == 200, f"{path}: status {status}")
+    # Only what a reader sees, as text, because its words may be links
+    page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
+    page = html.unescape(page)
+    expect(
+        "".join(sentence["text"].split()) in "".join(page.split()),
+        f"{path}: the sentence is not on it",
+    )
+    return path
+
+
 @check("A saved recording plays")
 def _():
     _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
@@ -193,8 +219,13 @@ for name, path, body in [
 
     @check(f"Logged-out visitors can't {name}")
     def _():
-        status, _, _ = fetch(f"{API}/api/lang/{path}", method="POST", body=body)
+        status, headers, _ = fetch(
+            f"{API}/api/lang/{path}", method="POST", body=body, headers={"Origin": SITE}
+        )
         expect(status == 401, f"status {status}, expected 401")
+        # Without this, a page couldn't read the refusal
+        allowed = headers.get("Access-Control-Allow-Origin")
+        expect(allowed == SITE, f"allowed origin is {allowed}")
         return "refused"
 
 

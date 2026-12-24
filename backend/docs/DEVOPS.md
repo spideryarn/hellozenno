@@ -96,13 +96,19 @@ pip install -r backend/requirements.txt
 `deploy.sh` first runs `check_ready.sh`, which stops before anything changes if the virtualenv's
 versions are wrong, or if `.env.prod`, `.env.local` or either `.vercel/project.json` is missing. All
 of those are gitignored, so copy them into a new worktree. Without `project.json`, the Vercel CLI
-would offer to create a new project.
+would offer to create a new project. Last, it builds the frontend, and opens a text and a sentence
+from the result under the stricter rules that Vercel's Node has. This takes a minute or two.
+
+It then runs `check_paid_services.py`, which makes one small request per voice to ElevenLabs, one
+for its other model, and one each to OpenAI and Claude, with production's keys. This costs about 1.5 cents. If one of them is down
+and you need to deploy an urgent fix, add `--skip-paid-check`.
 
 For a worked example, with rollback, see
 [the December 2026 runbook](../../docs/plans/261224a_release_runbook.md).
 
 #### Full Deployment
 ```bash
+./scripts/prod/release.sh  # deploy.sh, then check the live site, and print how to roll back
 ./scripts/prod/deploy.sh  # Deploy both backend and frontend to production
 ./scripts/prod/deploy.sh --preview  # Deploy to preview environments
 ```
@@ -111,7 +117,13 @@ For a worked example, with rollback, see
 ```bash
 ./scripts/prod/deploy_backend.sh  # Deploy only the backend
 ./scripts/prod/deploy_frontend.sh  # Deploy only the frontend
+./scripts/prod/release.sh --frontend-only  # The same, with the checks before and after
 ```
+
+Each part is deployed with `--skip-domain`, then given the live address with `vercel promote`. After a
+rollback, nothing goes live without that. The address of a single deployment needs a Vercel login, so
+the scripts can't check its pages before it is live. Instead, `npm run build` ends by opening a text and
+a sentence, so a build that can't do that fails on Vercel, and never goes live.
 
 Each deployment script includes health checks to verify successful deployment. Then check the live
 site properly, in about a minute, reading only: `python3 scripts/prod/check_live_site.py`

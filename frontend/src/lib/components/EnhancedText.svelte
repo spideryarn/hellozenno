@@ -7,7 +7,7 @@
   import { API_BASE_URL } from '../config';
   import { RouteName } from '../generated/routes';
   import type { WordPreview } from '../types';
-  import { sanitizeHtml } from '../utils/sanitize';
+  import { escapeHtml, sanitizeHtml } from '../utils/sanitize';
 
   // Support different input modes - either HTML string or structured data
   export let html: string | null = null;
@@ -121,16 +121,13 @@
     }
   }
 
-  // Helper to create tooltip content
-  // TODO: XSS - Tooltip content interpolates API data without escaping.
-  // Risk is LOW (requires compromised API) but should be addressed.
-  // See docs/plans/260103_frontend_xss_sanitization.md for full scope.
+  // Helper to create tooltip content. Tippy takes HTML, so every value has to go through escapeHtml
   function createTooltipContent(data: WordPreview, word: string) {
     // Get the lemma from data or default to the word
-    const lemma = data?.lemma || word;
+    const lemma = escapeHtml(data?.lemma || word);
     
     // Create link to the WORD page - ensure proper encoding for URLs
-    const wordformLink = `/language/${target_language_code}/wordform/${encodeURIComponent(word)}`;
+    const wordformLink = `/language/${encodeURIComponent(target_language_code)}/wordform/${encodeURIComponent(word)}`;
     
     // Always create a tooltip, even if data is minimal or missing
     let content = `
@@ -140,9 +137,9 @@
     
     // Show the wordform translation instead of lemma translation
     if (data?.translations && data.translations.length > 0) {
-      content += `<p class="translation">${data.translations.join('; ')}</p>`;
+      content += `<p class="translation">${escapeHtml(data.translations.join('; '))}</p>`;
     } else if (data?.translation) {
-      content += `<p class="translation">${data.translation}</p>`;
+      content += `<p class="translation">${escapeHtml(data.translation)}</p>`;
     } else {
       // Show a default message if no translation available
       content += `<p class="translation"><em>(translation not available)</em></p>`;
@@ -150,26 +147,26 @@
     
     // Show the inflection type if available
     if (data?.inflection_type) {
-      content += `<p class="inflection-type"><em>${data.inflection_type}</em></p>`;
+      content += `<p class="inflection-type"><em>${escapeHtml(data.inflection_type)}</em></p>`;
     }
     
     if (data?.etymology) {
-      content += `<p class="etymology">${data.etymology}</p>`;
+      content += `<p class="etymology">${escapeHtml(data.etymology)}</p>`;
     }
     
     // Add a view details link at the bottom
-    content += `<p class="view-details"><a href="${wordformLink}" target="_blank">View details for '${word}' →</a></p>`;
+    content += `<p class="view-details"><a href="${wordformLink}" target="_blank">View details for '${escapeHtml(word)}' →</a></p>`;
     
     // Only add debug info in non-production environments
     if (import.meta.env.DEV) {
       const debugInfo = `
         <div class="debug-info" style="font-size: 9px; color: var(--hz-color-text-secondary); margin-top: 8px; border-top: 1px dotted var(--hz-color-border); padding-top: 4px;">
           <strong>URL:</strong><br>
-          <span style="font-weight: bold;">${data._debug?.url || 'N/A'}</span><br>
+          <span style="font-weight: bold;">${escapeHtml(data._debug?.url || 'N/A')}</span><br>
           <strong>Details:</strong><br>
-          Language code: ${target_language_code}<br>
-          Word: ${word}
-          ${data._debug?.error ? `<br>Error: ${data._debug.error}` : ''}
+          Language code: ${escapeHtml(target_language_code)}<br>
+          Word: ${escapeHtml(word)}
+          ${data._debug?.error ? `<br>Error: ${escapeHtml(data._debug.error)}` : ''}
         </div>
       `;
       content += debugInfo;
@@ -182,14 +179,14 @@
   // Helper to create error tooltip content  
   function createErrorContent(word: string, error?: unknown) {
     // Create link to the WORD page - even for error cases, link to the word itself
-    const wordformLink = `/language/${target_language_code}/wordform/${encodeURIComponent(word)}`;
+    const wordformLink = `/language/${encodeURIComponent(target_language_code)}/wordform/${encodeURIComponent(word)}`;
     
     // Show a more helpful error message with the word itself
     let errorContent = `
       <div class="tippy-content">
-        <h4><a href="${wordformLink}" class="tooltip-lemma-link" target="_blank">${word}</a></h4>
+        <h4><a href="${wordformLink}" class="tooltip-lemma-link" target="_blank">${escapeHtml(word)}</a></h4>
         <p class="translation error"><em>Error loading word information</em></p>
-        <p class="view-details"><a href="${wordformLink}" target="_blank">Try view details for '${word}' →</a></p>
+        <p class="view-details"><a href="${wordformLink}" target="_blank">Try view details for '${escapeHtml(word)}' →</a></p>
     `;
     
     // Only add debug info in non-production environments
@@ -209,11 +206,11 @@
       errorContent += `
         <div class="debug-info" style="font-size: 9px; color: var(--hz-color-text-secondary); margin-top: 8px; border-top: 1px dotted var(--hz-color-border); padding-top: 4px;">
           <strong>URL:</strong><br>
-          <span style="font-weight: bold;">${urlForDebug}</span><br>
+          <span style="font-weight: bold;">${escapeHtml(urlForDebug)}</span><br>
           <strong>Details:</strong><br>
-          Language code: ${target_language_code}<br>
-          Word: ${word}
-          ${error ? `<br>Error: ${(error instanceof Error) ? error.message : String(error)}` : ''}
+          Language code: ${escapeHtml(target_language_code)}<br>
+          Word: ${escapeHtml(word)}
+          ${error ? `<br>Error: ${escapeHtml((error instanceof Error) ? error.message : String(error))}` : ''}
         </div>
       `;
     }
@@ -405,18 +402,6 @@
     }
     
     return segments;
-  }
-  
-  /**
-   * Escape HTML entities to prevent XSS attacks in user-generated text.
-   */
-  function escapeHtml(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
   }
   
   /**

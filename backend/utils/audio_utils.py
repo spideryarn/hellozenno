@@ -2,7 +2,6 @@ from typing import Optional, BinaryIO, Any
 from pathlib import Path
 import os
 import random
-import re
 
 import httpx
 from elevenlabs.client import ElevenLabs
@@ -15,11 +14,14 @@ from peewee import fn
 
 from config import (
     ELEVENLABS_MODEL,
+    ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES,
+    ELEVENLABS_OTHER_LANGUAGES,
     ELEVENLABS_VOICE_POOL,
     LEMMA_AUDIO_SAMPLES,
     MAX_AUDIO_SIZE_FOR_STORAGE,
     SENTENCE_AUDIO_SAMPLES,
     SUPPORTED_LANGUAGES,
+    TRANSCRIPTION_MODEL,
 )
 from db_models import Lemma, LemmaAudio, Sentence, SentenceAudio
 from utils.env_config import ELEVENLABS_API_KEY, OPENAI_API_KEY
@@ -31,9 +33,6 @@ from utils.exceptions import (
 
 # Initialize OpenAI client
 client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
-
-# End dates: https://developers.openai.com/api/docs/deprecations
-TRANSCRIPTION_MODEL = "gpt-transcribe"
 
 
 def validate_audio_file(file_path: Path) -> tuple[bool, Optional[str]]:
@@ -139,30 +138,46 @@ def add_delays(txt: str) -> str:
     return txt_slow
 
 
-# ElevenLabs' errors carry a short code, e.g. "quota_exceeded" or "voice_not_found"
-_SPEECH_ERROR_CODE = re.compile(r"[a-z_]{1,40}")
-
-
 def _elevenlabs_client() -> ElevenLabs:
     # Tests replace this with a client whose network is faked, so that they still go through
     # the real SDK
     return ElevenLabs(api_key=ELEVENLABS_API_KEY.get_secret_value().strip(), timeout=30)
 
 
-def _speech_error_code(error: Exception) -> str:
-    """Why ElevenLabs refused, as one of its short codes if it gave one."""
-    body = getattr(error, "body", None)
-    detail = body.get("detail") if isinstance(body, dict) else None
-    if isinstance(detail, dict):
-        for code in (detail.get("status"), detail.get("code")):
-            if isinstance(code, str) and _SPEECH_ERROR_CODE.fullmatch(code):
-                return code
-    status_code = getattr(error, "status_code", None)
-    return f"status {status_code}" if status_code else "no response"
+def _speech_error(error: ApiError | httpx.HTTPError) -> SpeechGenerationError:
+    """Why ElevenLabs refused, as one of its short codes if it gave one, e.g. "voice_not_found".
+
+    See https://elevenlabs.io/docs/eleven-api/resources/errors
+    """
+    if not isinstance(error, ApiError):
+        return SpeechGenerationError("no response")
+
+    detail = error.body.get("detail") if isinstance(error.body, dict) else None
+    detail = detail if isinstance(detail, dict) else {}
+    # "status" is what they used before "code", but it can say more, e.g. "quota_exceeded" where
+    # "code" is "unauthorized"
+    codes = [str(detail.get("status") or ""), str(detail.get("code") or "")]
+    # They don't say what a voice they have retired gives. The voice is part of the URL, so "not
+    # found" may well mean the voice, whatever the code.
+    # Never for login, credit or rate limits.
+    about_the_voice = error.status_code not in (401, 402, 429) and (
+        any("voice" in code for code in codes)
+        or detail.get("param") == "voice_id"
+        or error.status_code in (404, 410)
+    )
+    reason = codes[0] or codes[1] or f"status {error.status_code}"
+    return SpeechGenerationError(reason, about_the_voice)
+
+
+def speech_model(target_language_code: str) -> str:
+    if target_language_code in ELEVENLABS_OTHER_LANGUAGES:
+        return ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES
+    return ELEVENLABS_MODEL
 
 
 def ensure_audio_data(
     text: str,
+    target_language_code: str,
     should_add_delays: bool = True,
     voice_name: Optional[str] = None,
     voice_settings: Optional[dict[str, Any]] = None,
@@ -172,24 +187,30 @@ def ensure_audio_data(
     Raises SpeechGenerationError if ElevenLabs can't, or if what it sends can't be used.
     """
     voice_name = voice_name or next(iter(ELEVENLABS_VOICE_POOL))
+    model = speech_model(target_language_code)
+    options: dict[str, Any] = {}
+    if voice_settings:
+        options["voice_settings"] = VoiceSettings(**voice_settings)
+    if model == ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES:
+        # Unlike ELEVENLABS_MODEL, it can be told the language, but doesn't understand <break>
+        options["language_code"] = target_language_code
+        should_add_delays = False
     try:
         audio_data = b"".join(
             _elevenlabs_client().text_to_speech.convert(
                 ELEVENLABS_VOICE_POOL[voice_name],
                 text=add_delays(text) if should_add_delays else text,
-                model_id=ELEVENLABS_MODEL,
+                model_id=model,
                 output_format="mp3_44100_128",
-                **(
-                    {"voice_settings": VoiceSettings(**voice_settings)}
-                    if voice_settings
-                    else {}
-                ),
+                **options,
             )
         )
     except (ApiError, httpx.HTTPError) as e:
-        code = _speech_error_code(e)
-        logger.error("ElevenLabs failed (voice={}, {}): {}", voice_name, code, e)
-        raise SpeechGenerationError(code) from e
+        error = _speech_error(e)
+        logger.error(
+            "ElevenLabs failed (voice={}, {}): {}", voice_name, error.reason, e
+        )
+        raise error from e
 
     # Storing an empty file would give a recording that can never play
     problem = None
@@ -223,12 +244,14 @@ def select_random_voices(n: int, exclude: set[str] | None = None) -> list[str]:
     return random.sample(available, n)
 
 
-def _build_metadata(voice_name: str, settings: Optional[dict[str, Any]] = None) -> dict:
+def _build_metadata(
+    voice_name: str, model: str, settings: Optional[dict[str, Any]] = None
+) -> dict:
     return {
         "provider": DEFAULT_AUDIO_PROVIDER,
         "voice_name": voice_name,
         "voice_id": ELEVENLABS_VOICE_POOL[voice_name],
-        "model": ELEVENLABS_MODEL,
+        "model": model,
         "settings": settings or {},
     }
 
@@ -289,6 +312,7 @@ def _ensure_audio_variants(
     """
     audio_model = owner_field.model
     kind = owner_field.name
+    language = str(owner.target_language_code)
     # Not `utils.db_connection.database`: that is None if this module is imported before init_db()
     database = audio_model._meta.database
 
@@ -326,6 +350,7 @@ def _ensure_audio_variants(
         try:
             audio_data = ensure_audio_data(
                 text=text,
+                target_language_code=language,
                 should_add_delays=should_add_delays,
                 voice_name=voice_name,
                 voice_settings=voice_settings,
@@ -347,7 +372,9 @@ def _ensure_audio_variants(
                     **{kind: owner},
                     provider=DEFAULT_AUDIO_PROVIDER,
                     audio_data=audio_data,
-                    metadata=_build_metadata(voice_name, voice_settings),
+                    metadata=_build_metadata(
+                        voice_name, speech_model(language), voice_settings
+                    ),
                     created_by=created_by,
                 )
                 done += 1
@@ -363,12 +390,10 @@ def _ensure_audio_variants(
                 e,
             )
             failure = e
-            # Only a problem with this voice, e.g. "voice_not_found", is worth trying another for.
-            # After anything else that would most likely fail too, and could cost time or money.
+            # After anything but a problem with this voice, e.g. no credit, another would most likely
+            # fail too, and could cost time or money.
             refused += 1
-            about_the_voice = isinstance(e, SpeechGenerationError) and (
-                "voice" in e.reason
-            )
+            about_the_voice = getattr(e, "about_the_voice", False)
             if not about_the_voice or refused > MAX_REFUSED_VOICES:
                 break
 
