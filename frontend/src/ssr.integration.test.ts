@@ -361,6 +361,25 @@ describe('redirects', { timeout: 60_000 }, () => {
 		}
 	});
 
+	it('goes from the search box to a word that exists', async () => {
+		answers['GET /api/lang/el/search'] = { status: 200, body: {} };
+		for (const [body, target] of [
+			[{ status: 'found', data: { wordform_metadata: { wordform: 'ά', lemma: 'ά' } } }, 'lemma/ά'],
+			[
+				{ status: 'found', data: { wordform_metadata: { wordform: 'ά', lemma: 'β' } } },
+				'wordform/ά'
+			],
+			[{ status: 'redirect', data: { wordform: 'ά' } }, 'wordform/ά']
+		] as const) {
+			answers['GET /api/lang/el/unified_search'] = { status: 200, body };
+			requests = [];
+			const response = await get('/language/el/search?q=x');
+			expect(requests.filter(({ path }) => path.endsWith('/unified_search'))).toHaveLength(1);
+			expect(response.status).toBe(302);
+			expect(response.headers.get('location')).toBe(encodeURI(`/language/el/${target}`));
+		}
+	});
+
 	it('goes on to the word that the API names instead', async () => {
 		answers['GET /api/lang/word/el/wordform/x'] = {
 			status: 200,

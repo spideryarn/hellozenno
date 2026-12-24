@@ -13,6 +13,15 @@
   export let initialQuery: string = '';
   
   let searchQuery = initialQuery;
+
+  // The box follows a suggestion or the Back button, unless the reader has typed something since
+  let lastSearch = initialQuery;
+  function follow(query: string) {
+    if (searchQuery === lastSearch) searchQuery = query;
+    lastSearch = query;
+  }
+  $: follow(initialQuery);
+
   let searchInput: HTMLInputElement;
   let searchButton: HTMLAnchorElement;
   let isSearching = false;
@@ -23,13 +32,10 @@
     }
   });
   
-  function getSearchUrl() {
-    if (!searchQuery.trim() || !targetLanguageCode) return '';
-    return `/language/${targetLanguageCode}/search?q=${encodeURIComponent(searchQuery)}`;
-  }
-  function buildSearchUrl(query: string) {
-    if (!query.trim() || !targetLanguageCode) return '';
-    return `/language/${targetLanguageCode}/search?q=${encodeURIComponent(query)}`;
+  function buildSearchUrl(query: string, languageCode: string) {
+    query = query.trim();
+    if (!query || !languageCode) return '';
+    return `/language/${languageCode}/search?q=${encodeURIComponent(query)}`;
   }
   
   function isOnSearchPage() {
@@ -39,22 +45,27 @@
   
   async function navigateToSearch(query: string, event?: MouseEvent | KeyboardEvent) {
     if (!browser) return;
-    if (!query.trim()) return;
-    if (!targetLanguageCode) {
-      console.error('Target language code not provided to SearchBarMini component');
-      return;
-    }
 
     // Respect user modifier keys or middle-click to let the browser handle it
     if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey || event.button === 1)) {
       return;
     }
+    // Before anything is awaited, or the browser follows the link too
+    event?.preventDefault();
 
-    const url = buildSearchUrl(query);
+    query = query.trim();
+    if (!query) return;
+    if (!targetLanguageCode) {
+      console.error('Target language code not provided to SearchBarMini component');
+      return;
+    }
+
+    const url = buildSearchUrl(query, targetLanguageCode);
     if (!url) return;
 
     if (isOnSearchPage()) {
       isSearching = true;
+      lastSearch = searchQuery;
       try {
         await goto(url);
       } finally {
@@ -62,10 +73,6 @@
       }
     } else {
       window.open(url, '_blank', 'noopener');
-    }
-
-    if (event instanceof MouseEvent) {
-      event.preventDefault();
     }
   }
 
@@ -189,7 +196,7 @@
       </div>
     </div>
     <a 
-      href={getSearchUrl()}
+      href={buildSearchUrl(searchQuery, targetLanguageCode)}
       class="btn btn-primary search-button"
       target={isOnSearchPage() ? "_self" : "_blank"}
       tabindex="0"
