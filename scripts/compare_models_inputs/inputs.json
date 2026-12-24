@@ -1,0 +1,136 @@
+{
+  "extract_text_from_image": {
+    "context": {
+      "target_language_name": "Greek"
+    },
+    "image": "page.png",
+    "tokens": [
+      682,
+      227
+    ]
+  },
+  "extract_text_from_html": {
+    "context": {
+      "target_language_name": "Greek",
+      "html_content": "<html><head><title>Μικρά νέα</title></head><body><nav><a href='/'>Αρχική</a> <a href='/x'>Επικοινωνία</a></nav><article><h1>Μια Κυριακή</h1><p>Η Ελένη ζει στην Κέρκυρα με τη γιαγιά της.</p><p>Κάθε Κυριακή πηγαίνουν μαζί στην αγορά και αγοράζουν φρέσκα ψάρια.</p><p>Το βράδυ μαγειρεύουν και καλούν τους γείτονες στο τραπέζι.</p></article><aside>Διαφήμιση: Αγοράστε τώρα!</aside><footer>© 2026</footer></body></html>"
+    },
+    "tokens": [
+      826,
+      377
+    ]
+  },
+  "translate_to_english": {
+    "context": {
+      "target_language_name": "Greek",
+      "txt_tgt": "Χθες το πρωί η Ελένη ξύπνησε αργά και έφυγε τρέχοντας για τη δουλειά. Στον δρόμο συνάντησε τον γείτονά της, που είχε ξεχάσει τα κλειδιά του και τα είχε κάνει θάλασσα. «Μη χολοσκάς», του είπε, «θα βάλουμε ένα χεράκι όλοι.» Τελικά ο κλειδαράς άνοιξε την πόρτα στο πι και φι, και ο γείτονας την ευχαρίστησε μ' ένα βάζο σπιτική μαρμελάδα."
+    },
+    "tokens": [
+      313,
+      187
+    ]
+  },
+  "translate_from_english": {
+    "context": {
+      "target_language_name": "Greek",
+      "txt_en": "Yesterday my neighbour lost his keys, so we had tea together while we waited for the locksmith. He told me about the island where he grew up."
+    },
+    "tokens": [
+      134,
+      96
+    ]
+  },
+  "extract_tricky_wordforms": {
+    "context": {
+      "target_language_name": "Greek",
+      "txt_tgt": "Χθες το πρωί η Ελένη ξύπνησε αργά και έφυγε τρέχοντας για τη δουλειά. Στον δρόμο συνάντησε τον γείτονά της, που είχε ξεχάσει τα κλειδιά του και τα είχε κάνει θάλασσα. «Μη χολοσκάς», του είπε, «θα βάλουμε ένα χεράκι όλοι.» Τελικά ο κλειδαράς άνοιξε την πόρτα στο πι και φι, και ο γείτονας την ευχαρίστησε μ' ένα βάζο σπιτική μαρμελάδα.",
+      "language_level": "B1",
+      "max_new_words": 8,
+      "ignore_words": []
+    },
+    "json": true,
+    "tokens": [
+      679,
+      1392
+    ]
+  },
+  "extract_phrases_from_text": {
+    "context": {
+      "target_language_name": "Greek",
+      "txt_tgt": "Χθες το πρωί η Ελένη ξύπνησε αργά και έφυγε τρέχοντας για τη δουλειά. Στον δρόμο συνάντησε τον γείτονά της, που είχε ξεχάσει τα κλειδιά του και τα είχε κάνει θάλασσα. «Μη χολοσκάς», του είπε, «θα βάλουμε ένα χεράκι όλοι.» Τελικά ο κλειδαράς άνοιξε την πόρτα στο πι και φι, και ο γείτονας την ευχαρίστησε μ' ένα βάζο σπιτική μαρμελάδα.",
+      "language_level": "B1",
+      "max_new_phrases": 3,
+      "ignore_phrases": []
+    },
+    "json": true,
+    "tokens": [
+      1092,
+      3126
+    ]
+  },
+  "metadata_for_lemma": {
+    "context": {
+      "target_language_name": "Greek",
+      "lemma": "χολοσκάω"
+    },
+    "json": true,
+    "tokens": [
+      1106,
+      2840
+    ]
+  },
+  "quick_search_for_wordform": {
+    "context": {
+      "target_language_name": "Greek",
+      "wordform": "συναντησε"
+    },
+    "json": true,
+    "tokens": [
+      3360,
+      351
+    ]
+  },
+  "generate_topic": {
+    "context": {
+      "target_language_name": "Greek",
+      "language_level": "B1",
+      "sourcedir_path": "AI-generated examples",
+      "existing_filenames": [
+        "A day at the market.txt"
+      ]
+    },
+    "tokens": [
+      379,
+      20
+    ]
+  },
+  "generate_sourcefiles": {
+    "context": {
+      "target_language_name": "Greek",
+      "language_level": "B1",
+      "title": "The lost keys",
+      "text_type": null
+    },
+    "tokens": [
+      313,
+      1252
+    ]
+  },
+  "generate_sentence_flashcards": {
+    "context": {
+      "target_language_name": "Greek",
+      "already_words": [
+        "κλειδί",
+        "γείτονας",
+        "ευχαριστώ",
+        "πόρτα",
+        "δρόμος"
+      ]
+    },
+    "json": true,
+    "max_tokens": 4096,
+    "tokens": [
+      427,
+      1014
+    ]
+  }
+}

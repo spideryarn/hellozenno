@@ -12,6 +12,7 @@ from config import (
     ELEVENLABS_VOICE_POOL,
     LEMMA_AUDIO_SAMPLES,
     SENTENCE_AUDIO_SAMPLES,
+    TRANSCRIPTION_MODEL,
 )
 from gjdutils.audios import play_mp3
 from gjdutils.outloud_text_to_speech import outloud_elevenlabs
@@ -28,9 +29,6 @@ from flask import g
 
 # Initialize OpenAI client
 client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
-
-# End dates: https://developers.openai.com/api/docs/deprecations
-TRANSCRIPTION_MODEL = "gpt-transcribe"
 
 
 def validate_audio_file(file_path: Path) -> tuple[bool, Optional[str]]:
