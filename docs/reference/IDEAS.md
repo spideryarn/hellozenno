@@ -56,7 +56,25 @@ Suggestion from Claude, after a quick look at both suites:
 
 The preference itself is in [TESTING.md](TESTING.md), where someone writing a test will see it.
 
-## 5. Read fewer columns straight from the database
+## 5. Pay the AI only when somebody needs the answer
+
+From reading the code (2026-12-24). No amounts of money worked out. The AI never writes text for signed-out readers.
+
+**When Learn starts work.** Opening a text's Learn page, before pressing "Start practice", already:
+
+- asks the AI to fill in the details of words that lack them
+- has it write sentences for up to 10 practice cards
+- fetches the audio for the first 3 cards.
+
+This makes practice start quickly. Waiting for the button would save paying for people who only look, but
+everybody else would wait after pressing it. Left as it is for now: few people use the site, and the choice is Greg's.
+
+**Searches that pay again.** When the AI finds one match for a word we don't have, we save it. When it finds several,
+or only suggests spellings, we save nothing. So the same search, a reload, or the Back button asks the AI again. Opening
+such a word's page asks twice: once there, and once on the search page it leads to. Saving the AI's answer for each
+language and search would fix all of these. It needs a new table, and a rule for when an answer is too old.
+
+## 6. Read fewer columns straight from the database
 
 Suggestion from Claude. The list pages read five tables themselves, through Supabase, and can read every column of
 them: see "New Tables" in `backend/docs/MIGRATIONS.md`. They don't need all of these:
@@ -71,7 +89,7 @@ them: see "New Tables" in `backend/docs/MIGRATIONS.md`. They don't need all of t
 Postgres can grant some columns of a table. But then a query for `*` fails, and so does one for any column that was
 left out, so check every query first. New columns would also need their own grant.
 
-## 6. A "Write this entry again" button
+## 7. A "Write this entry again" button
 
 Suggestion from Claude. When a word's translation or details are poor, the only way to correct them is to delete the
 word and open it again. That also deletes its word forms, so they disappear from texts until those are processed
@@ -80,10 +98,10 @@ again. And if other people added some of the word forms, only an admin can do it
 A button on the lemma page, for the person who added it or an admin, would have the AI write the entry again. It would
 replace only what the AI wrote, and keep the word forms, their links to texts, and the recordings.
 
-## 7. Translate a whole text again
+## 8. Translate a whole text again
 
 Suggestion from Claude. A text is translated once, and processing it again keeps that translation. If it's poor, the
-only way to get another is to upload the text again. A button like the one in 6 could replace just the translation,
+only way to get another is to upload the text again. A button like the one in 7 could replace just the translation,
 for the person who added the text or an admin.
 
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
