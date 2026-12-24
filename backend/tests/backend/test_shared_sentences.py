@@ -14,6 +14,7 @@ from tests.fixtures_for_tests import create_test_lemma, create_test_sourcefile
 from utils import audio_utils, sitemap_generator
 from utils.migration_router import ReplaySafeRouter
 from utils.sentence_utils import generate_sentence
+from views import sentence_api
 
 MIGRATION = "052_allow_shared_sentences"
 
@@ -145,6 +146,21 @@ def test_a_renamed_sentence_loses_its_recordings(client, files, as_admin):
     assert client.delete(url).status_code == 204
     assert [s.id for s in Sentence.select()] == [unattached.id]
     assert not SentenceAudio.select().exists()
+
+
+def test_renaming_a_sentence_that_has_just_been_merged(
+    client, files, as_admin, monkeypatch
+):
+    generate_sentence("el", "Γεια σου", "x")
+    merged, _ = generate_sentence("el", "Γεια σου", "x", sourcefile_id=files[0].id)
+
+    def merge_meanwhile(sentence):
+        Sentence.release_from(files[0])
+        return True
+
+    monkeypatch.setattr(sentence_api, "may_change", merge_meanwhile)
+    url = f"/api/lang/sentence/el/{merged.slug}/rename?id={merged.id}"
+    assert client.put(url, json={"new_text": "Νέο"}).status_code == 404
 
 
 def test_a_recording_of_the_old_text_is_not_saved(client, files, as_admin, monkeypatch):
