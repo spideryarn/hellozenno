@@ -9,8 +9,14 @@ const DEFAULT_REDIRECT = '/auth/profile';
  * It is read the way a browser reads it, and passed on in that form.
  */
 function destinationAfterLogin(next: string | null, origin: string): string {
-    if (!next?.startsWith('/') || !URL.canParse(next, origin)) return DEFAULT_REDIRECT;
-    const url = new URL(next, origin);
+    if (!next?.startsWith('/')) return DEFAULT_REDIRECT;
+    let url: URL;
+    try {
+        url = new URL(next, origin);
+        decodeURI(url.pathname); // Throws for a stray %, which SvelteKit could not route
+    } catch {
+        return DEFAULT_REDIRECT;
+    }
     // A path can itself start with '//', which would name another site when read on its own
     if (url.origin !== origin || url.pathname.startsWith('//') || url.pathname === AUTH_PATH) return DEFAULT_REDIRECT;
     return url.pathname + url.search + url.hash;

@@ -122,7 +122,8 @@ cleared. If you clear one, flip its `continue-on-error` off in the same commit.
 - Avoid releases less than a week old unless they fix something urgent:
   `npm update --before=$(date -v-7d +%F)` (on Linux `date -d '7 days ago' +%F`).
 - Prefer upgrading a parent package to adding an `overrides` entry. There are two: `cookie` under
-  `@sveltejs/kit`, because SvelteKit 2 asks for 0.6 and 0.7 only adds stricter name checks, and `tar` under
+  `@sveltejs/kit`, because SvelteKit 2 asks for 0.6 (0.7 checks
+  names, values, domains and paths more strictly; the built server uses the 1.x copy from `@supabase/ssr`), and `tar` under
   `@mapbox/node-pre-gyp`, because no release of node-pre-gyp accepts a patched tar yet. It arrives with
   adapter-vercel, which never touches tar. `node-pre-gyp install` itself does **not** work with tar 8, so
   drop the override if you ever add a native module that installs that way. It fails loudly.

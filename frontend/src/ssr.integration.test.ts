@@ -259,6 +259,8 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/\\elsewhere.example/about')).toBe('/auth/profile');
 		expect(await location('/\t/elsewhere.example/about')).toBe('/auth/profile');
 		expect(await location('/.//elsewhere.example/about')).toBe('/auth/profile');
+		// Cannot be decoded, so cannot be a page
+		expect(await location('/bad%')).toBe('/auth/profile');
 		expect(await location('/language/el/wordform/α?q=ά#top')).toBe(
 			'/language/el/wordform/%CE%B1?q=%CE%AC#top'
 		);
