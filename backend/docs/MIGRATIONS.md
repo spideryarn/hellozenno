@@ -181,6 +181,26 @@ Note: No need to bind models to database - they're just used for schema definiti
 
 See `migrations/004_fix_sourcedir_language.py`, `migrations/029_add_profile_table.py`, and `migrations/032_add_various_fields.py` for examples.
 
+## New Tables
+
+Supabase's Data API uses the roles `anon` and `authenticated`. Since 050, a table that a migration
+creates is closed to both, and is reached through our API. In the migration that creates one, also
+turn on row-level security, as a second layer:
+
+```python
+migrator.sql('ALTER TABLE "your_table" ENABLE ROW LEVEL SECURITY')
+```
+
+`tests/backend/test_direct_access.py` fails without it, or if either role can use the table.
+
+The website reads five tables itself: `lemma`, `wordform`, `sentence`, `phrase` and `sourcedir`.
+**Everybody can read every column of those**, so don't put anything private in them. For another
+table, add an endpoint to the API rather than opening it.
+
+This covers tables made by the role that ran 050, which is `postgres` in production, so go on running
+migrations as `postgres`, and add tables in migrations rather than in Supabase's dashboard. Don't add
+a function with `SECURITY DEFINER` to the `public` schema.
+
 ## Adding Fields
 
 When adding fields to existing table

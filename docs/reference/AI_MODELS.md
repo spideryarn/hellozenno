@@ -56,7 +56,7 @@ If the provider changes too, update the privacy and terms pages, which name the 
 
 ```bash
 python scripts/compare_models.py OLD_MODEL NEW_MODEL            # only prints the expected cost
-source .env.local
+source .env.local && export CLAUDE_API_KEY
 python scripts/compare_models.py OLD_MODEL NEW_MODEL --spend    # makes the calls
 ```
 
@@ -84,7 +84,7 @@ quick check that the current model and voices still work.
   everything that used Claude was broken in production for about ten weeks. The tests fake Claude, the
   health check doesn't call it, and the warning email was missed. `deploy.sh` now runs
   `scripts/prod/check_paid_services.py`, which calls all three providers and stops a
-  production deploy if one fails, unless it is told to skip the check.
+  full production deploy if one fails, unless it is told to skip the check.
 - **Newer models take prompts more literally.** Told to `Use "\n\n" to separate paragraphs`, Sonnet 5.6
   typed a backslash and an n. Read the text, not just whether the JSON parses.
 - **Voices retire too.** Every voice we used was an ElevenLabs default voice, and that whole
