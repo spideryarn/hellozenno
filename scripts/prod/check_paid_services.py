@@ -3,7 +3,9 @@
 
     python scripts/prod/check_paid_services.py
 
-Makes a one-word recording in each of our voices, which between them use both ElevenLabs models. Then has OpenAI transcribe the first of them, and asks Claude one short question. Uses the keys in .env.prod, and no database.
+Makes a one-word recording in each of our voices, which between them use both ElevenLabs models, and
+names any voice that has gone. Then has OpenAI transcribe the first of them, and asks Claude one short
+question. Uses the keys in .env.prod, and no database.
 
 It makes each request once, with no retries. If ElevenLabs refuses for a reason that isn't about the
 voice, it isn't asked again. deploy.sh runs this before it changes anything.
@@ -33,7 +35,7 @@ from loguru import logger
 from config import (
     CLAUDE_MODEL_NAME,
     ELEVENLABS_VOICE_POOL,
-    ELEVENLABS_VOICES_BY_LANGUAGE,
+    GREEK_VOICES,
 )
 from utils import audio_utils
 from utils.exceptions import SpeechGenerationError
@@ -45,8 +47,7 @@ from gjdutils.llms_claude import call_claude_gpt
 logger.remove()  # we print each failure ourselves
 
 WORD = "γεια"
-# (voice, language, word). Spanish uses ELEVENLABS_MODEL, and Greek the other one
-GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
+# (voice, language, word): every voice once. Greek and Spanish use different models
 RECORDINGS = [(voice, "el", WORD) for voice in GREEK_VOICES]
 RECORDINGS += [
     (voice, "es", "hola")
@@ -81,7 +82,7 @@ def check_voices():
     """Return the first recording, or None."""
     first = None
     for number, (voice, language, word) in enumerate(RECORDINGS, 1):
-        name = f"{voice} ({language}, {audio_utils.speech_model(language)})"
+        name = f"{voice} ({language}, {audio_utils.speech_for(language).model})"
         try:
             audio = audio_utils.ensure_audio_data(
                 word, language, voice_name=voice, voice_settings={"stability": 0.92}

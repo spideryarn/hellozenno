@@ -16,12 +16,6 @@ export function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-/** Whether any of the first `n` recordings, the ones that get played, could be replaced by a better one. */
-export function hasOldRecording(variants: { current?: boolean }[], n: number): boolean {
-  // `current` is missing from an older API
-  return variants.slice(0, n).some((v) => v.current === false);
-}
-
 /** What to tell the reader when making a recording failed. */
 export function generationErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {

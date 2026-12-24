@@ -7,7 +7,7 @@ These endpoints follow the standard pattern:
 
 from flask import Blueprint, jsonify, request, send_file
 import io
-from peewee import DoesNotExist, prefetch
+from peewee import DoesNotExist, fn, prefetch
 import logging
 import urllib.parse
 
@@ -15,12 +15,7 @@ from utils.lang_utils import get_language_name
 from db_models import Lemma, UserLemma, LemmaAudio, Wordform, LemmaExampleSentence, Sentence
 from utils.store_utils import load_or_generate_lemma_metadata
 from utils.sourcefile_utils import complete_lemma_metadata
-from utils.audio_utils import (
-    ensure_lemma_audio_variants,
-    is_current,
-    pick_recording,
-    saved_recordings,
-)
+from utils.audio_utils import ensure_lemma_audio_variants
 
 # Import the auth decorators and the new exception
 from utils.auth_utils import api_auth_required, api_auth_optional
@@ -82,7 +77,6 @@ def _serialise_lemma_audio_variants(
             "id": v.id,
             "provider": v.provider,
             "metadata": v.metadata or {},
-            "current": is_current(v.metadata, target_language_code),
             "created_at": (
                 v.created_at.isoformat() if getattr(v, "created_at", None) else None
             ),
@@ -115,7 +109,11 @@ def get_lemma_audio_variants_api(target_language_code: str, lemma: str):
     except DoesNotExist:
         return jsonify({"error": "Lemma not found"}), 404
 
-    variants = saved_recordings(LemmaAudio.lemma, lemma_model)
+    variants = (
+        LemmaAudio.select()
+        .where(LemmaAudio.lemma == lemma_model)
+        .order_by(LemmaAudio.created_at)
+    )
     out = _serialise_lemma_audio_variants(target_language_code, lemma, variants)
     # Short TTL: a logged-in user can add variants, and anonymous viewers
     # shouldn't lag far behind the real list.
@@ -152,11 +150,12 @@ def get_lemma_audio_stream_api(target_language_code: str, lemma: str):
         except (DoesNotExist, ValueError):
             return jsonify({"error": "Audio not found"}), 404
     else:
-        variant = pick_recording(
-            saved_recordings(LemmaAudio.lemma, lemma_model), target_language_code
+        variant = (
+            LemmaAudio.select()
+            .where(LemmaAudio.lemma == lemma_model)
+            .order_by(fn.Random())
+            .first()
         )
-        if variant:  # now with its audio_data
-            variant = LemmaAudio.get_by_id(variant.id)
     if not variant:
         return jsonify({"error": "Audio not found"}), 404
 
@@ -183,11 +182,13 @@ def ensure_lemma_audio_api(target_language_code: str, lemma: str):
 
     Query param: n (default 3). Uses global ELEVENLABS voice pool; disables delays.
     """
-    from config import LEMMA_AUDIO_SAMPLES
-
     try:
+        from config import LEMMA_AUDIO_SAMPLES
+
         n = int(request.args.get("n", str(LEMMA_AUDIO_SAMPLES)))
-    except ValueError:
+    except Exception:
+        from config import LEMMA_AUDIO_SAMPLES
+
         n = LEMMA_AUDIO_SAMPLES
 
     # Normalize lemma for consistent DB lookups
@@ -209,9 +210,7 @@ def ensure_lemma_audio_api(target_language_code: str, lemma: str):
         return jsonify({"error": "Lemma not found"}), 404
 
     try:
-        variants, created = ensure_lemma_audio_variants(
-            lemma_model, n=min(n, LEMMA_AUDIO_SAMPLES), replace_old=True
-        )
+        variants, created = ensure_lemma_audio_variants(lemma_model, n=n)
     except AuthenticationRequiredForGenerationError:
         return (
             jsonify({"error": "Authentication required to generate audio"}),

@@ -49,7 +49,6 @@
     language_level?: string;
     audio_data_url: string | null;  // null when audio not yet loaded
     audio_status?: 'pending' | 'loading' | 'ready' | 'error';
-    audio_current?: boolean;  // false if it is in a voice we have replaced
     audio_error?: string;  // Why the API couldn't make it, in words for the reader
     sentence_id?: number;  // Needed for ensure-audio calls
   }> = [];
@@ -198,24 +197,6 @@
   // Reactive current audio src for the active card, always absolute
   $: currentAudioSrc = toAbsoluteApiUrl(cards?.[currentIndex]?.audio_data_url);
   $: hasAudioForCurrentCard = !!cards?.[currentIndex]?.audio_data_url;
-
-  // An old recording still plays, but get a better one for next time. Only for the card being
-  // practised, as it costs money.
-  const improvedSentences = new Set<number>();
-  const betterAudioUrls = new Map<number, string>(); // by sentence_id, for the next round
-  $: improveAudio(cards?.[currentIndex]);
-  function improveAudio(card: (typeof cards)[0] | undefined) {
-    const id = card?.sentence_id;
-    if (!id || card.audio_current !== false || improvedSentences.has(id)) return;
-    improvedSentences.add(id);
-    apiFetch({
-      supabaseClient: $page.data.supabase ?? null,
-      routeName: RouteName.LEARN_API_ENSURE_SENTENCE_AUDIO_API,
-      params: { sentence_id: String(id) },
-      options: { method: 'POST' },
-      timeoutMs: 90000,
-    }).then((result) => betterAudioUrls.set(id, result.audio_data_url)).catch((e) => console.warn('No better recording:', e));
-  }
 
   // Prefetch audio for current and next cards when practice starts or card changes
   // Uses AUDIO_PREFETCH_LOOKAHEAD constant for generous buffering with concurrency=1
@@ -1098,11 +1079,7 @@
       const score = (m?.replayCount || 0) + (Math.max(0, tt) / 2000);
       return { i, score };
     }).sort((a, b) => b.score - a.score);
-    const next = scored.slice(0, Math.min(settingNumSentences, scored.length)).map((s) => {
-      const card = cards[s.i];
-      const better = card.sentence_id && betterAudioUrls.get(card.sentence_id);
-      return better ? { ...card, audio_data_url: better } : card;
-    });
+    const next = scored.slice(0, Math.min(settingNumSentences, scored.length)).map((s) => cards[s.i]);
     if (next.length) {
       cards = next;
       currentIndex = 0;

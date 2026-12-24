@@ -8,7 +8,6 @@
   import { LEMMA_AUDIO_SAMPLES } from '$lib/config';
   import {
     generationErrorMessage,
-    hasOldRecording,
     needsAnotherClick,
     playAudioSequence,
     shuffle,
@@ -35,19 +34,17 @@
   // Changes when the button is given other text or removed, so that a recording still being made
   // for the old text isn't played
   let version = 0;
-  type Variant = { id: number; provider: string; metadata: Record<string, any>; current?: boolean; url: string };
-  // The list since a better recording was made, as the public one is cached for a while
-  let improved: Variant[] | null = null;
   function reset() {
     version += 1;
     playbackHandle?.cancel();
     blockedUrls = [];
-    improved = null;
     errorMessage = null;
     isGeneratingAudio = false;
   }
   $: target_language_code, lemma, reset();
   onDestroy(reset);
+
+  type Variant = { id: number; provider: string; metadata: Record<string, any>; url: string };
 
   async function fetchVariants(skipCache = false): Promise<Variant[]> {
     const res = await apiFetch({
@@ -126,7 +123,7 @@
   async function loadUrls(): Promise<{ urls: string[]; error: string | null }> {
     const startedVersion = version;
     // 1) Get existing variants
-    let variants = improved ?? (await fetchVariants());
+    let variants = await fetchVariants();
     
     // 2) Ensure up to N exist if needed (best-effort, don't block playback on failure)
     const needed = LEMMA_AUDIO_SAMPLES - variants.length;
@@ -135,7 +132,6 @@
       if (version !== startedVersion) return { urls: [], error: null };
       if (supabaseClient) {
         const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
-        if (version === startedVersion) improved = ensured;
         if (!error) {
           // Only reached against a backend too old to return the variants
           // itself; skip the cache so that fallback can't read the stale list.
@@ -146,12 +142,6 @@
       } else if (variants.length === 0) {
         return { urls: [], error: 'Login required to generate audio.' };
       }
-    } else if (supabaseClient && hasOldRecording(variants, LEMMA_AUDIO_SAMPLES)) {
-      // Play what there is now. The better recording is for next time.
-      if (version !== startedVersion) return { urls: [], error: null };
-      void ensureVariants(LEMMA_AUDIO_SAMPLES).then((result) => {
-        if (version === startedVersion) improved = result.variants;
-      });
     }
     
     // 3) Build URLs

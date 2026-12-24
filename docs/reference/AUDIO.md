@@ -3,7 +3,7 @@
 HelloZenno now stores multiple text-to-speech variants for both sentences and lemmas. Each variant keeps a short metadata payload describing how the audio was produced so that we can regenerate, audit, or experiment with different providers safely.
 
 ### See also
-- `VOICE_ACCENTS.md` – how each voice earned its place in Greek, and how to check a new voice, model or language
+- `VOICE_ACCENTS.md` – the check for foreign accents that the Greek voices passed, and how to check another voice
 - `../../backend/utils/audio_utils.py` – generation helpers (`ensure_sentence_audio_variants`, `ensure_lemma_audio_variants`)
 - `../../backend/views/sentence_api.py` / `../../backend/views/lemma_api.py` – streaming & ensure endpoints
 - `../../backend/docs/MODELS.md` – model reference for `SentenceAudio` and `LemmaAudio`
@@ -12,7 +12,7 @@ HelloZenno now stores multiple text-to-speech variants for both sentences and le
 
 ### Core principles
 - **Auth**: streaming endpoints remain public; generation (`POST /audio/ensure`) requires authentication.
-- **Variants-first**: both sentences and lemmas keep three cached variants (more if some are old, see below), in voices chosen at random from those for the language; deleting rows is safe as variants regenerate lazily.
+- **Variants-first**: both sentences and lemmas keep up to three cached variants in voices chosen at random from those for the language; deleting rows is safe as variants regenerate lazily.
 - **Metadata over columns**: provider details (`voice_name`, `model`, tuning) live inside a JSON `metadata` field rather than dedicated columns.
 - **Unified playback**: front-end components fetch the variant list, ensure the desired count exists, then play the stored URLs sequentially (shuffled each press).
 
@@ -50,27 +50,14 @@ ensure_lemma_audio_variants(lemma, n=3)
 
 Both helpers:
 - Inspect existing variants and build a set of distinct `voice_name`s from metadata.
-- Choose additional voices from `speech_voices(language)` until the min(`n`, number of voices) target is met.
+- Choose additional voices from `speech_for(language).voices` until the min(`n`, number of voices) target is met.
 - Call `ensure_audio_data(...)` for each missing voice, and save each recording before generating the next, so a failure never wastes the ones already paid for.
 - If ElevenLabs refuses a voice, e.g. because they retired it, log it and try another, up to two extra. Stop at any other failure. If there is at least one recording to play, the failure is logged and the call succeeds; if there are none, it raises.
 - Return `(variants, created_count)` for convenience. They raise `AuthenticationRequiredForGenerationError` when new audio is needed and the Flask `g.user` is missing (scripts can disable the check via `enforce_auth=False`).
 
 Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and pass a stable ElevenLabs setting (`{"stability": 0.92}`).
 
-ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So the languages in `ELEVENLABS_OTHER_LANGUAGES` use `ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES`, without the pauses, as that model doesn't understand them. So does Greek: see `VOICE_ACCENTS.md`. When adding a language to the app, run the live check below.
-
-### Which voices, and what happens to old recordings
-
-Greek has its own voices, in `ELEVENLABS_VOICES_BY_LANGUAGE`. Every other language uses `ELEVENLABS_VOICE_POOL`.
-
-When we change a language's voices or model, recordings made before the change stop being "current" (`is_current` in `audio_utils.py`). They are never deleted:
-
-- They still play, but only to fill gaps: current ones are listed first, and random picks choose among those.
-- They are replaced only when somebody listens: pressing a speaker button, opening a flashcard, or reaching a card in Learn. The page plays what there is, and asks for one better recording in the background, for next time (`replace_old=True`). Loading or preparing pages never replaces anything.
-- Replacing stops for the day once `MAX_DAILY_RECORDINGS_WHEN_REPLACING` recordings of any kind have been made in the past 24 hours. Several requests at once can go slightly over. Filling a gap isn't limited.
-- We estimate that 20 a day, at about 50 characters each, would be 30,000 characters a month. In December 2026 ElevenLabs charged us 0.4 credits a character, so about 12,000 of our roughly 33,000 monthly credits.
-
-In languages that use `ELEVENLABS_MODEL`, every recording is current. Those made before December 2026 have no `voice_id`, and say their model is `elevenlabs-tts-v1`, which isn't a real name, so we can't tell exactly how they were made.
+ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So `SPEECH_BY_LANGUAGE` in `backend/config.py` gives 11 languages `eleven_v4` instead. It also gives Greek that model, with voices of its own. `eleven_v4` doesn't understand the pauses, so those sentences have none. Saved recordings count whichever voice or model made them. When adding a language to the app, run the live check below.
 
 ---
 
@@ -79,7 +66,7 @@ In languages that use `ELEVENLABS_MODEL`, every recording is current. Those made
 | Method & Path | Description | Notes |
 | --- | --- | --- |
 | `GET /api/lang/sentence/{lang}/{id}/audio` | Streams a random sentence variant. Optional `?variant_id=123` pins a specific row. | Response headers: `X-Voice-Name`, `X-Voice-Variant-Id`, `X-Audio-Provider` |
-| `GET /api/lang/sentence/{lang}/{id}/audio/variants` | Lists variants `[{ id, provider, metadata, current, created_at, url }]`, current ones first. | `url` already points to `?variant_id=` to simplify clients. |
+| `GET /api/lang/sentence/{lang}/{id}/audio/variants` | Lists variants `[{ id, provider, metadata, created_at, url }]`. | `url` already points to `?variant_id=` to simplify clients. |
 | `POST /api/lang/sentence/{lang}/{slug}/audio/ensure?n=3` | Ensures up to N variants exist. | Returns `{ "created": int, "total": int, "variants": [...] }`; use these variants, as the cached list may be stale. Requires auth. |
 | `GET /api/lang/lemma/{lang}/{lemma}/audio` | Same as sentence streaming (supports `?variant_id=`). | Headers mirror the sentence endpoint. |
 | `GET /api/lang/lemma/{lang}/{lemma}/audio/variants` | Lists lemma variants with URLs. | Public, useful for admin/debug. |
@@ -93,16 +80,17 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 
 - Both the lemma and sentence audio buttons follow the same flow:
   1. Fetch `/audio/variants` to inspect the current variant count.
-  2. If fewer than three are available, call `/audio/ensure?n=3` (shows a spinner); unauthenticated users hear any there are, or see a login prompt if there are none. If there are three but some aren't current, make the same call without waiting for it.
-  3. Shuffle the first three URLs and play them sequentially, displaying a progress badge (`1/3 → 3/3`).
-- A flashcard makes one recording while the page loads, if it has none. Learn asks for the deck first, then for one recording for each card that has none, a few cards ahead.
+  2. If fewer than three are available, call `/audio/ensure?n=3` (shows a spinner); unauthenticated users see a login prompt.
+  3. Shuffle the returned URLs and play them sequentially, displaying a progress badge (`1/3 → 3/3`).
+- Flashcards and Learn flow pre-generate variants server-side by invoking the ensure helpers during deck preparation, minimising latency while reviewing cards.
+- Clients rely on the streaming headers to display the active voice (e.g., analytics, debug overlays) but do not expose per-voice controls in the UI.
 
 ---
 
 ## Operational notes
 
 - **Regeneration**: deleting all rows from `sentenceaudio` or `lemmaaudio` is safe; variants will regenerate lazily via `ensure_*` helpers.
-- **Logging**: a failure is logged with the sentence or lemma ID, the voice and the reason. For which voices are used, look at `metadata`.
+- **Logging**: back-end code logs ensure attempts with sentence/lemma IDs and the voice names chosen. Consider adding light metrics for per-voice usage.
 - **Size limits**: `ensure_audio_data` enforces `MAX_AUDIO_SIZE_FOR_STORAGE`. For the ElevenLabs voices we use, single sentences remain well below the limit.
 - **One-off scripts**: see `backend/oneoff/250120_generate_missing_audio_for_sentences.py` for a template that ensures variants in bulk (uses a Flask request context and `enforce_auth=False`).
 
@@ -115,7 +103,7 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 | Code in the log | What to do |
 | --- | --- |
 | `insufficient_credits` or `quota_exceeded` | Out of ElevenLabs credit |
-| `voice_not_found`, or another about the voice | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` or `ELEVENLABS_VOICES_BY_LANGUAGE` in `backend/config.py` |
+| `voice_not_found`, or another about the voice | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` or `GREEK_VOICES` in `backend/config.py` |
 | `unauthorized` or `invalid_api_key` | Fix `ELEVENLABS_API_KEY` in `.env.prod` and redeploy |
 
 "An internal error occurred" or "Failed to generate audio" means the fault is ours, e.g. the recording couldn't be saved.
@@ -137,8 +125,8 @@ The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so tha
 ## Checklist when touching audio
 
 - Update both `SentenceAudio` and `LemmaAudio` tables if schema changes are required.
-- Keep the metadata payload shaped like `{ provider, voice_name, voice_id, model, settings }`. `is_current` needs `voice_id` and `model`.
-- When changing `ELEVENLABS_VOICE_POOL`, `ELEVENLABS_VOICES_BY_LANGUAGE`, `ELEVENLABS_MODEL` or the `elevenlabs` version, run the live check above.
+- Keep the metadata payload shaped like `{ provider, voice_name, model, settings }` so downstream tooling can reason about audio provenance.
+- When changing the voices or models in `backend/config.py`, or the `elevenlabs` version, run the live check above.
 - Remember to adapt the front-end constants in `frontend/src/lib/config.ts` (`LEMMA_AUDIO_SAMPLES`, `SENTENCE_AUDIO_SAMPLES`) if default counts change.
 
 

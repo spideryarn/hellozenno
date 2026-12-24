@@ -13,16 +13,13 @@ from flask import g
 from loguru import logger
 from peewee import IntegrityError
 
-from config import ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES, ELEVENLABS_VOICES_BY_LANGUAGE
+from config import DEFAULT_SPEECH, GREEK_VOICES, SPEECH_BY_LANGUAGE
 from db_models import Lemma, LemmaAudio, Sentence, SentenceAudio
-from tests.fixtures_for_tests import create_test_sourcefile
 from tests.mocks.audio_mocks import FAKE_MP3
 from utils import audio_utils
 from utils.flashcard_utils import get_flashcard_sentence_data
 from views.lemma_api import _serialise_lemma_audio_variants
 from views.sentence_api import _serialise_sentence_audio_variants
-
-GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
 
 
 def _fake_variant(variant_id: int = 7):
@@ -34,16 +31,12 @@ def _fake_variant(variant_id: int = 7):
     )
 
 
-def test_a_recording_is_current_only_with_the_right_voice_and_model():
-    good = {"voice_id": GREEK_VOICES["Nikos"], "model": "eleven_v4"}
-    assert audio_utils.is_current(good, "el")
-    assert not audio_utils.is_current({**good, "voice_id": "retired"}, "el")
-    assert not audio_utils.is_current({"model": "eleven_v4"}, "el")
-    assert not audio_utils.is_current({**good, "model": "eleven_multilingual_v2"}, "el")
-    assert not audio_utils.is_current(None, "el")
-    # Nikos is only for Greek
-    assert not audio_utils.is_current(good, "vi")
-    assert audio_utils.is_current(None, "es")
+@pytest.mark.parametrize("language", ["el", "es", "vi"])
+def test_each_language_uses_its_own_voices(language):
+    voices = SPEECH_BY_LANGUAGE.get(language, DEFAULT_SPEECH).voices
+    assert set(audio_utils.select_random_voices(99, language)) == set(voices)
+    assert ("Nikos" in voices) == (language == "el")
+    assert ("Wyatt" in voices) == (language != "el"), "not checked in Greek"
 
 
 class TestSerialiseVariants:
@@ -101,27 +94,6 @@ def owner(request, client):
     )
 
 
-def _add_old_recordings(owner) -> None:
-    """As migration 045 left them, as saved before we stored voice ids, and in a voice we still use
-    but with the old model."""
-    for metadata in (
-        {"voice_name": "Brian"},
-        {"voice_name": "Sarah", "model": "elevenlabs-tts-v1", "settings": {}},
-        {
-            "voice_name": "Alicia",
-            "voice_id": GREEK_VOICES["Alicia"],
-            "model": "eleven_multilingual_v2",
-        },
-    ):
-        owner.audio.create(
-            **{owner.kind: owner.model},
-            provider="elevenlabs",
-            audio_data=b"old",
-            metadata=metadata,
-            created_at=datetime(2025, 9, 1),
-        )
-
-
 def _voices(variants) -> set[str]:
     return {variant["metadata"]["voice_name"] for variant in variants}
 
@@ -146,9 +118,7 @@ class TestEnsureAudio:
             part = client.get(variant["url"], headers={"Range": "bytes=0-1"})
             assert (part.status_code, part.data) == (206, FAKE_MP3[:2])
 
-        assert {r["model_id"] for r in elevenlabs.requests} == {
-            ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES
-        }
+        assert {r["model_id"] for r in elevenlabs.requests} == {"eleven_v4"}
         assert {r["voice_id"] for r in elevenlabs.requests} == {
             variant["metadata"]["voice_id"] for variant in body["variants"]
         }
@@ -219,83 +189,23 @@ class TestEnsureAudio:
         assert response.get_json()["message"] == NO_NEW_AUDIO
         assert len(elevenlabs.requests) == 3
 
-    def test_old_recordings_are_replaced_one_at_a_time_and_kept(
+    def test_recordings_in_voices_we_no_longer_use_still_count_and_play(
         self, client, owner, elevenlabs
     ):
-        _add_old_recordings(owner)
-        for good in (1, 2, 3):
-            body = client.post(f"{owner.ensure_url}?n=3").get_json()
-            assert (body["created"], body["total"]) == (1, 3 + good)
-            # The button plays the first three
-            current = [variant["current"] for variant in body["variants"]]
-            assert current == [True] * good + [False] * 3
-            # Without a variant_id, it is a random one, but never an old one
-            url = body["variants"][0]["url"].partition("?")[0]
-            assert {client.get(url).data for _ in range(8)} == {FAKE_MP3}
+        # As migration 045 left them, or as saved before we stored voice ids
+        for name in ("Brian", "Sarah", "George"):
+            owner.audio.create(
+                **{owner.kind: owner.model},
+                provider="elevenlabs",
+                audio_data=FAKE_MP3,
+                metadata={"provider": "elevenlabs", "voice_name": name},
+            )
 
-        assert client.post(f"{owner.ensure_url}?n=3").get_json()["created"] == 0
-        assert len(elevenlabs.requests) == 3
-
-    def test_gaps_are_filled_before_old_recordings_are_replaced(
-        self, client, owner, elevenlabs, monkeypatch
-    ):
-        # Filling a gap isn't limited
-        monkeypatch.setattr(audio_utils, "MAX_DAILY_RECORDINGS_WHEN_REPLACING", 0)
-        _add_old_recordings(owner)
-        owner.audio.delete().where(
-            owner.audio.id == owner.audio.select().first().id
-        ).execute()
         body = client.post(f"{owner.ensure_url}?n=3").get_json()
-        assert [v["current"] for v in body["variants"]] == [True, False, False]
 
-    def test_gaps_are_filled_with_voices_it_does_not_have(
-        self, client, owner, monkeypatch
-    ):
-        _add_old_recordings(owner)
-        owner.audio.delete().where(
-            owner.audio.id == owner.audio.select().first().id
-        ).execute()
-        # Sarah and Alicia are left, both old. We still use Alicia, so she must not be picked again
-        voices = {name: GREEK_VOICES[name] for name in ("Nikos", "Anna", "Alicia")}
-        monkeypatch.setattr(audio_utils, "speech_voices", lambda language: voices)
-        monkeypatch.setattr(audio_utils.random, "sample", lambda names, n: names[-n:])
-        monkeypatch.setattr(audio_utils, "MAX_REFUSED_VOICES", 0)
-        body = client.post(f"{owner.ensure_url}?n=3").get_json()
-        assert len(_voices(body["variants"])) == len(body["variants"]) == 3
-
-    def test_old_recordings_still_play_if_they_cannot_be_replaced(
-        self, client, owner, elevenlabs, monkeypatch
-    ):
-        _add_old_recordings(owner)
-        elevenlabs.credit = 0
-        response = client.post(f"{owner.ensure_url}?n=3")
-        assert (response.status_code, response.get_json()["created"]) == (200, 0)
-        assert client.get(response.get_json()["variants"][0]["url"]).data == b"old"
-        assert len(elevenlabs.requests) == 1
-
-        elevenlabs.credit = None
-        monkeypatch.setattr(audio_utils, "MAX_DAILY_RECORDINGS_WHEN_REPLACING", 1)
-        assert client.post(f"{owner.ensure_url}?n=3").get_json()["created"] == 1
-        assert client.post(f"{owner.ensure_url}?n=3").get_json()["created"] == 0
-
-    def test_asking_for_many_does_not_get_round_the_limit(
-        self, client, owner, elevenlabs, monkeypatch
-    ):
-        monkeypatch.setattr(audio_utils, "MAX_DAILY_RECORDINGS_WHEN_REPLACING", 0)
-        _add_old_recordings(owner)
-        assert client.post(f"{owner.ensure_url}?n=23").get_json()["created"] == 0
-        assert elevenlabs.requests == []
-
-    def test_every_recording_counts_in_a_language_that_uses_the_usual_model(
-        self, client, owner, elevenlabs
-    ):
-        _add_old_recordings(owner)
-        owner.model.target_language_code = "es"
-        owner.model.save()
-        body = client.post(owner.ensure_url.replace("/el/", "/es/")).get_json()
         assert (body["created"], body["total"]) == (0, 3)
-        assert all(variant["current"] for variant in body["variants"])
         assert elevenlabs.requests == [], "pays for nothing new"
+        assert client.get(body["variants"][0]["url"]).data == FAKE_MP3
 
     def test_an_empty_recording_is_not_saved(self, client, owner, elevenlabs):
         elevenlabs.audio = b""
@@ -355,36 +265,6 @@ class TestLearnAudio:
         assert first.get_json()["audio_data_url"] == second.get_json()["audio_data_url"]
         assert client.get(first.get_json()["audio_data_url"]).data == FAKE_MP3
 
-    def test_a_card_with_an_old_recording_gets_a_better_one(self, client, sentence):
-        _add_old_recordings(
-            SimpleNamespace(audio=SentenceAudio, kind="sentence", model=sentence)
-        )
-        sourcefile = create_test_sourcefile(Sentence._meta.database)
-        sentence.provenance = "learn"
-        sentence.sourcefile = sourcefile
-        sentence.save()
-        generate = (
-            f"/api/lang/learn/sourcefile/el/{sourcefile.sourcedir.slug}/{sourcefile.slug}"
-            "/generate"
-        )
-
-        def card():
-            body = {"lemmas": [], "num_sentences": 1, "skip_audio": True}
-            [card] = client.post(generate, json=body).get_json()["sentences"]
-            return card
-
-        before = card()
-        assert client.get(before["audio_data_url"]).data == b"old"
-        # The page can play it at once, and asks for another
-        assert (before["audio_status"], before["audio_current"]) == ("ready", False)
-
-        response = client.post(f"/api/lang/learn/sentence/{sentence.id}/ensure-audio")
-        assert response.get_json()["generated"] is True
-        after = card()
-        assert after["audio_data_url"] == response.get_json()["audio_data_url"]
-        assert client.get(after["audio_data_url"]).data == FAKE_MP3
-        assert (after["audio_status"], after["audio_current"]) == ("ready", True)
-
     def test_a_failure_says_why(self, client, sentence, elevenlabs):
         elevenlabs.credit = 0
         response = client.post(f"/api/lang/learn/sentence/{sentence.id}/ensure-audio")
@@ -406,30 +286,6 @@ def test_logged_out_visitor_can_play_a_flashcard_with_only_one_recording(
         data = get_flashcard_sentence_data("el", sentence.slug)
         assert "variant_id=" in data["audio_url"]
         assert not data["audio_requires_login"]
-
-
-def test_a_flashcard_plays_an_old_recording_only_if_there_is_no_better_one(
-    client, sentence, elevenlabs
-):
-    _add_old_recordings(
-        SimpleNamespace(audio=SentenceAudio, kind="sentence", model=sentence)
-    )
-
-    def played() -> set[tuple[bytes, bool]]:
-        with client.application.test_request_context():
-            g.user = {"id": "test"}
-            cards = [get_flashcard_sentence_data("el", sentence.slug) for _ in range(8)]
-        return {
-            (client.get(card["audio_url"]).data, card["audio_current"])
-            for card in cards
-        }
-
-    assert played() == {(b"old", False)}
-    assert elevenlabs.requests == [], "opening the page mustn't wait for ElevenLabs"
-    # What the page then does in the background
-    client.post(f"/api/lang/sentence/el/{sentence.slug}/audio/ensure?n=1")
-    assert played() == {(FAKE_MP3, True)}
-    assert SentenceAudio.select().where(SentenceAudio.sentence == sentence).count() == 4
 
 
 def test_a_flashcard_without_audio_says_why(client, sentence, elevenlabs):

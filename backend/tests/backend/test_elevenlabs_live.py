@@ -11,10 +11,10 @@ from elevenlabs.client import ElevenLabs
 
 from config import (
     ELEVENLABS_VOICE_POOL,
-    ELEVENLABS_VOICES_BY_LANGUAGE,
+    GREEK_VOICES,
     SUPPORTED_LANGUAGES,
 )
-from utils.audio_utils import ensure_audio_data, speech_model
+from utils.audio_utils import ensure_audio_data, speech_for
 
 LIVE_API_KEY = os.environ.get("ELEVENLABS_LIVE_API_KEY", "").strip()
 
@@ -25,7 +25,6 @@ pytestmark = [
 ]
 
 
-GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
 OTHER_VOICES = [name for name in ELEVENLABS_VOICE_POOL if name not in GREEK_VOICES]
 
 
@@ -57,6 +56,7 @@ def test_every_language_is_supported_by_its_model():
         language
         for language in SUPPORTED_LANGUAGES
         # They call Tagalog Filipino
-        if {"tl": "fil"}.get(language, language) not in models[speech_model(language)]
+        if {"tl": "fil"}.get(language, language)
+        not in models[speech_for(language).model]
     }
     assert not unsupported

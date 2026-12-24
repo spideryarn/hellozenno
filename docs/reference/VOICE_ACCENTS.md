@@ -28,7 +28,7 @@ uv run scripts/voice_accent_eval.py compare /tmp/accents Katerina-eleven_v4 Alic
 
 We set this before scoring the recordings that decided 13 of the 23 voices. We had already seen the other 10 voices' scores, all 96 or more. A voice passes with all of these:
 
-- at least three different recordings, one or more on the model we will use
+- at least three different recordings, one or more on `eleven_v4`, the model Greek now uses. The rest could be on `eleven_multilingual_v2`
 - an average of 90 or more out of 100 for every recording. A voice made to sound 45% English scored about 85
 - closer to Greek sounds than English ones, on that model, according to the phoneme recogniser described below
 
@@ -62,10 +62,10 @@ A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elar
 | Sawyer | man | no end date | 7 (4) | 97.3 | 2.5 |
 | Talia | woman | no end date | 6 (3) | 96.0 | 1.3 |
 
-"Notice" is how long ElevenLabs promises before a voice goes. "No end date" is what they call "Infinity". The phoneme check was run on 1 to 6 of the `eleven_v4` recordings. Above 0 means closer to Greek sounds than English ones.
+"Notice" is how long ElevenLabs promises before a voice goes, as of 24 December 2026. "No end date" is what they call "Infinity". The phoneme check was run on 1 to 6 of the `eleven_v4` recordings. Above 0 means closer to Greek sounds than English ones.
 
 - They range from young to old, though most are middle-aged, and from about 105 to 240 Hz in pitch. All cost the normal rate, and work by ID without being added to our account.
-- If one disappears, the app uses another. Losing even a few wouldn't matter.
+- If one disappears, the app uses another, and the check before each deploy (`check_paid_services.py`) names it. Losing even a few wouldn't matter.
 - Not tested in Greek: Eldrin, Finley, Florence, Kaelen, Warren and Wyatt, from our usual ones, and more Greek speakers in ElevenLabs' library with a year or two's notice: Aria, Atlas, Eugene, Georgios, Menelaos, Theon and Zenia. Martha has a Cypriot accent. Kyriakos and Maria have "live moderation", so avoid them.
 
 ## What we found in Greek
@@ -117,7 +117,7 @@ Two traps, if you repeat this:
 
 ## Why eleven_v4 for Greek
 
-ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests don't show that it is better in general: single recordings scored about the same on both models, and our own voices on it won only 17 of 44 comparisons on short sentences. But Greek speakers' voices on it did much better on the longer sentence.
+ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests don't show that it is better in general: single recordings scored about the same on both models, and our own voices on it won only 17 of 44 comparisons on short sentences. But Greek speakers' voices on it did much better on the longer sentence. A short sentence takes about a second to make on it, against 0.3 seconds on the other.
 
 ## Other languages
 
@@ -125,7 +125,7 @@ They still use our 18 usual voices on `eleven_multilingual_v2`, or on `eleven_v4
 
 1. Test the judge first, with real native speakers and foreign ones, and computer voices given English sounds. It must separate them with room to spare.
 2. Score three or more recordings per voice on `eleven_v4`, including native speakers' voices from ElevenLabs' library with long notice periods.
-3. Add those that pass to `ELEVENLABS_VOICES_BY_LANGUAGE`, and the language to `ELEVENLABS_OTHER_LANGUAGES`.
+3. Give the language those that pass in `SPEECH_BY_LANGUAGE` in `backend/config.py`.
 
 ## If a native speaker can help
 

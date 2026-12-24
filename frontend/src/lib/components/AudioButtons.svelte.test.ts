@@ -12,7 +12,6 @@ const supabaseClient = {
 const VARIANTS = [1, 2, 3].map((id) => ({ id, url: `/audio?variant_id=${id}` }));
 
 let requests: string[];
-let saved: unknown[];
 let ensure: { status: number; body: unknown };
 let ensureDelay: Promise<void>;
 let play: Mock<(src: string) => Promise<void>>;
@@ -20,12 +19,11 @@ let play: Mock<(src: string) => Promise<void>>;
 beforeEach(() => {
   play = vi.fn();
   requests = [];
-  saved = [];
   ensureDelay = Promise.resolve();
   vi.stubGlobal('fetch', async (url: string) => {
     requests.push(url);
     if (url.includes('/audio/ensure')) await ensureDelay;
-    const { status, body } = url.includes('/audio/ensure') ? ensure : { status: 200, body: saved };
+    const { status, body } = url.includes('/audio/ensure') ? ensure : { status: 200, body: [] };
     return new Response(JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' }
@@ -85,64 +83,6 @@ describe.each([
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
   const ensured = () => requests.some((url) => url.includes('/audio/ensure'));
-
-  test('plays old recordings at once, and asks for a better one', async () => {
-    saved = VARIANTS.map((v) => ({ ...v, current: v.id === 1 }));
-    ensureDelay = new Promise(() => {}); // it never answers
-    play.mockResolvedValue(undefined);
-    await press();
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    expect(ensured()).toBe(true);
-  });
-
-  test('plays the better recording next time, whatever the cached list says', async () => {
-    saved = VARIANTS.map((v) => ({ ...v, current: false }));
-    const better = { id: 4, url: '/audio?variant_id=4', current: true };
-    ensure = { status: 200, body: { variants: [better, ...saved] } };
-    play.mockResolvedValue(undefined);
-    await press();
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    await settle();
-    expect(play.mock.calls.flat()).not.toContain(API_BASE_URL + better.url);
-    play.mockClear();
-    await fireEvent.click(screen.getByRole('button'));
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    expect(play.mock.calls.flat()).toContain(API_BASE_URL + better.url);
-  });
-
-  test("doesn't wait for a second recording when the first press filled the gaps", async () => {
-    saved = [{ ...VARIANTS[0], current: false }];
-    const good = [2, 3].map((id) => ({ ...VARIANTS[id - 1], current: true }));
-    ensure = { status: 200, body: { variants: [...good, ...saved] } };
-    play.mockResolvedValue(undefined);
-    await press();
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    await vi.waitFor(() => expect(screen.getByRole('button')).toHaveProperty('disabled', false));
-    play.mockClear();
-    ensureDelay = new Promise(() => {}); // it never answers
-    await settle();
-    await fireEvent.click(screen.getByRole('button'));
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-  });
-
-  test("doesn't replace an old recording once the text has changed", async () => {
-    saved = VARIANTS.map((v) => ({ ...v, current: false }));
-    const { rerender } = await press();
-    await rerender({ lemma: 'νερό', sentenceSlug: 'nero' });
-    await settle();
-    expect(requests.length).toBeGreaterThan(0);
-    expect(ensured()).toBe(false);
-  });
-
-  test("doesn't ask for more when there are enough good ones", async () => {
-    const old = { id: 4, url: '/audio?variant_id=4', current: false };
-    saved = [...VARIANTS.map((v) => ({ ...v, current: true })), old];
-    play.mockResolvedValue(undefined);
-    await press();
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    expect(play.mock.calls.flat()).not.toContain(API_BASE_URL + old.url);
-    expect(ensured()).toBe(false);
-  });
 
   test("doesn't make a recording once the text has changed", async () => {
     ensure = { status: 200, body: { variants: VARIANTS } };
