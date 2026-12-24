@@ -336,7 +336,7 @@ def process_sourcefile_api(
         return jsonify({"success": False, "error": safe_error_message(e, "process sourcefile")}), 500
 
 
-def _process_individual_lemma(lemma: str, target_language_code: str):
+def _process_individual_lemma(lemma: str, target_language_code: str, lemma_id: int):
     """Process a single lemma, generating metadata and audio for its sentences.
 
     Includes random jitter to avoid overwhelming external APIs."""
@@ -344,7 +344,7 @@ def _process_individual_lemma(lemma: str, target_language_code: str):
     time.sleep(random.uniform(0, 2))
 
     _ = load_or_generate_lemma_metadata(
-        lemma, target_language_code, generate_if_incomplete=True
+        lemma, target_language_code, generate_if_incomplete=True, lemma_id=lemma_id
     )
 
     # Get example sentences
@@ -352,10 +352,7 @@ def _process_individual_lemma(lemma: str, target_language_code: str):
         Sentence.select()
         .join(SentenceLemma)
         .join(Lemma)
-        .where(
-            Lemma.lemma == lemma,
-            Lemma.target_language_code == target_language_code,
-        )
+        .where(Lemma.id == lemma_id)
     )
 
     # Generate audio for each sentence
@@ -380,16 +377,21 @@ def process_individual_words_api(target_language_code, sourcedir_slug, sourcefil
         wordforms = [sw.wordform for sw in sourcefile_entry.wordform_entries]  # type: ignore
 
         # Get unique lemmas through the lemma_entry relationship
-        unique_lemmas = {wf.lemma_entry.lemma for wf in wordforms if wf.lemma_entry}
+        unique_lemmas = {
+            wf.lemma_entry.id: wf.lemma_entry.lemma for wf in wordforms if wf.lemma_entry
+        }
 
         processed = []
         failed = []
 
         # Process lemmas serially with a standard for loop
-        for lemma in unique_lemmas:
+        for lemma_id, lemma in unique_lemmas.items():
             try:
-                _process_individual_lemma(lemma, target_language_code)
+                _process_individual_lemma(lemma, target_language_code, lemma_id)
                 processed.append(lemma)
+            except DoesNotExist:
+                # Somebody has deleted it since we started
+                continue
             except Exception as e:
                 # Carry on: one word failing shouldn't cost the reader the others
                 reason = generation_error_message(e, f"process lemma {lemma}")

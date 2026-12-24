@@ -2,7 +2,9 @@
 
 import io
 import threading
+import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from uuid import uuid4
 
@@ -20,6 +22,7 @@ from db_models import (
     SentenceLemma,
     Sourcefile,
     SourcefilePhrase,
+    SourcefileWordform,
     UserLemma,
     Wordform,
 )
@@ -646,6 +649,25 @@ def test_filling_in_the_same_entry_at_once(fixture_for_testing_db):
     assert (saved["etymology"], saved["usage_notes"]) == ("first", "second")
 
 
+def somebody_is_waiting():
+    """Whether another connection is held up by a lock within a few seconds."""
+    connection = psycopg2.connect(DATABASE_URL.get_secret_value())
+    connection.autocommit = True
+    try:
+        with connection.cursor() as cursor:
+            for _ in range(60):
+                cursor.execute(
+                    "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock'"
+                )
+                if cursor.fetchone():
+                    return True
+                time.sleep(0.05)
+        return False
+    finally:
+        connection.close()
+
+
 def an_answer(name, *phrases):
     examples = [{"phrase": phrase, "translation": name} for phrase in phrases]
     return {"etymology": name, "example_usage": examples}
@@ -664,13 +686,12 @@ def test_only_one_of_two_answers_for_a_lemma_is_used(items):
         with db.connection_context():
             Lemma.save_generated(lemma.lemma, "el", an_answer("second", "Ένα", "Δύο"))
 
-    second = threading.Thread(target=finish)
-    with db.atomic():
-        Lemma.save_generated(lemma.lemma, "el", an_answer("first", "Τρία", "Ένα"))
-        second.start()
-        second.join(timeout=0.5)
-        assert second.is_alive()
-    second.join(timeout=10)
+    with ThreadPoolExecutor() as pool:
+        with db.atomic():
+            Lemma.save_generated(lemma.lemma, "el", an_answer("first", "Τρία", "Ένα"))
+            second = pool.submit(finish)
+            assert somebody_is_waiting()
+        second.result(timeout=10)
     assert row(lemma)["etymology"] == "first"
     assert examples_of(lemma) == ["Τρία", "Ένα"]
 
@@ -711,6 +732,58 @@ def test_a_lemma_deleted_meanwhile_stays_deleted(
     url = f"/api/lang/lemma/el/{finish.format(lemma.lemma)}"
     assert client.open(url, method=method).status_code == 404
     assert not Lemma.select().where(Lemma.lemma == lemma.lemma).exists()
+
+
+def test_examples_are_saved_in_the_order_of_their_addresses(items, monkeypatch):
+    """Two lemmas saving the same addresses in different orders would block each other."""
+    lemma, saved = items["lemma"], []
+    save = Sentence.create_or_fill
+
+    def note_the_order(lookup, values):
+        saved.append(lookup["sentence"])
+        return save(lookup=lookup, values=values)
+
+    monkeypatch.setattr(Sentence, "create_or_fill", note_the_order)
+    Lemma.save_generated(lemma.lemma, "el", an_answer("x", "a casa!", "Basta."))
+    Lemma.update(is_complete=False).execute()
+    Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Basta.", "A casa."))
+    assert saved == ["a casa!", "Basta.", "A casa.", "Basta."]
+
+
+@pytest.mark.parametrize("batch", ["process_individual", "learn"])
+def test_a_batch_leaves_out_a_lemma_deleted_meanwhile(
+    client, items, sign_in, monkeypatch, batch
+):
+    sign_in()
+    sourcefile = items["sourcefile"]
+    for name in ("ένα", "δύο"):
+        lemma = Lemma.create(lemma=name, target_language_code="el")
+        wordform = Wordform.create(
+            wordform=name, target_language_code="el", lemma_entry=lemma
+        )
+        SourcefileWordform.create(sourcefile=sourcefile, wordform=wordform)
+    finished = []
+
+    def slow_answer(context_d, **kwargs):
+        # Somebody deletes all the others while the first is being answered
+        finished.append(context_d["lemma"])
+        Lemma.delete().where(Lemma.lemma != context_d["lemma"]).execute()
+        return an_answer("x"), {}
+
+    monkeypatch.setattr(vocab_llm_utils, "generate_gpt_from_template", slow_answer)
+    monkeypatch.setattr(sourcefile_api.time, "sleep", lambda seconds: None)
+    folder, file = items["sourcedir"].slug, sourcefile.slug
+    if batch == "learn":
+        response = client.get(f"/api/lang/learn/sourcefile/el/{folder}/{file}/summary")
+        listed = [entry["lemma"] for entry in response.get_json()["lemmas"]]
+    else:
+        response = client.post(
+            f"/api/lang/sourcefile/el/{folder}/{file}/process_individual"
+        )
+        assert response.get_json()["failed"] == []
+        listed = response.get_json()["processed"]
+    assert response.status_code == 200
+    assert listed == finished == [lemma.lemma for lemma in Lemma.select()]
 
 
 @pytest.mark.parametrize("change", ["language", "delete"])
@@ -760,13 +833,17 @@ def test_no_file_goes_into_a_folder_that_has_just_changed(
             )
         else:
             cursor.execute("DELETE FROM sourcedir WHERE id = %s", (folder.id,))
-    commit = threading.Timer(0.5, other.commit)
-    commit.start()
-    try:
+
+    def commit_once_the_request_waits():
+        waiting = somebody_is_waiting()
+        other.commit()
+        return waiting
+
+    with ThreadPoolExecutor() as pool:
+        waited = pool.submit(commit_once_the_request_waits)
         response = client.open(f"/api/lang/{path}", method=method, **request_args)
-    finally:
-        commit.join()
-        other.close()
+        assert waited.result(timeout=10)
+    other.close()
     assert response.status_code == 404, response.data
     assert not Sourcefile.select().where(Sourcefile.sourcedir == folder.id).exists()
 
@@ -846,5 +923,5 @@ def test_recording_a_words_examples_leaves_other_languages_alone(items, monkeypa
     recorded = []
     monkeypatch.setattr(sourcefile_api, "ensure_sentence_audio_variants", recorded.append)
     monkeypatch.setattr(sourcefile_api.time, "sleep", lambda seconds: None)
-    sourcefile_api._process_individual_lemma(lemma.lemma, "el")
+    sourcefile_api._process_individual_lemma(lemma.lemma, "el", lemma.id)
     assert recorded == [sentences["el"]]

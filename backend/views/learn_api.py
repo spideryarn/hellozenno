@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from flask import Blueprint, jsonify, request, g
 
 from loguru import logger
+from peewee import DoesNotExist
 
 from utils.error_utils import safe_error_message
 
@@ -104,6 +105,7 @@ def learn_sourcefile_summary_api(
             if lemmas:
                 # Peewee will expand the IN (...) safely
                 q = Lemma.select(
+                    Lemma.id,
                     Lemma.lemma,
                     Lemma.translations,
                     Lemma.etymology,
@@ -119,6 +121,7 @@ def learn_sourcefile_summary_api(
                 )
                 for row in q:
                     existing_map[row.lemma] = {
+                        "id": row.id,
                         "lemma": row.lemma,
                         "translations": list(row.translations or []),
                         "etymology": row.etymology or "",
@@ -163,8 +166,12 @@ def learn_sourcefile_summary_api(
                             lemma=lemma,
                             target_language_code=target_language_code,
                             generate_if_incomplete=True,
+                            lemma_id=have["id"] if have else None,
                         )
                         counts["generated"] += 1
+                    except DoesNotExist:
+                        # Somebody has deleted it since we started
+                        continue
                     except AuthenticationRequiredForGenerationError:
                         md = {
                             "lemma": lemma,

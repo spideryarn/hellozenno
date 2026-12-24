@@ -261,8 +261,9 @@ class Lemma(BaseModel):
             if example.get("phrase") and example.get("translation")
         }
         sentences = {}
-        # Always in the same order, so that two lemmas sharing sentences can't block each other
-        for phrase in sorted(translations):
+        # In the order of their addresses, which have to be unique, so that two lemmas
+        # with the same examples can't each be waiting for the other
+        for phrase in sorted(translations, key=lambda phrase: (slugify(phrase), phrase)):
             try:
                 # Without a source, to tell them from "learn" sentences
                 sentences[phrase], _ = Sentence.create_or_fill(

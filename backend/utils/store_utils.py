@@ -50,6 +50,7 @@ def load_or_generate_lemma_metadata(
     target_language_code: str,
     *,
     generate_if_incomplete: bool = False,
+    lemma_id: Optional[int] = None,
 ) -> dict[str, Any]:
     """Load metadata for a word lemma from database.
 
@@ -57,6 +58,8 @@ def load_or_generate_lemma_metadata(
         lemma: The lemma to load, or None if no lemma exists
         target_language_code: ISO language code (e.g. 'el' for Greek)
         generate_if_incomplete: If True, verify metadata completeness and regenerate if incomplete
+        lemma_id: The lemma's entry, if it is known to have had one. If that has been deleted since,
+            this raises DoesNotExist rather than making a new one.
 
     Returns:
         Dictionary containing lemma metadata
@@ -90,6 +93,8 @@ def load_or_generate_lemma_metadata(
         Lemma.lemma == lemma,
         Lemma.target_language_code == target_language_code,
     )
+    if lemma_id is not None and (lemma_model is None or lemma_model.id != lemma_id):
+        raise DoesNotExist(f"Lemma '{lemma}' has been deleted")
     if lemma_model is None:
         # Lemma not found, generate new metadata
         return _generate_and_save_metadata(lemma, target_language_code)

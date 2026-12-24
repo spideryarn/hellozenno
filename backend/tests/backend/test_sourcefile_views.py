@@ -1148,7 +1148,7 @@ def test_delete_sourcefile_with_wordforms(as_admin, client):
 def test_process_individual_words(client, fixture_for_testing_db, monkeypatch):
     """One word fails, and the other is still processed."""
 
-    def process(lemma, target_language_code):
+    def process(lemma, target_language_code, lemma_id):
         if lemma == "broken":
             raise RuntimeError("secret detail")
 
