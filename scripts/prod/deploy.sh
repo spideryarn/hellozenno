@@ -22,6 +22,9 @@ fi
 # Check git status once early to give immediate feedback
 ./scripts/git/check_git_status.sh
 
+# Check everything else a deploy needs, before the database is migrated
+./scripts/prod/check_ready.sh
+
 # Check if vercel CLI is installed
 if ! command -v vercel &> /dev/null; then
     echo_error "Vercel CLI not found. Please install it with: npm i -g vercel"
