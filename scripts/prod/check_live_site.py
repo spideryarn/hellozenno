@@ -8,6 +8,7 @@ For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -160,6 +161,22 @@ def _():
             expect(words > 0, f"{path}: no words to click on")
             return f"{words} words"
     raise AssertionError("no text has any words")
+
+
+@check("A sentence opens")
+def _():
+    _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
+    sentence = json.loads(content)[0]
+    path = f"/language/el/sentence/{sentence['slug']}"
+    status, _, content = fetch(f"{SITE}{path}?{fresh}")
+    expect(status == 200, f"{path}: status {status}")
+    # As text, because its words may be links
+    page = html.unescape(re.sub(r"<[^>]*>", "", content.decode()))
+    expect(
+        "".join(sentence["text"].split()) in "".join(page.split()),
+        f"{path}: the sentence is not on it",
+    )
+    return path
 
 
 @check("A saved recording plays")

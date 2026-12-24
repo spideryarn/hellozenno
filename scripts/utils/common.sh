@@ -23,6 +23,46 @@ echo_warning() {
     echo -e "${YELLOW}⚠ $1${NC}"
 }
 
+# Prints the ID of the deployment at an address. On failure, prints what Vercel said to stderr.
+#   deployment_id <folder of the part> <address>
+deployment_id() {
+    local team details id
+    # The team that owns the project, as the Vercel CLI may be set to another one
+    team=$(vercel_team "$1") || return 1
+    details=$(vercel inspect "$2" --scope "$team" 2>&1) || { echo "$details" >&2; return 1; }
+    id=$(echo "$details" | grep -oE 'dpl_[A-Za-z0-9]+' | head -1)
+    [ -n "$id" ] || { echo "$details" >&2; return 1; }
+    echo "$id"
+}
+
+vercel_team() {
+    python -c 'import json, sys; print(json.load(open(sys.argv[1]))["orgId"])' "$1/.vercel/project.json"
+}
+
+# Gives a site's address to a deployment that was made with --skip-domain, and waits until it has it.
+# Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
+#   go_live <what vercel printed> <the site's address>, in the folder of the part
+go_live() {
+    local url new attempt
+    url=$(echo "$1" | grep -oE 'https://[^ "]+\.vercel\.app' | head -1)
+    if [ -z "$url" ] || ! new=$(deployment_id . "$url"); then
+        echo_error "Couldn't find the new deployment, so $2 has not changed"
+        return 1
+    fi
+    echo "Built $new. Making it live at $2..."
+    # What counts is what the address serves, whatever this says
+    vercel promote "$url" --yes --scope "$(vercel_team .)" < /dev/null || echo_warning "Vercel reported a problem"
+    for attempt in {1..18}; do
+        if [ "$(deployment_id . "$2" 2>/dev/null)" = "$new" ]; then
+            echo_success "$new is live at $2"
+            return 0
+        fi
+        sleep 10
+    done
+    echo_error "$new was built, but is not live at $2. It may still become so"
+    return 1
+}
+
 # Function to print section headers
 print_header() {
   echo "====================================="

@@ -94,7 +94,7 @@ jobs:
         run: npm run build
 
       # ENFORCING. Vercel refuses require() of an ES module, so a build can pass and still give a 500.
-      - name: The built pages load as they would on Vercel
+      - name: The built pages open as they would on Vercel
         run: node --no-experimental-require-module scripts/check-server-build.js
 
       # ADVISORY (prettier reports 193 files needing formatting, and because
