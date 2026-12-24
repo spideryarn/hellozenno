@@ -59,12 +59,12 @@ class Page(HTMLParser):
         self.feed(content.decode())
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("head", "script", "style"):
+        if tag in ("head", "script", "style", "template"):
             self.hidden = self.hidden or tag
         elif tag == "a":
             attrs = dict(attrs)
-            self.in_word = "word-link" in (attrs.get("class") or "").split() and (
-                "/wordform/" in (attrs.get("href") or "")
+            self.in_word = "word-link" in (attrs.get("class") or "").split() and bool(
+                re.fullmatch(r"/language/el/wordform/[^/]+", attrs.get("href") or "")
             )
 
     def handle_endtag(self, tag):

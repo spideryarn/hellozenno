@@ -104,7 +104,7 @@ now_live() {
 # Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
 #   go_live <what vercel printed> <the site's address> <command that checks it>, in the part's folder
 go_live() {
-    local url new old new_project old_project team status now address=$2
+    local url new old new_project old_project team status now promoted=true address=$2
     url=$(echo "$1" | grep -oE 'https://[^ "]+\.vercel\.app' | head -1)
     shift 2
     if [ -z "$url" ] || ! new=$(deployment_info . "$url") || ! old=$(deployment_info . "$address"); then
@@ -121,8 +121,7 @@ go_live() {
     team=$(vercel_team .) || return 1
 
     echo "Built $new. Making it live at $address, instead of $old..."
-    # What counts is what the address serves, whatever this says
-    vercel promote "$new" --yes --scope "$team" < /dev/null || echo_warning "Vercel reported a problem"
+    vercel promote "$new" --yes --scope "$team" < /dev/null || { promoted=false; echo_warning "Vercel reported a problem"; }
     if ! wait_until_live "$new" "$address"; then
         echo_error "$new was built, but is not live at $address. It may still become so"
         return 1
@@ -135,6 +134,11 @@ go_live() {
     now=$(now_live "$address")
     if [ "$now" != "$new" ]; then
         echo_error "$address now has $now instead of $new, so nothing was put back. Before this it was $old"
+        return 1
+    fi
+    if [ $status -eq 0 ] && [ $promoted = false ]; then
+        # It says so if it was only slow, but also if it couldn't move every address
+        echo_error "$new is live at $address and works, but Vercel reported a problem, shown above. Check the project's other addresses"
         return 1
     fi
     [ $status -ne 0 ] || return 0
