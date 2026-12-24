@@ -20,12 +20,13 @@ under 1.14 or later a fresh database stops at migration 004 with
 the columns with the models. It fails if the installed `peewee-migrate` can't run them, or if the
 two have drifted apart. CI does not run pytest, so run it yourself after changing either.
 
-**Known fault: running a new migration also re-runs parts of old ones.** Before applying a pending
-migration, `peewee-migrate` replays the ones already recorded, to rebuild its picture of the schema.
-It means to block their SQL, but doesn't for our database class, so any `database.execute_sql()` in
-an old migration runs again. On a populated database that cleared `lemma.example_usage` (014) and
-regenerated sourcedir slugs (008). Rolling back does the same. Fix this in `backend/utils/migrate.py`
-before adding a migration or rolling one back. `migrate` with nothing pending is safe.
+**Replaying old migrations must not change data.** Before it runs or rolls back a migration,
+`peewee-migrate` replays the ones already applied, with `fake=True`, to rebuild its picture of the
+schema. Its own block on their SQL doesn't work for our database class, so use `ReplaySafeRouter`
+(`backend/utils/migration_router.py`), as `utils/migrate.py` does, never the library's `Router`. It
+gives a replayed migration a stand-in database, where SQL is discarded and queries return no rows. If
+an old migration reaches a real connection some other way, it stops with `ReplayTouchedDatabaseError`
+before anything runs. To fix that, make that migration do nothing immediately when `fake` is true.
 
 ## Core Principles
 
