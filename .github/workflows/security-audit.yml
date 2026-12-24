@@ -59,12 +59,13 @@ jobs:
           IGNORED_PILLOW_ID: CVE-2026-137940
         run: |
           cd backend
-          python -m pip_audit -r requirements.txt --ignore-vuln "$IGNORED_PILLOW_ID"
+          python -m pip_audit --strict -r requirements.txt --ignore-vuln "$IGNORED_PILLOW_ID"
 
           # Fail once the ignore is no longer needed. pip-audit exits 1 when it finds anything.
-          python -m pip_audit -r requirements.txt -f json -o /tmp/audit.json || true
-          python -m json.tool /tmp/audit.json > /dev/null
-          if ! grep -q "$IGNORED_PILLOW_ID" /tmp/audit.json; then
+          report=$(mktemp)
+          python -m pip_audit --strict -r requirements.txt -f json -o "$report" || [ $? -eq 1 ]
+          python -m json.tool "$report" > /dev/null
+          if ! grep -q "$IGNORED_PILLOW_ID" "$report"; then
             echo "::error::$IGNORED_PILLOW_ID is no longer reported: remove the ignore from security-audit.yml"
             exit 1
           fi
