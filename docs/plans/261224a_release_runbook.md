@@ -76,7 +76,7 @@ With `--frontend-only`, the API is the same as before, whatever the table says.
 | "Not ready to deploy", or "Couldn't look up the deployment" | Nothing | Fix what it says, run it again |
 | The check of the paid services | Nothing | Fix the one it names. For an urgent fix while a service is down, add `--skip-paid-check` |
 | The migration | Nothing: it is all or nothing. It gives up after 5 seconds if the tables are busy | If they were busy, run it again |
-| "The website can't read" | The migration. The site's lists may be empty now | Open a few of the live lists, logged out. If they are empty or fail, undo it at once: see Rollback, below. If they show rows, leave it: the fault is this machine's connection or the public key in `.env.prod` |
+| "The website can't read" | The migration. The site's lists may be empty now | Open the live list of what it names (for `sourcedir`, the sources), then the other four, logged out. If any is empty or fails, undo it at once: see Rollback, below. If all five show rows, leave it: the fault is this machine's connection or the public key in `.env.prod` |
 | The sitemaps, or the API deploy | The migration only. The live API and site work with it | Fix, run it again |
 | "doesn't work. Putting ... back" | The frontend is the old one again, if it says so. The API is new | Fix, then run it again with `--frontend-only` |
 | "It is STILL LIVE" at the API's address | The API is new and not healthy, the frontend is old | Look at its logs in Vercel now. Either fix it, or put the old one back with the command it printed, after checking that the old code works with the migrations that ran |
@@ -107,7 +107,7 @@ If Vercel refuses because of the commit's author, that is because GitHub makes t
    - [ ] "My Language" is in the profile menu
    - [ ] Open a text, and hover over a word
    - [ ] Press the speaker on a word that has no audio: it plays. Reload and press again: it plays at once
-   - [ ] Do that with a Greek word: the voice sounds Greek. An AI judged the 23 Greek voices, and no native speaker has heard them yet. To go back to the old ones, remove the "el" line from `SPEECH_BY_LANGUAGE` in `config.py` and deploy the API
+   - [ ] Do that with a Greek word: the voice sounds Greek. An AI judged the 23 Greek voices, and no native speaker has heard them yet. To go back to the old ones, run `git revert -m 1 8a7e8fa`, which puts the tests and checks back too, and release that
    - [ ] As an ordinary user, the delete button shows on a word you added and not on somebody else's. As an admin, it shows on both. Don't press it
    - [ ] Import a web page: the paragraphs look right
    - [ ] Import `http://127.0.0.1/`: refused, "not on the public internet"
