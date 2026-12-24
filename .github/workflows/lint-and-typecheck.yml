@@ -55,11 +55,17 @@ jobs:
         run: black --check --diff .
 
   frontend:
-    name: Frontend (svelte-check, prettier, eslint)
+    name: Frontend (svelte-check, tests, build, prettier, eslint)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
+    # Not real values, and nothing contacts them. SvelteKit reads PUBLIC_* at build time, so
+    # svelte-check and the build both fail on the imports in src/hooks.server.ts without them.
+    env:
+      PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+      VITE_API_URL: http://127.0.0.1:3000
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -67,7 +73,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -79,7 +85,15 @@ jobs:
       - name: svelte-check
         run: npm run check
 
-      # ADVISORY (prettier reports 211 files needing formatting, and because
+      # ENFORCING. Needs no database: the server test runs against a local stub.
+      - name: Unit and component tests
+        run: npm run test:unit -- --run
+
+      # ENFORCING. The same build Vercel runs.
+      - name: Production build
+        run: npm run build
+
+      # ADVISORY (prettier reports 193 files needing formatting, and because
       # `lint` is `prettier --check && eslint`, eslint does not even get to run
       # today). Fix by running `npm run format` as its own commit, after which
       # this can become enforcing and eslint's real output becomes visible.
