@@ -49,6 +49,7 @@
     language_level?: string;
     audio_data_url: string | null;  // null when audio not yet loaded
     audio_status?: 'pending' | 'loading' | 'ready' | 'error';
+    audio_current?: boolean;  // false if it is in a voice we have replaced
     audio_error?: string;  // Why the API couldn't make it, in words for the reader
     sentence_id?: number;  // Needed for ensure-audio calls
   }> = [];
@@ -197,6 +198,23 @@
   // Reactive current audio src for the active card, always absolute
   $: currentAudioSrc = toAbsoluteApiUrl(cards?.[currentIndex]?.audio_data_url);
   $: hasAudioForCurrentCard = !!cards?.[currentIndex]?.audio_data_url;
+
+  // An old recording still plays, but get a better one for next time. Only for the card being
+  // practised, as it costs money.
+  const improvedSentences = new Set<number>();
+  $: improveAudio(cards?.[currentIndex]);
+  function improveAudio(card: (typeof cards)[0] | undefined) {
+    if (!card?.sentence_id || card.audio_current !== false) return;
+    if (improvedSentences.has(card.sentence_id)) return;
+    improvedSentences.add(card.sentence_id);
+    apiFetch({
+      supabaseClient: $page.data.supabase ?? null,
+      routeName: RouteName.LEARN_API_ENSURE_SENTENCE_AUDIO_API,
+      params: { sentence_id: String(card.sentence_id) },
+      options: { method: 'POST' },
+      timeoutMs: 90000,
+    }).catch((e) => console.warn('No better recording:', e));
+  }
 
   // Prefetch audio for current and next cards when practice starts or card changes
   // Uses AUDIO_PREFETCH_LOOKAHEAD constant for generous buffering with concurrency=1

@@ -22,6 +22,8 @@ from utils.flashcard_utils import get_flashcard_sentence_data
 from views.lemma_api import _serialise_lemma_audio_variants
 from views.sentence_api import _serialise_sentence_audio_variants
 
+GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
+
 
 def _fake_variant(variant_id: int = 7):
     return SimpleNamespace(
@@ -30,6 +32,18 @@ def _fake_variant(variant_id: int = 7):
         metadata={"voice_name": "Alice"},
         created_at=datetime(2026, 1, 2, 3, 4, 5),
     )
+
+
+def test_a_recording_is_current_only_with_the_right_voice_and_model():
+    good = {"voice_id": GREEK_VOICES["Nikos"], "model": "eleven_v4"}
+    assert audio_utils.is_current(good, "el")
+    assert not audio_utils.is_current({**good, "voice_id": "retired"}, "el")
+    assert not audio_utils.is_current({"model": "eleven_v4"}, "el")
+    assert not audio_utils.is_current({**good, "model": "eleven_multilingual_v2"}, "el")
+    assert not audio_utils.is_current(None, "el")
+    # Nikos is only for Greek
+    assert not audio_utils.is_current(good, "vi")
+    assert audio_utils.is_current(None, "es")
 
 
 class TestSerialiseVariants:
@@ -85,9 +99,6 @@ def owner(request, client):
         audio=VARIANT_MODELS[request.param],
         ensure_url=f"/api/lang/{request.param}/el/{path}/audio/ensure",
     )
-
-
-GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
 
 
 def _add_old_recordings(owner) -> None:
@@ -252,6 +263,14 @@ class TestEnsureAudio:
         assert client.post(f"{owner.ensure_url}?n=3").get_json()["created"] == 1
         assert client.post(f"{owner.ensure_url}?n=3").get_json()["created"] == 0
 
+    def test_asking_for_many_does_not_get_round_the_limit(
+        self, client, owner, elevenlabs, monkeypatch
+    ):
+        monkeypatch.setattr(audio_utils, "MAX_DAILY_RECORDINGS_WHEN_REPLACING", 0)
+        _add_old_recordings(owner)
+        assert client.post(f"{owner.ensure_url}?n=23").get_json()["created"] == 0
+        assert elevenlabs.requests == []
+
     def test_every_recording_counts_in_a_language_that_uses_the_usual_model(
         self, client, owner, elevenlabs
     ):
@@ -339,17 +358,17 @@ class TestLearnAudio:
             [card] = client.post(generate, json=body).get_json()["sentences"]
             return card
 
-        # The page can play it, and "pending" makes it ask for another
         before = card()
         assert client.get(before["audio_data_url"]).data == b"old"
-        assert before["audio_status"] == "pending"
+        # The page can play it at once, and asks for another
+        assert (before["audio_status"], before["audio_current"]) == ("ready", False)
 
         response = client.post(f"/api/lang/learn/sentence/{sentence.id}/ensure-audio")
         assert response.get_json()["generated"] is True
         after = card()
         assert after["audio_data_url"] == response.get_json()["audio_data_url"]
         assert client.get(after["audio_data_url"]).data == FAKE_MP3
-        assert after["audio_status"] == "ready"
+        assert (after["audio_status"], after["audio_current"]) == ("ready", True)
 
     def test_a_failure_says_why(self, client, sentence, elevenlabs):
         elevenlabs.credit = 0
@@ -375,24 +394,26 @@ def test_logged_out_visitor_can_play_a_flashcard_with_only_one_recording(
 
 
 def test_a_flashcard_plays_an_old_recording_only_if_there_is_no_better_one(
-    client, sentence
+    client, sentence, elevenlabs
 ):
     _add_old_recordings(
         SimpleNamespace(audio=SentenceAudio, kind="sentence", model=sentence)
     )
 
-    def played(user) -> set[bytes]:
+    def played() -> set[tuple[bytes, bool]]:
         with client.application.test_request_context():
-            g.user = user
-            urls = {
-                get_flashcard_sentence_data("el", sentence.slug)["audio_url"]
-                for _ in range(8)
-            }
-        return {client.get(url).data for url in urls}
+            g.user = {"id": "test"}
+            cards = [get_flashcard_sentence_data("el", sentence.slug) for _ in range(8)]
+        return {
+            (client.get(card["audio_url"]).data, card["audio_current"])
+            for card in cards
+        }
 
-    assert played(None) == {b"old"}
-    assert played({"id": "test"}) == {FAKE_MP3}
-    assert played(None) == {FAKE_MP3}
+    assert played() == {(b"old", False)}
+    assert elevenlabs.requests == [], "opening the page mustn't wait for ElevenLabs"
+    # What the page then does in the background
+    client.post(f"/api/lang/sentence/el/{sentence.slug}/audio/ensure?n=1")
+    assert played() == {(FAKE_MP3, True)}
     assert SentenceAudio.select().where(SentenceAudio.sentence == sentence).count() == 4
 
 

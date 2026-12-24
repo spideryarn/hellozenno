@@ -21,7 +21,8 @@ uv run scripts/voice_accent_eval.py compare /tmp/accents Katerina-eleven_v4 Alic
 - Both say how many calls they will make first. Each costs OpenAI credit, about one cent, and nothing limits the total.
 - Both also play the judge recordings with a known answer, and give no result if it gets those wrong. This is a short version of the checks below. They download those: a few from FLEURS (native speakers, CC BY 4.0), the rest made with free Piper voices.
 - One pair of voices can look clear by luck. Compare several before believing it.
-- It only knows Greek. For another language, see the last section.
+- It only knows Greek. For another language, see "Other languages".
+- It doesn't run the phoneme check, or apply the pass mark for you.
 
 ## The pass mark
 
@@ -35,11 +36,33 @@ A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elar
 
 ## The Greek voices
 
-| Voices | Notice ElevenLabs promises before one goes |
-| --- | --- |
-| Greek speakers: Dimitris, Katerina, Nikos, Yiannis | No end date ("Infinity") |
-| Greek speakers: Anna, Chrysa, Elias, Panos, Sophia, Stavros, Theos | Two years |
-| Ours: Alicia, Baxter, Caleb, Darian, Eddie, Elara, Elowen, Jade, Lawrence, Maisie, Sawyer, Talia | No end date ("Infinity") |
+| Voice | | Notice | Recordings (on `eleven_v4`) | Lowest score | Lowest phoneme check |
+| --- | --- | --- | --- | --- | --- |
+| Anna | Greek speaker, woman | two years | 3 (2) | 96.5 | 0.9 |
+| Chrysa | Greek speaker, woman | two years | 5 (4) | 98.0 | 1.9 |
+| Dimitris | Greek speaker, man | no end date | 3 (3) | 98.0 | 1.9 |
+| Elias | Greek speaker, man | two years | 3 (2) | 96.5 | 1.0 |
+| Katerina | Greek speaker, woman | no end date | 7 (6) | 98.0 | 2.2 |
+| Nikos | Greek speaker, man | no end date | 3 (3) | 97.0 | 2.5 |
+| Panos | Greek speaker, man | two years | 3 (2) | 96.5 | 1.4 |
+| Sophia | Greek speaker, woman | two years | 3 (2) | 98.0 | 1.9 |
+| Stavros | Greek speaker, man | two years | 3 (2) | 96.0 | 0.8 |
+| Theos | Greek speaker, man | two years | 3 (2) | 98.3 | 2.5 |
+| Yiannis | Greek speaker, man | no end date | 3 (3) | 97.5 | 2.1 |
+| Alicia | woman | no end date | 11 (8) | 96.5 | 2.2 |
+| Baxter | man | no end date | 4 (1) | 96.5 | 3.3 |
+| Caleb | man | no end date | 4 (1) | 96.0 | 3.1 |
+| Darian | man | no end date | 4 (1) | 98.0 | 3.2 |
+| Eddie | man | no end date | 9 (6) | 96.5 | 1.9 |
+| Elara | woman | no end date | 4 (1) | 96.0 | 3.1 |
+| Elowen | woman | no end date | 4 (1) | 97.0 | 3.2 |
+| Jade | woman | no end date | 4 (1) | 97.0 | 2.2 |
+| Lawrence | man | no end date | 6 (3) | 96.5 | 1.8 |
+| Maisie | woman | no end date | 7 (4) | 96.5 | 2.1 |
+| Sawyer | man | no end date | 7 (4) | 97.3 | 2.5 |
+| Talia | woman | no end date | 6 (3) | 96.0 | 1.3 |
+
+"Notice" is how long ElevenLabs promises before a voice goes. "No end date" is what they call "Infinity". The phoneme check was run on 1 to 6 of the `eleven_v4` recordings. Above 0 means closer to Greek sounds than English ones.
 
 - They range from young to old, though most are middle-aged, and from about 105 to 240 Hz in pitch. All cost the normal rate, and work by ID without being added to our account.
 - If one disappears, the app uses another. Losing even a few wouldn't matter.
@@ -58,7 +81,7 @@ Each recording on its own, 0 to 100:
 | *For scale: 17 native Greek people* | | *71 to 98, mostly 97* |
 | *One of our voices made to read with an English accent* | `eleven_flash_v2` | *2 to 3* |
 
-Single words ("ευχαριστώ") from the same 12 voices scored 96 to 98.
+Single words ("ευχαριστώ") from the same 12 voices scored 96 to 98. Trust that less: on the same word, the judge gave a native Greek computer voice 10, and a Spanish one 88.
 
 Side by side, asking which sounds more native. 50% means no overall preference:
 
@@ -92,9 +115,9 @@ Two traps, if you repeat this:
 - The prompt has to make the judge write down the sounds it hears before scoring. Without that, it describes the sentence it was shown, and Gemini called a strong American accent perfect Greek.
 - The app adds pauses to sentences on `eleven_multilingual_v2`. Compare recordings made the same way, or the judge hears the pauses too.
 
-## Why `eleven_v4` for Greek
+## Why eleven_v4 for Greek
 
-ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests found it at least as good on single recordings, and Greek speakers' voices on it did better on the longer sentence.
+ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests don't show that it is better in general: single recordings scored the same on both models, and our own voices on it won only 17 of 44 comparisons on short sentences. But Greek speakers' voices on it did much better on the longer sentence.
 
 ## Other languages
 

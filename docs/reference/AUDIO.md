@@ -57,7 +57,7 @@ Both helpers:
 
 Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and pass a stable ElevenLabs setting (`{"stability": 0.92}`).
 
-ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So the languages in `ELEVENLABS_OTHER_LANGUAGES` use `ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES`, without the pauses, as that model doesn't understand them. So does Greek, where it sounds better. When adding a language to the app, run the live check below.
+ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So the languages in `ELEVENLABS_OTHER_LANGUAGES` use `ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES`, without the pauses, as that model doesn't understand them. So does Greek: see `VOICE_ACCENTS.md`. When adding a language to the app, run the live check below.
 
 ### Which voices, and what happens to old recordings
 
@@ -66,8 +66,9 @@ Greek has its own voices, in `ELEVENLABS_VOICES_BY_LANGUAGE`. Every other langua
 When we change a language's voices or model, recordings made before the change stop being "current" (`is_current` in `audio_utils.py`). They are never deleted:
 
 - They still play, but only to fill gaps: current ones are listed first, and random picks choose among those.
-- Each request for audio (a speaker button, a flashcard, a Learn card) replaces at most one. A button plays what there is and gets the better one in the background, for next time. A flashcard waits for it.
-- Replacing stops for the day once `MAX_DAILY_RECORDINGS_WHEN_REPLACING` recordings of any kind have been made in the past 24 hours. Filling a gap isn't limited. At 20 a day and about 50 characters each, that is at most 30,000 characters a month. In December 2026 ElevenLabs charged us 0.4 credits a character, so 12,000 of our 30,000 or so credits.
+- They are replaced only when somebody listens: pressing a speaker button, opening a flashcard, or reaching a card in Learn. The page plays what there is, and asks for one better recording in the background, for next time (`replace_old=True`). Loading or preparing pages never replaces anything.
+- Replacing stops for the day once `MAX_DAILY_RECORDINGS_WHEN_REPLACING` recordings of any kind have been made in the past 24 hours. Several requests at once can go slightly over. Filling a gap isn't limited.
+- We estimate that 20 a day, at about 50 characters each, would be 30,000 characters a month. In December 2026 ElevenLabs charged us 0.4 credits a character, so about 12,000 of our roughly 33,000 monthly credits.
 
 In languages that use `ELEVENLABS_MODEL`, every recording is current. Those made before December 2026 have no `voice_id`, and say their model is `elevenlabs-tts-v1`, which isn't a real name, so we can't tell exactly how they were made.
 
@@ -92,7 +93,7 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 
 - Both the lemma and sentence audio buttons follow the same flow:
   1. Fetch `/audio/variants` to inspect the current variant count.
-  2. If fewer than three are available, call `/audio/ensure?n=3` (shows a spinner); unauthenticated users see a login prompt. If there are three but some aren't current, make the same call without waiting for it.
+  2. If fewer than three are available, call `/audio/ensure?n=3` (shows a spinner); unauthenticated users hear any there are, or see a login prompt if there are none. If there are three but some aren't current, make the same call without waiting for it.
   3. Shuffle the first three URLs and play them sequentially, displaying a progress badge (`1/3 → 3/3`).
 - Flashcards and Learn flow pre-generate variants server-side by invoking the ensure helpers during deck preparation, minimising latency while reviewing cards.
 - Clients rely on the streaming headers to display the active voice (e.g., analytics, debug overlays) but do not expose per-voice controls in the UI.

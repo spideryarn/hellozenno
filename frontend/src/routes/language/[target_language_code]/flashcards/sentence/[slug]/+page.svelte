@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { browser } from '$app/environment';
   import Card from '$lib/components/Card.svelte';
   import KeyReturn from 'phosphor-svelte/lib/KeyReturn';
   import Prohibit from 'phosphor-svelte/lib/Prohibit';
@@ -28,6 +29,20 @@
   let userSelectedSpeed = false; // Track if user manually changed playback speed
   let autoplayWasBlocked = false; // Track if autoplay was blocked by browser
   
+  // This one still plays, but in a voice we have replaced. Get a better one for next time.
+  $: if (browser && data.audio_current === false && data.session) improveAudio(data.slug);
+
+  function improveAudio(slug: string) {
+    apiFetch({
+      supabaseClient: $page.data.supabase,
+      routeName: RouteName.SENTENCE_API_ENSURE_SENTENCE_AUDIO_API,
+      params: { target_language_code: data.metadata.target_language_code, slug },
+      options: { method: 'POST' },
+      searchParams: { n: 1 },
+      timeoutMs: 90000,
+    }).catch((e) => console.warn('No better recording:', e));
+  }
+
   function nextStage() {
     if (currentStage < 3) {
       currentStage += 1;

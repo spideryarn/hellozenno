@@ -11,7 +11,6 @@ from elevenlabs.types import VoiceSettings
 from flask import g
 from loguru import logger
 from openai import OpenAI
-from peewee import fn
 
 from config import (
     ELEVENLABS_MODEL,
@@ -296,11 +295,25 @@ def _voice_names(variants) -> set[str]:
     return {(v.metadata or {}).get("voice_name") for v in variants} - {None}
 
 
+def _current_voice_names(variants, target_language_code: str) -> set[str]:
+    return _voice_names(
+        v for v in variants if is_current(v.metadata, target_language_code)
+    )
+
+
 def saved_recordings(owner_field, owner: Sentence | Lemma) -> list:
-    """The recordings that `owner_field` links to `owner`: current ones first, then oldest first."""
+    """The recordings that `owner_field` links to `owner`: current ones first, then oldest first.
+
+    Without `audio_data`, as they are large and most callers only want one of them.
+    """
     audio_model = owner_field.model
     variants = (
-        audio_model.select()
+        audio_model.select(
+            audio_model.id,
+            audio_model.provider,
+            audio_model.metadata,
+            audio_model.created_at,
+        )
         .where(owner_field == owner)
         .order_by(audio_model.created_at)
     )
@@ -328,6 +341,7 @@ def ensure_sentence_audio_variants(
     n: int = SENTENCE_AUDIO_SAMPLES,
     *,
     enforce_auth: bool = True,
+    replace_old: bool = False,
 ) -> tuple[list[SentenceAudio], int]:
     """Ensure up to n distinct voice variants exist for a sentence."""
     return _ensure_audio_variants(
@@ -336,6 +350,7 @@ def ensure_sentence_audio_variants(
         sentence.sentence,
         n,
         enforce_auth=enforce_auth,
+        replace_old=replace_old,
         should_add_delays=True,
     )
 
@@ -345,6 +360,7 @@ def ensure_lemma_audio_variants(
     n: int = LEMMA_AUDIO_SAMPLES,
     *,
     enforce_auth: bool = True,
+    replace_old: bool = False,
 ) -> tuple[list[LemmaAudio], int]:
     """Ensure up to n distinct voice variants exist for a lemma."""
     return _ensure_audio_variants(
@@ -353,6 +369,7 @@ def ensure_lemma_audio_variants(
         lemma.lemma,
         n,
         enforce_auth=enforce_auth,
+        replace_old=replace_old,
         should_add_delays=False,
         voice_settings={"stability": 0.92},
     )
@@ -365,13 +382,15 @@ def _ensure_audio_variants(
     n: int,
     *,
     enforce_auth: bool,
+    replace_old: bool,
     should_add_delays: bool,
     voice_settings: Optional[dict[str, Any]] = None,
 ) -> tuple[list, int]:
     """Top up the recordings that `owner_field` links to `owner`, to n different voices.
 
-    If there are enough, but some aren't current, make one that is, up to a daily limit. The old ones
-    are kept, but come last.
+    If there are enough, but some aren't current, `replace_old` makes one that is, up to a daily
+    limit. The old ones are kept, but come last. Only use it when nobody is waiting, and somebody is
+    listening: it is slow and costs money.
 
     Returns all of them, and how many are new. Each one is saved before the next is generated,
     so a failure never wastes recordings we have already paid for. If ElevenLabs refuses a voice,
@@ -395,20 +414,21 @@ def _ensure_audio_variants(
             return saved_recordings(owner_field, owner)
 
     variants = load()
-    voices = _voice_names(variants)
+    current_voices = _current_voice_names(variants, language)
     wanted = min(n, len(speech_voices(language)))
-    missing = wanted - len(voices)
+    missing = wanted - len(_voice_names(variants))
     may_generate = not enforce_auth or getattr(g, "user", None) is not None
     if missing <= 0:
-        current = [v for v in variants if is_current(v.metadata, language)]
-        if len(_voice_names(current)) >= wanted or not may_generate:
+        if len(current_voices) >= wanted or not (replace_old and may_generate):
             return variants, 0
         with database.connection_context():
             if not _may_replace_a_recording():
                 return variants, 0
         missing = 1
     # With spares, in case ElevenLabs refuses some
-    new_voices = select_random_voices(missing + MAX_REFUSED_VOICES, language, voices)
+    new_voices = select_random_voices(
+        missing + MAX_REFUSED_VOICES, language, current_voices
+    )
 
     if not may_generate:
         raise AuthenticationRequiredForGenerationError(
@@ -431,14 +451,8 @@ def _ensure_audio_variants(
             )
             with database.connection_context():
                 # A concurrent request may have saved this voice while we were generating it
-                if (
-                    audio_model.select()
-                    .where(owner_field == owner)
-                    .where(
-                        fn.json_extract_path_text(audio_model.metadata, "voice_name")
-                        == voice_name
-                    )
-                    .exists()
+                if voice_name in _current_voice_names(
+                    saved_recordings(owner_field, owner), language
                 ):
                     done += 1
                     continue

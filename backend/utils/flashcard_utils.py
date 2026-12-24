@@ -2,7 +2,6 @@
 Utility functions for the flashcard system.
 """
 
-
 from peewee import JOIN, DoesNotExist
 
 from db_models import (
@@ -22,7 +21,12 @@ from utils.word_utils import (
     prefilter_text,
     sql_prefilter_text,
 )
-from utils.audio_utils import ensure_sentence_audio_variants, pick_recording
+from utils.audio_utils import (
+    ensure_sentence_audio_variants,
+    is_current,
+    pick_recording,
+    saved_recordings,
+)
 from utils.sentence_utils import get_random_sentence
 from utils.vocab_llm_utils import extract_tokens, create_interactive_word_data
 from flask import url_for
@@ -37,7 +41,11 @@ from utils.exceptions import (
 
 
 def _make_error(
-    *, error_code: str, message: str, status_code: int = 404, details: dict | None = None
+    *,
+    error_code: str,
+    message: str,
+    status_code: int = 404,
+    details: dict | None = None,
 ) -> dict:
     """Create a structured error payload for flashcard endpoints.
 
@@ -170,7 +178,7 @@ def get_flashcard_sentence_data(
         # One is enough: the page waits for this
         variants, _ = ensure_sentence_audio_variants(sentence, n=1)
     except AuthenticationRequiredForGenerationError:
-        variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
+        variants = saved_recordings(SentenceAudio.sentence, sentence)
         # Any recording will do: logging in would only add more voices
         audio_requires_login = not variants
     except DatabaseOverloadedError:
@@ -181,7 +189,7 @@ def get_flashcard_sentence_data(
         logger.opt(exception=True).error(
             "No audio for flashcard sentence {}: {}", sentence.id, e
         )
-        variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
+        variants = saved_recordings(SentenceAudio.sentence, sentence)
         if isinstance(e, SpeechGenerationError):
             audio_error = e.user_message
 
@@ -277,6 +285,9 @@ def get_flashcard_sentence_data(
         print(f"Error generating word recognition data for sentence {sentence.id}: {e}")
         recognized_words = []
 
+    # A particular one, as the browser may fetch it in several parts
+    recording = pick_recording(variants, target_language_code)
+
     # Build response data
     response_data = {
         "id": sentence.id,
@@ -290,12 +301,14 @@ def get_flashcard_sentence_data(
                 "sentence_api.get_sentence_audio_api",
                 target_language_code=target_language_code,
                 sentence_id=sentence.id,
-                # A particular one, as the browser may fetch it in several parts
-                variant_id=pick_recording(variants, target_language_code).id,
+                variant_id=recording.id,
             )
-            if variants
+            if recording
             else None
         ),  # Only provide URL if audio data exists or could be generated
+        # If not, the page asks for a better one while this one plays
+        "audio_current": recording is None
+        or is_current(recording.metadata, target_language_code),
         "audio_requires_login": audio_requires_login,
         "audio_error": audio_error,  # Why there is no audio, in words for the reader
         "metadata": {
@@ -454,7 +467,9 @@ def get_random_flashcard_data(
                 details={
                     "target_language_code": target_language_code,
                     "lemma_count": len(lemmas),
-                    "sample_lemmas": list(lemmas)[:5] if isinstance(lemmas, list) else None,
+                    "sample_lemmas": (
+                        list(lemmas)[:5] if isinstance(lemmas, list) else None
+                    ),
                 },
             )
         return _make_error(

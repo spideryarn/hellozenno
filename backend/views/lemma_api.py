@@ -155,6 +155,8 @@ def get_lemma_audio_stream_api(target_language_code: str, lemma: str):
         variant = pick_recording(
             saved_recordings(LemmaAudio.lemma, lemma_model), target_language_code
         )
+        if variant:  # now with its audio_data
+            variant = LemmaAudio.get_by_id(variant.id)
     if not variant:
         return jsonify({"error": "Audio not found"}), 404
 
@@ -181,13 +183,11 @@ def ensure_lemma_audio_api(target_language_code: str, lemma: str):
 
     Query param: n (default 3). Uses global ELEVENLABS voice pool; disables delays.
     """
+    from config import LEMMA_AUDIO_SAMPLES
+
     try:
-        from config import LEMMA_AUDIO_SAMPLES
-
         n = int(request.args.get("n", str(LEMMA_AUDIO_SAMPLES)))
-    except Exception:
-        from config import LEMMA_AUDIO_SAMPLES
-
+    except ValueError:
         n = LEMMA_AUDIO_SAMPLES
 
     # Normalize lemma for consistent DB lookups
@@ -209,7 +209,9 @@ def ensure_lemma_audio_api(target_language_code: str, lemma: str):
         return jsonify({"error": "Lemma not found"}), 404
 
     try:
-        variants, created = ensure_lemma_audio_variants(lemma_model, n=n)
+        variants, created = ensure_lemma_audio_variants(
+            lemma_model, n=min(n, LEMMA_AUDIO_SAMPLES), replace_old=True
+        )
     except AuthenticationRequiredForGenerationError:
         return (
             jsonify({"error": "Authentication required to generate audio"}),

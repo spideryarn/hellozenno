@@ -148,7 +148,8 @@ PYTHAINLP_ENGINE_DEFAULT: str = "newmm"
 # 31 December 2026. ElevenLabs retires voices and models, so see docs/reference/AUDIO.md,
 # "Checking against the real ElevenLabs".
 ELEVENLABS_MODEL: str = "eleven_multilingual_v2"
-# For the languages that ELEVENLABS_MODEL doesn't support, and Greek, where this one sounds better.
+# For the languages that ELEVENLABS_MODEL doesn't support, and Greek: see
+# docs/reference/VOICE_ACCENTS.md, "Why eleven_v4 for Greek".
 # ELEVENLABS_MODEL garbles Vietnamese, Thai, Telugu and Punjabi, for example, without any error.
 ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES: str = "eleven_v4"
 ELEVENLABS_OTHER_LANGUAGES: set[str] = {
@@ -224,9 +225,9 @@ ELEVENLABS_VOICES_BY_LANGUAGE: dict[str, dict[str, str]] = {
     },
 }
 
-# Recordings in a voice or model we have replaced still play, but only to fill gaps. Each request
-# replaces at most one of them, and only while fewer than this many recordings of any kind were made
-# in the past day, so that they don't use up the ElevenLabs allowance.
+# Recordings in a voice or model we have replaced still play, but only to fill gaps. Listening to one
+# gets a better one made for next time, but only while fewer than this many recordings of any kind
+# were made in the past day, so that they don't use up the ElevenLabs allowance.
 MAX_DAILY_RECORDINGS_WHEN_REPLACING: int = 20
 
 # Number of distinct audio samples to store per lemma (server default)

@@ -376,10 +376,7 @@ def learn_sourcefile_generate_api(
                     variants = saved_recordings(SentenceAudio.sentence, s)
                     if variants:
                         selected_variant_id = variants[0].id
-                        # If it isn't current, the page has something to play, but still asks
-                        # for a better one
-                        if is_current(variants[0].metadata, target_language_code):
-                            audio_status = "ready"
+                        audio_status = "ready"
                 else:
                     # Original behavior: generate audio if missing
                     # Check time budget before expensive audio operations
@@ -396,20 +393,12 @@ def learn_sourcefile_generate_api(
                         try:
                             variants, _ = ensure_sentence_audio_variants(s, n=1)
                         except AuthenticationRequiredForGenerationError:
-                            variants = list(
-                                SentenceAudio.select()
-                                .where(SentenceAudio.sentence == s)
-                                .order_by(SentenceAudio.created_at)
-                            )
+                            variants = saved_recordings(SentenceAudio.sentence, s)
                         except Exception as e:
                             logger.warning(
                                 f"Failed to ensure audio variants for sentence id={s.id}: {e}"
                             )
-                            variants = list(
-                                SentenceAudio.select()
-                                .where(SentenceAudio.sentence == s)
-                                .order_by(SentenceAudio.created_at)
-                            )
+                            variants = saved_recordings(SentenceAudio.sentence, s)
 
                     if not variants:
                         logger.warning(
@@ -437,6 +426,10 @@ def learn_sourcefile_generate_api(
                 # Include audio_status when skip_audio=True for frontend tracking
                 if skip_audio:
                     item["audio_status"] = audio_status
+                    # If not, the page asks for a better one while this one plays
+                    item["audio_current"] = not variants or is_current(
+                        variants[0].metadata, target_language_code
+                    )
                 existing_items.append(item)
         except Exception as e:
             # If DB is not migrated yet or JSON operators unsupported, skip reuse gracefully
@@ -623,7 +616,7 @@ def ensure_sentence_audio_api(sentence_id: int):
     """Ensure audio exists for a sentence, generating if needed.
 
     Requires authentication. This endpoint is designed for lazy audio loading:
-    - Returns existing audio immediately if cached
+    - Returns existing audio immediately if it is in a voice and model we still use
     - Generates audio on-demand if missing (~3-8s for generation)
 
     Response: {
@@ -658,10 +651,13 @@ def ensure_sentence_audio_api(sentence_id: int):
             target_language_code = sentence.target_language_code
         # Connection released here - TTS runs without holding pool slot
 
-        # Generate audio if there is none, or only an old one (single TTS call, typically 3-8s)
+        # Generate audio if there is none, or only an old one (single TTS call, typically 3-8s).
+        # The page only asks when it has none, or in the background.
         # Note: @api_auth_required decorator ensures user is authenticated
         try:
-            variants, created_count = ensure_sentence_audio_variants(sentence, n=1)
+            variants, created_count = ensure_sentence_audio_variants(
+                sentence, n=1, replace_old=True
+            )
         except AuthenticationRequiredForGenerationError:
             # Shouldn't happen with @api_auth_required decorator, but handle defensively
             logger.warning(f"Unexpected auth error for authenticated user on sentence id={sentence_id}")

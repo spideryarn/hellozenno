@@ -119,6 +119,8 @@ def get_sentence_audio_api(target_language_code: str, sentence_id: int):
         variant = pick_recording(
             saved_recordings(SentenceAudio.sentence, sentence), target_language_code
         )
+        if variant:  # now with its audio_data
+            variant = SentenceAudio.get_by_id(variant.id)
     if variant is None:
         return jsonify({"error": "Audio not found"}), 404
 
@@ -251,13 +253,11 @@ def rename_sentence_api(target_language_code: str, slug: str):
 def ensure_sentence_audio_api(target_language_code: str, slug: str):
     """Ensure sentence audio variants exist."""
 
+    from config import SENTENCE_AUDIO_SAMPLES
+
     try:
-        from config import SENTENCE_AUDIO_SAMPLES
-
         n = int(request.args.get("n", str(SENTENCE_AUDIO_SAMPLES)))
-    except Exception:
-        from config import SENTENCE_AUDIO_SAMPLES
-
+    except ValueError:
         n = SENTENCE_AUDIO_SAMPLES
 
     try:
@@ -269,7 +269,9 @@ def ensure_sentence_audio_api(target_language_code: str, slug: str):
         return jsonify({"error": "Sentence not found"}), 404
 
     try:
-        variants, created = ensure_sentence_audio_variants(sentence, n=n)
+        variants, created = ensure_sentence_audio_variants(
+            sentence, n=min(n, SENTENCE_AUDIO_SAMPLES), replace_old=True
+        )
     except AuthenticationRequiredForGenerationError:
         return (
             jsonify({"error": "Authentication required to generate audio"}),

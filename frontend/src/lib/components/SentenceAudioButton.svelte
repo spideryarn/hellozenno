@@ -38,10 +38,13 @@
   // Changes when the button is given other text or removed, so that a recording still being made
   // for the old text isn't played
   let version = 0;
+  // The list since a better recording was made, as the public one is cached for a while
+  let improved: { url: string; current?: boolean }[] | null = null;
   function reset() {
     version += 1;
     playbackHandle?.cancel();
     blockedUrls = [];
+    improved = null;
     errorMessage = null;
     isGeneratingAudio = false;
   }
@@ -75,7 +78,7 @@
 
   async function ensureVariants(
     slug: string,
-  ): Promise<{ variants: { url: string }[] | null; error: string | null }> {
+  ): Promise<{ variants: { url: string; current?: boolean }[] | null; error: string | null }> {
     if (!supabaseClient) {
       return { variants: null, error: 'Login required to generate audio.' };
     }
@@ -158,7 +161,7 @@
 
     const { id } = info;
 
-    let variants = await apiFetch({
+    let variants = improved ?? await apiFetch({
       supabaseClient: null,
       routeName: RouteName.SENTENCE_API_GET_SENTENCE_AUDIO_VARIANTS_API,
       params: { target_language_code, sentence_id: id },
@@ -188,9 +191,12 @@
         return { urls: [], error };
       }
       // Otherwise proceed with existing variants (best-effort, don't block playback)
-    } else if (supabaseClient && hasOldRecording(variants, SENTENCE_AUDIO_SAMPLES)) {
+    } else if (supabaseClient && hasOldRecording(variants ?? [], SENTENCE_AUDIO_SAMPLES)) {
       // Play what there is now. The better recording is for next time.
-      void ensureVariants(sentenceSlug);
+      if (version !== startedVersion) return { urls: [], error: null };
+      void ensureVariants(sentenceSlug).then((result) => {
+        if (version === startedVersion) improved = result.variants;
+      });
     }
 
     const variantList = Array.isArray(variants) ? variants : [];

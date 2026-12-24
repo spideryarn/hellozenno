@@ -95,6 +95,30 @@ describe.each([
     expect(ensured()).toBe(true);
   });
 
+  test('plays the better recording next time, whatever the cached list says', async () => {
+    saved = VARIANTS.map((v) => ({ ...v, current: false }));
+    const better = { id: 4, url: '/audio?variant_id=4', current: true };
+    ensure = { status: 200, body: { variants: [better, ...saved] } };
+    play.mockResolvedValue(undefined);
+    await press();
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    await settle();
+    expect(play.mock.calls.flat()).not.toContain(API_BASE_URL + better.url);
+    play.mockClear();
+    await fireEvent.click(screen.getByRole('button'));
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    expect(play.mock.calls.flat()).toContain(API_BASE_URL + better.url);
+  });
+
+  test("doesn't replace an old recording once the text has changed", async () => {
+    saved = VARIANTS.map((v) => ({ ...v, current: false }));
+    const { rerender } = await press();
+    await rerender({ lemma: 'νερό', sentenceSlug: 'nero' });
+    await settle();
+    expect(requests.length).toBeGreaterThan(0);
+    expect(ensured()).toBe(false);
+  });
+
   test("doesn't ask for more when there are enough good ones", async () => {
     const old = { id: 4, url: '/audio?variant_id=4', current: false };
     saved = [...VARIANTS.map((v) => ({ ...v, current: true })), old];
