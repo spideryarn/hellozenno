@@ -106,7 +106,7 @@ for the person who added the text or an admin.
 
 ## 9. Small fixes for the next batch
 
-From Claude, 2026-12-24. None is a new fault.
+From Claude, 2026-12-24. All but the rough translations (#52) are older faults.
 
 - **Do this one first: deleting a text doesn't stop its processing.** The queue in `SourcefileHeader.svelte` goes on,
   so it can start more paid requests until the page closes. Stop it when the delete succeeds.
