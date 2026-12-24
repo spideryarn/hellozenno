@@ -54,7 +54,7 @@ def retry_after_deadlock(save):
         try:
             return save(*args, **kwargs)
         except OperationalError as e:
-            if not isinstance(e.orig, DeadlockDetected):
+            if not isinstance(getattr(e, "orig", None), DeadlockDetected):
                 raise
         return save(*args, **kwargs)
 
