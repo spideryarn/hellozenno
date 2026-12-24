@@ -3,8 +3,8 @@
 
     python scripts/prod/check_paid_services.py
 
-Makes a one-word recording in each of our voices, then has OpenAI transcribe the first of them, and
-asks Claude one short question. Uses the keys in .env.prod, and no database.
+Makes a one-word Greek recording in each of our voices, and one in Vietnamese, which uses another
+ElevenLabs model. Then has OpenAI transcribe the first of them, and asks Claude one short question. Uses the keys in .env.prod, and no database.
 
 It makes each request once, with no retries. If ElevenLabs refuses for a reason that isn't about the
 voice, it isn't asked again. deploy.sh runs this before it changes anything.
@@ -31,7 +31,7 @@ from functools import partial
 
 from loguru import logger
 
-from config import CLAUDE_MODEL_NAME, ELEVENLABS_MODEL, ELEVENLABS_VOICE_POOL
+from config import CLAUDE_MODEL_NAME, ELEVENLABS_VOICE_POOL
 from utils import audio_utils
 from utils.exceptions import SpeechGenerationError
 from utils.vocab_llm_utils import anthropic_client
@@ -42,6 +42,9 @@ from gjdutils.llms_claude import call_claude_gpt
 logger.remove()  # we print each failure ourselves
 
 WORD = "γεια"
+# (voice, language, word). Vietnamese is one of ELEVENLABS_OTHER_LANGUAGES
+RECORDINGS = [(voice, "el", WORD) for voice in ELEVENLABS_VOICE_POOL]
+RECORDINGS.append((next(iter(ELEVENLABS_VOICE_POOL)), "vi", "chào"))
 ONCE = {"max_retries": 0, "timeout": 60}
 
 make_elevenlabs_client = audio_utils._elevenlabs_client
@@ -69,23 +72,24 @@ def fail(provider, problem):
 def check_voices():
     """Return the first recording, or None."""
     first = None
-    for number, voice in enumerate(ELEVENLABS_VOICE_POOL, 1):
+    for number, (voice, language, word) in enumerate(RECORDINGS, 1):
+        name = f"{voice} ({language}, {audio_utils.speech_model(language)})"
         try:
             audio = audio_utils.ensure_audio_data(
-                WORD, voice_name=voice, voice_settings={"stability": 0.92}
+                word, language, voice_name=voice, voice_settings={"stability": 0.92}
             )
         except SpeechGenerationError as error:
-            fail("ElevenLabs", f"{voice}: {error.reason}")
-            if "voice" not in error.reason:
-                left = len(ELEVENLABS_VOICE_POOL) - number
+            fail("ElevenLabs", f"{name}: {error.reason}")
+            if not error.about_the_voice:
+                left = len(RECORDINGS) - number
                 print(f"        Not a problem with the voice, so {left} not tried")
                 break
             continue
         if audio[:3] == b"ID3" or audio[:1] == b"\xff":
-            print(f"ok      ElevenLabs: {voice}, {len(audio)} bytes")
+            print(f"ok      ElevenLabs: {name}, {len(audio)} bytes")
             first = first or audio
         else:
-            fail("ElevenLabs", f"{voice}: what it sent is not an MP3")
+            fail("ElevenLabs", f"{name}: what it sent is not an MP3")
     return first
 
 
@@ -123,11 +127,11 @@ def check_claude():
 
 # Prices in December 2026: ElevenLabs $6 for 30,000 credits, at one per character; gpt-transcribe
 # $0.0045 a minute; Claude Sonnet 5.6 $2 and $10 per million tokens in and out, and at most 1000 out
-voices = len(ELEVENLABS_VOICE_POOL)
-cost = voices * len(WORD) * 6 / 30_000 + 0.001
+credits = sum(len(word) for _, _, word in RECORDINGS)
+cost = credits * 6 / 30_000 + 0.001
 print(
-    f"This makes at most {voices + 2} requests:\n"
-    f"  ElevenLabs ({ELEVENLABS_MODEL}): {voices}, using about {voices * len(WORD)} credits\n"
+    f"This makes at most {len(RECORDINGS) + 2} requests:\n"
+    f"  ElevenLabs: {len(RECORDINGS)}, using about {credits} credits\n"
     f"  OpenAI ({audio_utils.TRANSCRIPTION_MODEL}): 1, of about a second of audio\n"
     f"  Claude ({CLAUDE_MODEL_NAME}): 1, of a few words\n"
     f"Expected cost: ${cost:.3f}, nearly all of it from the monthly ElevenLabs credit\n"

@@ -12,6 +12,9 @@
   // Destructure data
   const { target_language_code, language_name, sourcefile, sourcedir, lemma_count } = data;
 
+  // The file, or every file in the folder, has yet to be processed
+  const hasNoWords = lemma_count === 0;
+
   // Breadcrumb items
   $: breadcrumbItems = [
     { label: 'Home', href: '/' },
@@ -57,7 +60,7 @@
   // Handle keyboard events
   // For complete keyboard shortcuts reference, see frontend/docs/KEYBOARD_SHORTCUTS.md
   function handleKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !hasNoWords) {
       window.location.href = startUrl;
     }
   }
@@ -114,7 +117,11 @@
       <Card>
         <h1 class="card-title text-center mb-4 hz-title">{language_name} Flashcards</h1>
         
-        {#if isError}
+        {#if hasNoWords}
+          <div class="alert alert-info mb-4">
+            There are no words to practice here yet. They appear once a file has been processed.
+          </div>
+        {:else if isError}
           <div class="alert alert-danger mb-4">
             <i class="bi bi-exclamation-triangle-fill me-2"></i>
             {error}
@@ -158,13 +165,15 @@
         {/if}
         
         <!-- Start button - moved up for better visibility on mobile -->
-        <div class="start-button-container d-grid gap-2 col-md-8 mx-auto mb-4">
-          <div class="start-button-wrapper p-3 text-center">
-            <a href={startUrl} class="btn hz-start-button" tabindex="0">
-              Start Flashcards <span class="ms-1 shortcut-hint">(Enter)</span>
-            </a>
+        {#if !hasNoWords}
+          <div class="start-button-container d-grid gap-2 col-md-8 mx-auto mb-4">
+            <div class="start-button-wrapper p-3 text-center">
+              <a href={startUrl} class="btn hz-start-button" tabindex="0">
+                Start Flashcards <span class="ms-1 shortcut-hint">(Enter)</span>
+              </a>
+            </div>
           </div>
-        </div>
+        {/if}
 
         <div class="flashcard-description mb-4">
           <p>
