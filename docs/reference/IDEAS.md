@@ -118,5 +118,10 @@ From Claude, 2026-12-24. None is a new fault.
   "Target Lang" heading can be clicked, but sorts by when users joined.
 - **Saving a description.** When it fails, the reader sees two alerts, from the page's header and from the editor.
   One is enough.
+- **Starting a second text while the first is being sent.** The reader can close the box, open it again and begin
+  another. When the first is created, its page opens and the second draft is lost. The box shouldn't open again until
+  the first is done.
+- **A text that is too large.** Vercel refuses it with a 413 that isn't JSON, so the reader is told that we couldn't
+  confirm whether it was created. Check for 413 before reading the answer, and say that the text is too large.
 
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
