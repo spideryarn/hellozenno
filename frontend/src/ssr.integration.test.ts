@@ -61,7 +61,11 @@ beforeAll(async () => {
 		const path = new URL(req.url!, 'http://stub').pathname;
 		requests.push({ method: req.method!, path, authorization: req.headers.authorization });
 		const answer = answers[`${req.method} ${path}`] ?? { status: 404, body: {} };
-		res.writeHead(answer.status, { 'content-type': 'application/json' });
+		res.writeHead(answer.status, {
+			'content-type': 'application/json',
+			// As Supabase Auth does. Without it, auth-js ignores the `code` of an error
+			'x-supabase-api-version': '2024-01-01'
+		});
 		res.end(JSON.stringify(answer.body));
 	});
 	await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', resolve));
@@ -141,6 +145,23 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		expect(html).not.toContain(USER.email);
 		expect(html).not.toContain(session.access_token);
 		expect(requests.map((r) => r.path)).not.toContain('/api/admin/whoami');
+	});
+
+	it('signs the reader out when a refreshed session turns out to be revoked', async () => {
+		answers['POST /auth/v1/token'] = { status: 200, body: makeSession(3600, 'fresh') };
+		answers['GET /auth/v1/user'] = {
+			status: 403,
+			body: { code: 'session_not_found', message: 'Session from session_id claim does not exist' }
+		};
+		const response = await get('/about', { cookie: cookieHeader(makeSession(-60, 'expired')) });
+
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain('Login / Sign Up');
+		expect(requests.map((r) => r.path)).toEqual(['/auth/v1/token', '/auth/v1/user']);
+		const cookies = response.headers.getSetCookie().filter((c) => c.startsWith(`${COOKIE}=`));
+		expect(cookies).toHaveLength(1);
+		expect(cookies[0]).toMatch(new RegExp(`^${COOKIE}=;.*Max-Age=0`));
+		expect(response.headers.get('cache-control')).toContain('no-store');
 	});
 
 	it('refreshes an expired session and sends the new one back as a site-wide cookie', async () => {

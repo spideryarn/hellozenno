@@ -4,12 +4,18 @@ import type { Handle } from '@sveltejs/kit'
 import type { Database } from '$lib/database.types'
 
 export const handle: Handle = async ({ event, resolve }) => {
+  let cacheHeadersSet = false
+
   event.locals.supabase = createServerClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {
       getAll: () => event.cookies.getAll(),
       // headers: Cache-Control and friends, so that no shared cache keeps a response carrying cookies
       setAll: (cookiesToSet, headers) => {
-        event.setHeaders(headers)
+        // Once only: setHeaders throws on a repeat, and one request can refresh and then sign out
+        if (!cacheHeadersSet && Object.keys(headers).length > 0) {
+          event.setHeaders(headers)
+          cacheHeadersSet = true
+        }
         cookiesToSet.forEach(({ name, value, options }) => {
           event.cookies.set(name, value, { ...options, path: '/' })
         })
