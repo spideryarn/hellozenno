@@ -10,7 +10,7 @@ from datetime import datetime
 project_root = Path(__file__).parent.parent
 sys.path.append(str(project_root))
 
-from peewee_migrate import Router
+from utils.migration_router import ReplaySafeRouter
 from utils.db_connection import get_db_config, init_db
 from peewee import SqliteDatabase
 
@@ -54,7 +54,7 @@ def mark_migration_done(migration_name: str, dry_run: bool = False):
         database.connect()
 
     try:
-        router = Router(database, migrate_dir=str(project_root / "migrations"))
+        router = ReplaySafeRouter(database, migrate_dir=str(project_root / "migrations"))
 
         # Manually insert the migration record if it doesn't exist
         if migration_name not in router.done:
