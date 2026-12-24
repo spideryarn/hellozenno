@@ -9,7 +9,8 @@ See also:
 ## Current model
 
 `config.CLAUDE_MODEL_NAME` (in `backend/config.py`) is the single place the model
-is set. It is currently `claude-sonnet-5-6`.
+is set. It is currently `claude-sonnet-5-6`, which retires no sooner than
+2027-12-21.
 
 Every LLM call goes through `utils.vocab_llm_utils.generate_gpt_from_template`,
 a thin wrapper around gjdutils' function that injects `CLAUDE_MODEL_NAME`. To
@@ -17,27 +18,24 @@ change models, edit that one constant. To override for a single call, pass
 `model=` explicitly.
 
 Anthropic has no "latest" name. Model IDs from the 4.6 generation onwards
-(`claude-sonnet-5-6`, `claude-opus-5-6`) are pinned snapshots - they never silently
-roll to a different model - so it is safe to hardcode them.
+(`claude-sonnet-5-6`, `claude-opus-5-6`) are pinned snapshots - they never silently roll to a
+different model - so it is safe to hardcode them.
 
 ## When a model gets retired
 
-A retired model returns HTTP 404. This broke every Claude-backed feature for
-about ten weeks in 2026, after Sonnet 4 was retired on 2026-06-15: the test suite
-mocks the LLM, `/sys/health-check` only tests Flask, and Anthropic's email was
-missed. Two things now guard against that:
+Anthropic retires old models. **A retired model returns HTTP 404 and every LLM
+call in the app fails**, with no deploy and no code change to point at.
 
-1. **A weekly reminder.** `.github/workflows/claude-model-check.yml` runs
-   `scripts/check_claude_model.py`, which reads Anthropic's public deprecations
-   page. It opens or updates one GitHub issue, "Claude model needs updating", when
-   our model is no longer Active or a newer Sonnet is Active. If it can't
-   understand the page, the run fails. **GitHub turns off scheduled workflows in
-   public repos after 60 days without activity**; turn it back on in the Actions tab.
-2. **A safety net.** If a call fails because our model no longer exists,
-   `generate_gpt_from_template` logs an error, retries once with the newest Sonnet
-   that the API lists, and uses that one until the process ends. It never switches
-   while our model works, and never replaces a model passed as `model=`. Every new
-   server process makes the failing call again, so still update the constant.
+This has already bitten us once. We were on `claude-sonnet-4-0`, an alias for
+`claude-sonnet-4-20250514`, which was deprecated 2026-04-14 and **retired
+2026-06-15**. Every Claude-backed feature - wordform and lemma metadata,
+translations, sentence generation, sourcefile processing, the `/learn` flow -
+was broken in production for about ten weeks before anyone noticed.
+
+Nothing in our setup caught it:
+- `/sys/health-check` tests Flask, not Claude.
+- Every backend test mocks `generate_gpt_from_template`, so the suite passed throughout.
+- The deprecation email went to the account owner 60+ days ahead and was missed.
 
 **To check what is currently callable**, list the live models (this is free):
 
