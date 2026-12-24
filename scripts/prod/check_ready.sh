@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Checks this checkout and machine have what a deploy needs, before anything changes.
+# deploy.sh runs it first. It contacts nothing and prints no values.
+
+set -e
+cd "$(dirname "$0")/../.."
+source scripts/utils/common.sh
+
+ready=true
+need() {
+    echo_error "$1"
+    ready=false
+}
+
+# Gitignored, so a fresh worktree has none of them. Without .vercel/project.json, the Vercel CLI
+# would offer to make a new project instead of deploying to ours.
+for file in .env.prod .env.local backend/.vercel/project.json frontend/.vercel/project.json; do
+    [ -s "$file" ] || need "Missing $file: copy it from the main checkout"
+done
+
+if cmp -s backend/.vercel/project.json frontend/.vercel/project.json; then
+    need "backend/ and frontend/ are linked to the same Vercel project"
+fi
+
+for name in DATABASE_URL CLAUDE_API_KEY OPENAI_API_KEY ELEVENLABS_API_KEY FLASK_SECRET_KEY \
+    LOGS_DIR USE_LOCAL_TO_PROD SUPABASE_URL VITE_FRONTEND_URL VITE_API_URL \
+    PUBLIC_SUPABASE_URL PUBLIC_SUPABASE_ANON_KEY; do
+    grep -qE "^$name=.+" .env.prod 2>/dev/null || need ".env.prod has no value for $name"
+done
+
+# The migrations and sitemaps run from this virtualenv, so its versions matter
+if [ -z "$VIRTUAL_ENV" ]; then
+    need "No virtual environment is active"
+elif ! python scripts/utils/check_requirements.py backend/requirements.txt; then
+    need "Run: python -m pip install -r backend/requirements.txt"
+fi
+
+if [ "$ready" = false ]; then
+    echo_error "Not ready to deploy. Nothing has been changed."
+    exit 1
+fi
+echo_success "Ready to deploy $(git log -1 --format='%h %s')"
