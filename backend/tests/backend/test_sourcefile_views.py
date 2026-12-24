@@ -1437,6 +1437,14 @@ def test_process_individual_words(client, fixture_for_testing_db, monkeypatch):
             SourcefileWordform.create(
                 sourcefile=sourcefile, wordform=wordform, ordering=ordering
             )
+        # A wordform needn't have a lemma
+        SourcefileWordform.create(
+            sourcefile=sourcefile,
+            wordform=Wordform.create(
+                wordform="orphan", target_language_code=TEST_TARGET_LANGUAGE_CODE
+            ),
+            ordering=3,
+        )
 
         # Process individual words using build_url_with_query
         url = build_url_with_query(

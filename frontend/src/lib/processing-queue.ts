@@ -568,6 +568,10 @@ export class SourcefileProcessingQueue {
       if (!freshStatus) {
         console.warn('Failed to fetch fresh status for lemma metadata - continuing with partial results');
         overallSuccess = false; // Mark as partial failure but continue to final data fetch
+        this.updateStateIfCurrent(runId, state => ({
+          ...state,
+          error: "We couldn't get the list of words to complete. Please try again."
+        }));
       }
       
       if (freshStatus && freshStatus.incomplete_lemmas_count > 0) {
@@ -653,6 +657,7 @@ export class SourcefileProcessingQueue {
             : 'Processing failed.',
       }));
     } catch (error) {
+      if (this.aborted) return this.endQuietly(runId);
       console.error('Error fetching final sourcefile data:', error);
       this.updateStateIfCurrent(runId, state => ({
         ...state,

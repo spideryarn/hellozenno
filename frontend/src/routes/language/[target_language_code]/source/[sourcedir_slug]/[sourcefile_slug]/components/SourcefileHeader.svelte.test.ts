@@ -75,5 +75,6 @@ test("doesn't run the queued clicks once the reader has been logged out", async 
 
 test("doesn't claim success when the list of words couldn't be fetched", async () => {
   const { container } = await processWith(500, { wordListFails: true });
+  expect(container.textContent).toContain("couldn't get the list of words");
   expect(container.textContent).not.toContain('Successfully');
 });

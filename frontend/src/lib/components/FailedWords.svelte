@@ -8,8 +8,8 @@
 {#if failedWords.length > 0}
   <div class="failed-words" role="status">
     <p>
-      These words couldn't be completed. The rest of your text is saved. To try them again, press
-      “Process again”.
+      These words couldn't be completed. The rest of your text is saved. To try them again,
+      process the text again.
     </p>
     <ul>
       {#each failedWords as { word, reason }}

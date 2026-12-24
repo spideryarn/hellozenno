@@ -379,7 +379,7 @@ def process_individual_words_api(target_language_code, sourcedir_slug, sourcefil
         wordforms = [sw.wordform for sw in sourcefile_entry.wordform_entries]  # type: ignore
 
         # Get unique lemmas through the lemma_entry relationship
-        unique_lemmas = {wf.lemma_entry.lemma for wf in wordforms}
+        unique_lemmas = {wf.lemma_entry.lemma for wf in wordforms if wf.lemma_entry}
 
         processed = []
         failed = []
