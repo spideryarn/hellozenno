@@ -509,7 +509,7 @@ def move_sourcefile_api(
             jsonify(
                 {
                     "message": "File moved successfully",
-                    "new_sourcedir_slug": new_sourcedir_slug,
+                    "new_sourcedir_slug": new_sourcedir_entry.slug,
                     "new_sourcefile_slug": sourcefile_entry.slug,
                 }
             ),
@@ -632,11 +632,9 @@ def rename_sourcefile_api(
         elif new_ext.lower() != old_ext.lower():
             return jsonify({"error": "File extension cannot be changed"}), 400
 
-        # Get the sourcedir entry
-        sourcedir_entry = _get_sourcedir_entry(target_language_code, sourcedir_slug)
-
         with Sourcedir._meta.database.atomic():  # type: ignore
-            sourcedir_entry = lock_sourcedir(sourcedir_entry)
+            # Not looked up by its slug again, which another folder may have by now
+            sourcedir_entry = lock_sourcedir(sourcefile_entry.sourcedir)
             sourcefile_entry = lock_sourcefile(sourcefile_entry)
 
             # Check if a file with the new name already exists

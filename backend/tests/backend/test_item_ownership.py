@@ -23,6 +23,7 @@ from db_models import (
     Profile,
     Sentence,
     SentenceLemma,
+    Sourcedir,
     Sourcefile,
     SourcefilePhrase,
     SourcefileWordform,
@@ -939,6 +940,29 @@ def test_a_file_that_somebody_else_has_just_changed(
         assert response.status_code == 200
         assert response.get_json()["new_sourcefile_slug"] == "new-txt"
         assert (row(file)["slug"], row(file)["sourcedir"]) == ("new-txt", target.id)
+
+
+def test_a_rename_locks_the_files_own_folder(client, items, sign_in, monkeypatch):
+    """Even if another folder has just been given that folder's old address."""
+    sign_in(is_admin=True)
+    folder, other = items["sourcedir"], items["empty_dir"]
+    url = f"/api/lang/sourcefile/el/{folder.slug}/{items['sourcefile'].slug}/rename"
+    find, blocked = sourcefile_api._get_sourcefile_entry, []
+
+    def find_then_swap(*args, **kwargs):
+        found = find(*args, **kwargs)
+        Sourcedir.update(slug="renamed").where(Sourcedir.id == folder.id).execute()
+        Sourcedir.update(slug=folder.slug).where(Sourcedir.id == other.id).execute()
+        return found
+
+    def check(*args):
+        blocked.append(is_locked(folder))
+        return False
+
+    monkeypatch.setattr(sourcefile_api, "_get_sourcefile_entry", find_then_swap)
+    monkeypatch.setattr(sourcefile_api, "name_is_taken", check)
+    assert client.put(url, json={"new_name": "mine"}).status_code == 200
+    assert blocked == [True]
 
 
 def test_a_generated_file_gets_a_free_address(client, items, sign_in, monkeypatch):
