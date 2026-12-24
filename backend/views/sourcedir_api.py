@@ -155,45 +155,51 @@ def update_sourcedir_language_api(target_language_code: str, sourcedir_slug: str
         if not new_target_language_code in VALID_target_language_codeS:
             return jsonify({"error": "Invalid language code"}), 400
 
-        # Get the sourcedir entry
-        sourcedir_entry = Sourcedir.get(
-            Sourcedir.slug == sourcedir_slug,
-            Sourcedir.target_language_code == target_language_code,
-        )
-
-        if not may_change(sourcedir_entry):
-            return not_yours_response()
-
-        # Its files go to the new language too, so they have to be ours as well
-        if not all(
-            may_change(sourcefile)
-            for sourcefile in Sourcefile.select(Sourcefile.created_by).where(
-                Sourcefile.sourcedir == sourcedir_entry
-            )
-        ):
-            return not_yours_response(
-                "Other people have added files to this, "
-                "so only an admin can change its language."
+        with Sourcedir._meta.database.atomic():  # type: ignore
+            # Locked, so that nobody can add a file between the check and the change
+            sourcedir_entry = (
+                Sourcedir.select()
+                .where(
+                    Sourcedir.slug == sourcedir_slug,
+                    Sourcedir.target_language_code == target_language_code,
+                )
+                .for_update()
+                .get()
             )
 
-        # Check if a sourcedir with the same path already exists for the new language
-        if (
-            Sourcedir.select()
-            .where(
-                Sourcedir.path == sourcedir_entry.path,
-                Sourcedir.target_language_code == new_target_language_code,
-                Sourcedir.id != sourcedir_entry.id,  # type: ignore
-            )
-            .exists()
-        ):
-            return (
-                jsonify({"error": "Directory already exists for the target language"}),
-                409,
-            )
+            if not may_change(sourcedir_entry):
+                return not_yours_response()
 
-        # Update the language code
-        sourcedir_entry.target_language_code = new_target_language_code
-        sourcedir_entry.save(only=["target_language_code", "updated_at"])
+            # Its files go to the new language too, so they have to be ours as well
+            if not all(
+                may_change(sourcefile)
+                for sourcefile in Sourcefile.select(Sourcefile.created_by).where(
+                    Sourcefile.sourcedir == sourcedir_entry
+                )
+            ):
+                return not_yours_response(
+                    "Other people have added files to this, "
+                    "so only an admin can change its language."
+                )
+
+            # Check if a sourcedir with the same path already exists for the new language
+            if (
+                Sourcedir.select()
+                .where(
+                    Sourcedir.path == sourcedir_entry.path,
+                    Sourcedir.target_language_code == new_target_language_code,
+                    Sourcedir.id != sourcedir_entry.id,  # type: ignore
+                )
+                .exists()
+            ):
+                return (
+                    jsonify({"error": "Directory already exists for the target language"}),
+                    409,
+                )
+
+            # Update the language code
+            sourcedir_entry.target_language_code = new_target_language_code
+            sourcedir_entry.save(only=["target_language_code", "updated_at"])
 
         return "", 204
 

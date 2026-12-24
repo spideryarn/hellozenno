@@ -4,6 +4,7 @@ import threading
 from datetime import datetime
 from uuid import uuid4
 
+import psycopg2
 import pytest
 
 from db_models import (
@@ -29,6 +30,7 @@ from tests.fixtures_for_tests import (
     create_test_wordform,
 )
 from utils import auth_utils, sourcefile_utils, vocab_llm_utils
+from utils.env_config import DATABASE_URL
 from utils.lang_utils import get_language_name
 from utils.sentence_utils import generate_sentence
 from utils.url_registry import endpoint_for
@@ -528,20 +530,68 @@ def test_finishing_a_lemma_saves_only_what_belongs_in_it(items, monkeypatch):
     assert after["is_complete"] is True
 
 
-@pytest.mark.parametrize("blank", ["", "  ", "Unknown"])
+@pytest.mark.parametrize("blank", ["", "  "])
 def test_a_blank_answer_does_not_replace_what_is_there(fixture_for_testing_db, blank):
     lemma = create_test_lemma(
         fixture_for_testing_db, translations=["good"], part_of_speech="adjective"
     )
     answer = {
         "translations": [blank] if blank else [],
-        "part_of_speech": blank,
+        "part_of_speech": blank or "unknown",
         "etymology": "",
-        "register": "formal",
+        "cultural_context": "formal",
     }
     saved = Lemma.save_generated(lemma.lemma, "el", answer, is_complete=True)
     assert (saved.translations, saved.part_of_speech) == (["good"], "adjective")
-    assert (saved.etymology, saved.register) == ("", "formal")
+    assert (saved.etymology, saved.cultural_context) == ("", "formal")
+
+
+def test_finishing_a_lemma_keeps_what_it_has(fixture_for_testing_db):
+    lemma = create_test_lemma(
+        fixture_for_testing_db, translations=["good"], part_of_speech="unknown"
+    )
+    answer = {"translations": ["nice"], "part_of_speech": "verb"}
+    saved = Lemma.save_generated(lemma.lemma, "el", answer, is_complete=True)
+    assert (saved.translations, saved.part_of_speech) == (["good"], "verb")
+    assert saved.is_complete
+
+
+def test_unknown_can_be_a_real_translation(fixture_for_testing_db):
+    lemma = create_test_lemma(fixture_for_testing_db, translations=["unknown"])
+    Lemma.create_or_fill(
+        lookup={"lemma": lemma.lemma, "target_language_code": "el"},
+        values={"translations": ["stranger"]},
+    )
+    assert row(lemma)["translations"] == ["unknown"]
+
+
+@pytest.mark.parametrize(
+    "view", [sourcedir_api.delete_sourcedir_api, sourcedir_api.update_sourcedir_language_api]
+)
+def test_the_folder_is_locked_while_its_files_are_checked(
+    client, items, sign_in, monkeypatch, view
+):
+    sign_in()
+    folder = items["empty_dir"]
+    set_creator(folder, ME)
+    check = sourcedir_api.may_change
+    blocked = []
+
+    def check_while_somebody_adds_a_file(item):
+        with psycopg2.connect(DATABASE_URL.get_secret_value()) as other, other.cursor() as c:
+            c.execute("SET lock_timeout = '200ms'")
+            try:
+                c.execute(
+                    "UPDATE sourcefile SET sourcedir_id = %s WHERE id = %s",
+                    (folder.id, items["sourcefile"].id),
+                )
+            except psycopg2.errors.LockNotAvailable:
+                blocked.append(item)
+        return check(item)
+
+    monkeypatch.setattr(sourcedir_api, "may_change", check_while_somebody_adds_a_file)
+    assert call(client, view, items).status_code == 204
+    assert blocked
 
 
 @pytest.mark.parametrize("field", ["text_target", "text_english"])

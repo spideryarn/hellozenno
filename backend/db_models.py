@@ -42,12 +42,15 @@ class AuthUser(Model):
         schema = "auth"
 
 
-def is_blank(value) -> bool:
-    """Whether a generated value says nothing."""
+def is_blank(field: str, value) -> bool:
+    """Whether a field of a word, phrase or sentence says nothing."""
     if isinstance(value, str):
-        return value.strip().lower() in ("", "unknown")
+        # "unknown" is also a real translation, so it's only a placeholder in these
+        if field in ("part_of_speech", "inflection_type", "register"):
+            value = value.replace("unknown", "")
+        return not value.strip()
     if isinstance(value, list):
-        return all(is_blank(item) for item in value)
+        return all(is_blank(field, item) for item in value)
     return value is None or value == {}
 
 
@@ -155,7 +158,8 @@ class BaseModel(Model):
             missing = [
                 field
                 for field, value in values.items()
-                if is_blank(getattr(instance, field)) and not is_blank(value)
+                if is_blank(field, getattr(instance, field))
+                and not is_blank(field, value)
             ]
             if missing:
                 for field in missing:
@@ -221,10 +225,7 @@ class Lemma(BaseModel):
         metadata: dict,
         is_complete: bool = False,
     ) -> "Lemma":
-        """Save what a model wrote about a lemma, unless its entry is already complete.
-
-        A blank answer doesn't replace something we already have.
-        """
+        """Fill in a lemma's entry with what a model wrote, unless it is already complete."""
         values = {k: metadata[k] for k in cls.GENERATED_FIELDS if k in metadata}
         with cls._meta.database.atomic():  # type: ignore
             instance, _ = cls.create_or_fill(
@@ -233,7 +234,7 @@ class Lemma(BaseModel):
             )
             if not instance.is_complete:
                 for field, value in values.items():
-                    if not is_blank(value) or getattr(instance, field) is None:
+                    if is_blank(field, getattr(instance, field)):
                         setattr(instance, field, value)
                 instance.is_complete = is_complete
                 instance.save(only=[*values, "is_complete", "updated_at"])
