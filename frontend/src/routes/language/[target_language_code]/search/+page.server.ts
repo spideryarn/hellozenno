@@ -1,11 +1,11 @@
-import { error } from "@sveltejs/kit";
+import { error, isRedirect, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { getSearchLandingData } from "$lib/api";
 import { API_BASE_URL } from "$lib/config";
 
 export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
     const { target_language_code } = params;
-    const query = url.searchParams.get("q") || "";
+    const query = url.searchParams.get("q")?.trim() || "";
     const { supabase } = locals; // Extract supabase from locals
 
     try {
@@ -36,9 +36,7 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
                     // Handle navigation logic at the server level for direct searches
                     if (searchResult.status === 'redirect') {
                         // Handle explicit redirect status
-                        return {
-                            redirect: `/language/${target_language_code}/wordform/${encodeURIComponent(searchResult.data.wordform)}`
-                        };
+                        throw redirect(302, `/language/${target_language_code}/wordform/${encodeURIComponent(searchResult.data.wordform)}`);
                     } else if (searchResult.status === 'found') {
                         // For exact matches:
                         // - If wordform is the same as its lemma, go to lemma page
@@ -47,13 +45,9 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
                         const lemma = searchResult.data.wordform_metadata.lemma;
                         
                         if (wordform === lemma) {
-                            return {
-                                redirect: `/language/${target_language_code}/lemma/${encodeURIComponent(lemma)}`
-                            };
+                            throw redirect(302, `/language/${target_language_code}/lemma/${encodeURIComponent(lemma)}`);
                         } else {
-                            return {
-                                redirect: `/language/${target_language_code}/wordform/${encodeURIComponent(wordform)}`
-                            };
+                            throw redirect(302, `/language/${target_language_code}/wordform/${encodeURIComponent(wordform)}`);
                         }
                     }
                     
@@ -64,7 +58,6 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
                         langName,
                         query,
                         initialResult: searchResult,
-                        has_query: true,
                     };
                 } else {
                     console.error(`Server-side search error: ${response.status} ${response.statusText}`);
@@ -86,10 +79,10 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
                             error: errorMessage,
                             data: {}
                         },
-                        has_query: true,
                     };
                 }
             } catch (err) {
+                if (isRedirect(err)) throw err;
                 console.error('Server-side search error:', err);
                 // Return an error result
                 return {
@@ -104,7 +97,6 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
                         error: err instanceof Error ? err.message : 'Unknown error',
                         data: {}
                     },
-                    has_query: true,
                 };
             }
         }
@@ -115,9 +107,9 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
             langName,
             query,
             initialResult: null,
-            has_query: !!query,
         };
     } catch (err) {
+        if (isRedirect(err)) throw err;
         console.error("Error loading search page data:", err);
         throw error(500, "Failed to load search page data");
     }

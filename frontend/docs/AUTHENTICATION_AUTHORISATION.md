@@ -79,7 +79,7 @@ This document outlines the authentication flow implemented in the SvelteKit fron
       ```
       This ensures that `apiFetch` can access the current user's session token via the provided `supabaseClient`.
     - It automatically adds the `Authorization: Bearer <token>` header to outgoing API requests if a session token exists.
-    - Helper functions wrapping `apiFetch` (e.g., `getLemmaMetadata`, `getWordformWithSearch`, `unifiedSearch`) also accept the `supabaseClient` instance and pass it down.
+    - Helper functions wrapping `apiFetch` (e.g., `getLemmaMetadata`, `getWordformWithSearch`) also accept the `supabaseClient` instance and pass it down.
     - Error handling includes special cases for 401 responses with authentication-related flags.
 
 5.  **Data Loading & Auth Checks:**
