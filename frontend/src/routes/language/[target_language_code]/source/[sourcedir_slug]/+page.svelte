@@ -271,7 +271,7 @@
       await uploadFiles(dt.files);
     } catch (err: any) {
       const message = err?.message || String(err) || 'Unknown error';
-      ifStillHere(() => alert(`PDF conversion failed: ${message}`));
+      alert(`${file.name} wasn't uploaded, because it couldn't be converted: ${message}`);
     } finally {
       isPdfConverting = false;
       pdfProgressValue = 0;
@@ -431,24 +431,12 @@
       // Final progress update
       uploadProgressValue = 100;
       
-      // Report results and reload if any files were uploaded successfully
-      if (successCount > 0) {
-        await ifStillHere(() => {
-          if (problems.length > 0) {
-            alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
-          }
-          // Show the newly uploaded files
-          window.location.reload();
-        });
-      } else {
-        // All files failed
-        throw new Error(problems.join('\n'));
+      // Said even if the reader has left the page, or they would believe that the files were saved
+      if (problems.length > 0) {
+        alert(`Uploaded ${successCount} of ${totalFiles} files to "${sourcedir.path}".\n\n${problems.join('\n')}`);
       }
-    } catch (error) {
-      // Only show alerts for errors since they're important
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error("Upload error:", errorMessage);
-      ifStillHere(() => alert(`Error: ${errorMessage}`));
+      // Show the newly uploaded files
+      if (successCount > 0) await ifStillHere(() => window.location.reload());
     } finally {
       uploadProgress = false;
     }
@@ -472,6 +460,7 @@
     }
     
     isCreatingText = true;
+    const title = textTitle.trim();
     
     try {
       // Get headers with auth token
@@ -486,7 +475,7 @@
           method: 'POST',
           headers: headers,
           body: JSON.stringify({
-            title: textTitle.trim(),
+            title,
             text_target: textContent.trim(),
             description: textDescription.trim() || null
           })
@@ -501,7 +490,8 @@
       const data = await response.json();
       await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
-      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
+      // Said even if the reader has left the page, as for uploads
+      alert(`The text "${title}" wasn't created: ${error instanceof Error ? error.message : String(error)}`);
       isCreatingText = false; // Reset only on error, since on success we navigate away
     }
   }
@@ -555,6 +545,7 @@
     }
     
     isDownloadingYoutube = true;
+    const url = youtubeUrl.trim();
     
     try {
       // Get headers with auth token
@@ -568,7 +559,7 @@
         {
           method: 'POST',
           headers: headers,
-          body: JSON.stringify({ youtube_url: youtubeUrl.trim() })
+          body: JSON.stringify({ youtube_url: url })
         }
       );
       
@@ -580,7 +571,8 @@
       const data = await response.json();
       await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
-      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
+      // Said even if the reader has left the page, as for uploads
+      alert(`The text from ${url} wasn't created: ${error instanceof Error ? error.message : String(error)}`);
       isDownloadingYoutube = false; // Reset only on error, since on success we navigate away
     }
   }

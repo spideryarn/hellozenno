@@ -5,9 +5,11 @@ import type { Writable } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LemmaDetails from '$lib/components/LemmaDetails.svelte';
 import SourcedirHeader from '$lib/components/SourcedirHeader.svelte';
+import Sourcedir from './[target_language_code]/source/[sourcedir_slug]/+page.svelte';
 import SourcefileHeader from './[target_language_code]/source/[sourcedir_slug]/[sourcefile_slug]/components/SourcefileHeader.svelte';
 import Flashcard from './[target_language_code]/flashcards/sentence/[slug]/+page.svelte';
 
+vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {} }));
 vi.mock('svelte/transition', () => ({ slide: () => ({ duration: 0 }) }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', async () => {
@@ -146,4 +148,25 @@ it.each(
 	const { opened } = await resultOf(unmount, Response.json({}, { status }), leaves);
 	expect(opened !== 'here').toBe(stays(leaves) && status === 200);
 	expect(alert).toHaveBeenCalledTimes(stays(leaves) && status === 500 ? 1 : 0);
+});
+
+it('says which upload was refused, even after the reader has left', async () => {
+	const { container, unmount } = render(Sourcedir, {
+		data: {
+			...{ target_language_code: 'el', sourcedir: { path: 'My texts', slug: 'dir' } },
+			...{ sourcefiles: [], supported_languages: [], metadata: {} }
+		}
+	} as never);
+	const files = [new File(['x'], 'good.jpg'), new File(['x'], 'big.jpg')];
+	await fireEvent.change(container.querySelector('#fileInput')!, { target: { files } });
+	await vi.advanceTimersByTimeAsync(0);
+	unmount();
+	answer(Response.json({}));
+	await vi.advanceTimersByTimeAsync(0);
+	answer(new Response(null, { status: 413 }));
+	await vi.advanceTimersByTimeAsync(10_000);
+	const message = 'Uploaded 1 of 2 files to "My texts".\n\nbig.jpg is too big';
+	expect(alert.mock.calls).toEqual([[message]]);
+	expect(location).toMatchObject({ href: 'here' });
+	expect(location.reload).not.toHaveBeenCalled();
 });
