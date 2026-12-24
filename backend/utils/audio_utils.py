@@ -2,7 +2,6 @@ from typing import Optional, BinaryIO, Any
 from pathlib import Path
 import os
 import random
-import re
 
 import httpx
 from elevenlabs.client import ElevenLabs
@@ -139,11 +138,6 @@ def add_delays(txt: str) -> str:
     return txt_slow
 
 
-# ElevenLabs' errors carry a short code, e.g. "insufficient_credits" or "voice_not_found":
-# https://elevenlabs.io/docs/eleven-api/resources/errors
-_SPEECH_ERROR_CODE = re.compile(r"[a-z_]{1,40}")
-
-
 def _elevenlabs_client() -> ElevenLabs:
     # Tests replace this with a client whose network is faked, so that they still go through
     # the real SDK
@@ -151,26 +145,26 @@ def _elevenlabs_client() -> ElevenLabs:
 
 
 def _speech_error(error: ApiError | httpx.HTTPError) -> SpeechGenerationError:
-    """Why ElevenLabs refused, as one of its short codes if it gave one."""
+    """Why ElevenLabs refused, as one of its short codes if it gave one, e.g. "voice_not_found".
+
+    See https://elevenlabs.io/docs/eleven-api/resources/errors
+    """
     if not isinstance(error, ApiError):
         return SpeechGenerationError("no response")
 
     detail = error.body.get("detail") if isinstance(error.body, dict) else None
     detail = detail if isinstance(detail, dict) else {}
     # "status" is what they used before "code"
-    codes = [
-        code
-        for code in (detail.get("code"), detail.get("status"))
-        if isinstance(code, str) and _SPEECH_ERROR_CODE.fullmatch(code)
-    ]
+    codes = [str(detail.get("code") or ""), str(detail.get("status") or "")]
     # They don't say what a voice they have retired gives. The voice is part of the URL, so "not
     # found" may well mean the voice, whatever the code.
-    about_the_voice = (
+    # Never for login, credit or rate limits.
+    about_the_voice = error.status_code not in (401, 402, 429) and (
         any("voice" in code for code in codes)
         or detail.get("param") == "voice_id"
         or error.status_code in (404, 410)
     )
-    reason = codes[0] if codes else f"status {error.status_code}"
+    reason = codes[0] or codes[1] or f"status {error.status_code}"
     return SpeechGenerationError(reason, about_the_voice)
 
 

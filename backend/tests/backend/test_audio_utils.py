@@ -135,7 +135,7 @@ def test_recording_too_large_to_store_is_refused(elevenlabs, monkeypatch):
         (401, {"code": "unauthorized", "status": "quota_exceeded"}, False),
         (401, {"code": "unauthorized", "status": "invalid_api_key"}, False),
         (403, {"code": "insufficient_permissions"}, False),
-        (429, {"code": "rate_limit_exceeded"}, False),
+        (429, {"code": "rate_limit_exceeded", "param": "voice_id"}, False),
         (400, {"code": "text_too_long", "param": "text"}, False),
         (500, None, False),
     ],
