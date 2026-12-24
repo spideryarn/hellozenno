@@ -7,7 +7,9 @@ Output Format:
 3. Immediately follow the separator with the main extracted {{ target_language_name }} text.
 
 Example Output:
-My Article Title----This is the first paragraph.\n\nThis is the second paragraph.
+My Article Title----This is the first paragraph.
+
+This is the second paragraph.
 
 Rules for Title:
 - It should be a short, descriptive phrase or sentence reflecting the main topic, ideally excerpted directly from the source text.
@@ -17,7 +19,7 @@ Rules for Text Content:
 - Ignore HTML tags, navigation menus, headers, footers, sidebars, advertisements, scripts, styles, and other non-content elements.
 - Focus only on the primary article or body text.
 - Return only the extracted {{ target_language_name }} text, with no extra commentary or explanations.
-- Use "\n\n" to separate paragraphs. Do not try and preserve within-paragraph soft linebreaks or other formatting like bolding or italics.
+- Separate paragraphs with a blank line. Do not try and preserve within-paragraph soft linebreaks or other formatting like bolding or italics.
 - If you encounter hyphenated words at line breaks within the *source* text, join them into a single word.
 - If no meaningful {{ target_language_name }} text content is found in the main body of the HTML, output just "-" for the text part (after the title and ---- separator).
 
