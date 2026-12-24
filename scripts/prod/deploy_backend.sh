@@ -139,9 +139,7 @@ else
     echo "Deploying API to Vercel production..."
     DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
-    go_live "$DEPLOY_OUTPUT" https://api.hellozenno.com
-    
-    "$PROJECT_ROOT/scripts/prod/check_health.sh"
+    go_live "$DEPLOY_OUTPUT" https://api.hellozenno.com "$PROJECT_ROOT/scripts/prod/check_health.sh"
 
     echo_success "API production deployment completed!"
 fi 

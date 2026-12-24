@@ -66,7 +66,7 @@ BACKUP_DIR=~/dev/hellozenno/backup ~/dev/hellozenno-release/scripts/prod/release
 ```
 
 1. It checks the checkout, and that Vercel is logged in, and records the two live deployments.
-2. It runs `deploy.sh`, which checks the paid services, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Before any of that, it builds the frontend and opens a text and a sentence as Vercel would. Vercel's own build does so too. Each part is built first, and only then given the live address. It stops at the first failure.
+2. It runs `deploy.sh`, which checks the paid services, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Before any of that, it builds the frontend and opens a text and a sentence as Vercel would. Vercel's own build does so too. Each part is built first, and only then given the live address. Then it is checked at once: the API's health, or the site's pages, including a text, a sentence and the lists. If that fails twice, the version from before is put back. It stops at the first failure.
 3. It checks the live site. This reads only, and costs nothing.
 4. However it ends, it prints the commands to roll back, and which parts are new.
 
@@ -82,10 +82,9 @@ All its output is also saved in `BACKUP_DIR`. Run it somewhere that won't stop i
 | The check of the paid services | Nothing | Fix the one it names. For an urgent fix while a service is down, add `--skip-paid-check` |
 | The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
 | The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
-| The API health check | The API is new, the frontend is old | Roll back the API, or fix and run it again |
+| "doesn't work. Putting ... back" | That part is the old one again, if it says so. If this was the frontend, the API is new | Fix, then run it again. If only the frontend failed, add `--frontend-only` |
 | The frontend deploy | The API is new, the frontend is old. They work together | Fix, then run the same command with `--frontend-only` |
 | "was built, but is not live" | That part is still the old one, unless Vercel was only slow | Look at what is live, with the commands below. If it is still the old one, run `vercel promote <the ID it gave>` in that part's folder |
-| The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
 
 **If it is cut off part way,** the site still works: each step leaves a working mix of old and new. The end of the log shows the step it had reached. A Vercel build that had started can still finish and go live, so wait a few minutes, then see what is live with the two commands below, adding `--scope <orgId in .vercel/project.json>` if Vercel can't find them. Then run `release.sh` again. If neither part has changed, it starts afresh, and every step is safe to repeat. If only the API has, it changes nothing, and tells you to add `--frontend-only`. If the first run is still going, it says so. After a fix it is a new commit and a new record, so for a rollback use the earliest `live_before_....txt` in `BACKUP_DIR`: it has the API's deployment, then the frontend's.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the live site after a deploy, in under a minute. Reads only, and costs nothing.
 
-    python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api]
+    python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api] [--pages-only]
 
 Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails.
 For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
@@ -39,11 +39,16 @@ def fetch(url, method="GET", body=None, headers=None):
         return error.code, error.headers, error.read()
 
 
-def check(name):
-    """Run the decorated check now. It returns a note to print, and raises if it fails."""
+def check(name, page=False):
+    """Run the decorated check now. It returns a note to print, and raises if it fails.
+
+    `page` is for those that open the site's pages.
+    """
 
     def run(function):
         global failures
+        if args.pages_only and not page:
+            return
         try:
             print(f"ok      {name}: {function()}")
         except Exception as error:
@@ -70,6 +75,11 @@ parser.add_argument(
     "--any-api",
     action="store_true",
     help="accept the API from before December 2026, e.g. after rolling it back",
+)
+parser.add_argument(
+    "--pages-only",
+    action="store_true",
+    help="only open the site's pages, to see whether a new frontend works",
 )
 args = parser.parse_args()
 fresh = f"deploycheck={int(time.time())}"  # so that no answer comes from a cache
@@ -133,7 +143,7 @@ for path, pattern in {
     "/sitemap.xml": "sitemap-generated-",
 }.items():
 
-    @check(f"Page {path}")
+    @check(f"Page {path}", page=True)
     def _():
         joiner = "&" if "?" in path else "?"
         status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
@@ -142,7 +152,28 @@ for path, pattern in {
         return f"{len(content) // 1024} KB"
 
 
-@check("Search leads to the word's page")
+def list_rows(page_data, name):
+    """The rows a list page was sent. SvelteKit writes a page's data as one flat list per layout."""
+    for node in json.loads(page_data)["nodes"]:
+        data = (node or {}).get("data")
+        if data and isinstance(data[0], dict) and name in data[0]:
+            return data[data[0][name]]
+    raise AssertionError(f"it was sent no '{name}'")
+
+
+@check("The lists have rows", page=True)
+def _():
+    found = []
+    for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
+        status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
+        expect(status == 200, f"{name}: status {status}")
+        rows = list_rows(content, name)
+        expect(rows, f"{name}: none")
+        found.append(f"{name} {len(rows)}")
+    return ", ".join(found)
+
+
+@check("Search leads to the word's page", page=True)
 def _():
     _, _, content = fetch(f"{API}/api/lang/el/search/{urllib.parse.quote('καλός')}")
     path = json.loads(content)["redirect_url"]
@@ -153,7 +184,7 @@ def _():
     return "καλός"
 
 
-@check("A text opens, with words to click on")
+@check("A text opens, with words to click on", page=True)
 def _():
     _, _, content = fetch(f"{API}/api/lang/sourcedir/el/sources")
     for folder in json.loads(content)["sources"]:
@@ -170,7 +201,7 @@ def _():
     raise AssertionError("no text has any words")
 
 
-@check("A sentence opens")
+@check("A sentence opens", page=True)
 def _():
     _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
     sentence = json.loads(content)[0]

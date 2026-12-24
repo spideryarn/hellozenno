@@ -46,37 +46,87 @@ deployment_detail() {
 }
 
 vercel_team() {
-    python -c 'import json, sys; print(json.load(open(sys.argv[1]))["orgId"])' "$1/.vercel/project.json"
+    vercel_link "$1" orgId
 }
 
-# Gives a site's address to a deployment that was made with --skip-domain, and waits until it has it.
-# Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
-#   go_live <what vercel printed> <the site's address>, in the folder of the part
-go_live() {
-    local url new project attempt
-    url=$(echo "$1" | grep -oE 'https://[^ "]+\.vercel\.app' | head -1)
-    if [ -z "$url" ] || ! new=$(deployment_id . "$url"); then
-        echo_error "Couldn't find the new deployment, so $2 has not changed"
+vercel_link() {
+    python -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1/.vercel/project.json" "$2"
+}
+
+# Checks that a part's folder is linked to the project that serves its address: with the two swapped,
+# each part would be deployed to the other one's.
+#   check_project <folder of the part> <address>
+check_project() {
+    local details linked serving
+    details=$(vercel project inspect "$(vercel_link "$1" projectId)" --scope "$(vercel_team "$1")" 2>&1 < /dev/null) ||
+        { echo "$details" >&2; return 1; }
+    details=$(echo "$details" | sed $'s/\x1b\\[[0-9;]*m//g') # colours
+    linked=$(echo "$details" | awk '$1 == "Name" { print $2; exit }')
+    serving=$(deployment_project "$1" "$2") || return 1
+    if [ -z "$linked" ] || [ "$linked" != "$serving" ]; then
+        echo_error "$1/.vercel/project.json is for the project '$linked', but $2 is served by '$serving'"
         return 1
     fi
-    # Vercel promotes a deployment in whichever project it is in, so a swapped project.json would put it
-    # at the other part's address
-    project=$(deployment_project . "$2")
-    if [ -z "$project" ] || [ "$(deployment_project . "$url")" != "$project" ]; then
-        echo_error "$new isn't in the project that serves $2, so nothing there has changed. Check .vercel/project.json"
-        return 1
-    fi
-    echo "Built $new. Making it live at $2..."
-    # What counts is what the address serves, whatever this says
-    vercel promote "$url" --yes --scope "$(vercel_team .)" < /dev/null || echo_warning "Vercel reported a problem"
-    for attempt in {1..18}; do
-        if [ "$(deployment_id . "$2" 2>/dev/null)" = "$new" ]; then
-            echo_success "$new is live at $2"
-            return 0
-        fi
-        sleep 10
+    echo "$2 is served by the project '$linked'. $(echo "$details" | grep -o 'Build Command.*' | tr -s '[:space:]' ' ')"
+}
+
+# Waits up to three minutes until an address serves a deployment
+wait_until_live() {
+    local attempt
+    for attempt in {1..36}; do
+        [ "$(deployment_id . "$2" 2>/dev/null)" = "$1" ] && return 0
+        sleep 5
     done
-    echo_error "$new was built, but is not live at $2. It may still become so"
+    return 1
+}
+
+# Gives a site's address to a deployment that was made with --skip-domain, waits until it has it, then
+# runs a check. If that fails twice, puts the version from before back. Always fails unless the new one
+# is live and passed.
+#
+# Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
+#   go_live <what vercel printed> <the site's address> <command that checks it>, in the part's folder
+go_live() {
+    local url new old project team address=$2
+    url=$(echo "$1" | grep -oE 'https://[^ "]+\.vercel\.app' | head -1)
+    shift 2
+    if [ -z "$url" ] || ! new=$(deployment_id . "$url") || ! old=$(deployment_id . "$address"); then
+        echo_error "Couldn't find the new deployment or the live one, so $address has not changed"
+        return 1
+    fi
+    # Vercel promotes a deployment in whichever project it is in
+    project=$(deployment_project . "$address")
+    if [ -z "$project" ] || [ "$(deployment_project . "$url")" != "$project" ]; then
+        echo_error "$new isn't in the project that serves $address, so nothing there has changed. Check .vercel/project.json"
+        return 1
+    fi
+    team=$(vercel_team .) || return 1
+
+    echo "Built $new. Making it live at $address, instead of $old..."
+    # What counts is what the address serves, whatever this says
+    vercel promote "$new" --yes --scope "$team" < /dev/null || echo_warning "Vercel reported a problem"
+    if ! wait_until_live "$new" "$address"; then
+        echo_error "$new was built, but is not live at $address. It may still become so"
+        return 1
+    fi
+    echo_success "$new is live at $address"
+
+    if "$@"; then
+        return 0
+    fi
+    echo_warning "It failed its check. Trying once more..."
+    sleep 10
+    if "$@"; then
+        return 0
+    fi
+
+    echo_error "$new doesn't work. Putting $old back..."
+    vercel rollback "$old" --yes --scope "$team" < /dev/null || echo_warning "Vercel reported a problem"
+    if wait_until_live "$old" "$address"; then
+        echo_success "$old is live at $address again"
+    else
+        echo_error "COULDN'T PUT IT BACK. Do it now, in the Vercel dashboard or with: vercel promote $old --scope $team"
+    fi
     return 1
 }
 

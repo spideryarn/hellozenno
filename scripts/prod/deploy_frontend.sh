@@ -112,22 +112,7 @@ else
     DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
     
-    HEALTH_CHECK_URL="https://www.hellozenno.com"
-    go_live "$DEPLOY_OUTPUT" "$HEALTH_CHECK_URL"
+    go_live "$DEPLOY_OUTPUT" https://www.hellozenno.com python ../scripts/prod/check_live_site.py --pages-only
 
-    # Run health checks
-    echo "Running Frontend health checks on $HEALTH_CHECK_URL..."
-    HTTP_STATUS=$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" "$HEALTH_CHECK_URL")
-    HTTP_HEADERS=$(curl -sS --max-time 30 -I "$HEALTH_CHECK_URL")
-    
-    if [[ $HTTP_STATUS -ge 200 && $HTTP_STATUS -lt 400 ]]; then
-        echo_success "Frontend health check passed with status code $HTTP_STATUS!"
-    else
-        echo_error "Frontend health check failed! Status code: $HTTP_STATUS"
-        echo "Response headers:"
-        echo "$HTTP_HEADERS"
-        exit 1
-    fi
-    
     echo_success "Frontend production deployment completed!"
 fi 
