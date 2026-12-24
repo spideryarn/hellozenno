@@ -94,8 +94,7 @@
         component: RowDeleteButton,
         componentProps: (row: WordformRow) => ({
           label: 'Delete wordform',
-          className: 'delete-wordform-btn',
-          'data-wordform': row.wordform
+          onDelete: () => handleDeleteWordform(row.wordform)
         })
       }
     ];
@@ -112,35 +111,9 @@
       return `/language/${target_language_code}/wordform/${encodeURIComponent(row.wordform)}`;
     }
 
-    // Add event listener for delete buttons after the DOM is loaded
-    let mounted = false;
-
-    function setupDeleteButtons() {
-      document.addEventListener('click', function(e) {
-        const target = e.target as HTMLElement;
-        const deleteBtn = target.closest('.delete-wordform-btn');
-        
-        if (deleteBtn) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-
-          const wordform = deleteBtn.getAttribute('data-wordform');
-          if (wordform) {
-            handleDeleteWordform(wordform);
-          }
-        }
-      }, true); // Use capture phase
-      
-      mounted = true;
-    }
-    
     onMount(() => {
       if (!loadData) {
         console.error("DataGrid cannot be initialized because supabaseClient is not available.");
-      }
-      if (!mounted) {
-        setupDeleteButtons();
       }
     });
 
@@ -179,14 +152,3 @@
         </div>
     {/if}
 </div>
-
-<style>
-    /* Copied from lemmas page for consistency */
-    :global(.delete-wordform-btn) {
-        padding: 0.25rem 0.5rem;
-    }
-    
-    :global(.delete-wordform-btn:hover) {
-        background-color: var(--bs-danger-dark, #bb2d3b);
-    }
-</style>

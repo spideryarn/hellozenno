@@ -119,8 +119,7 @@
       component: RowDeleteButton,
       componentProps: (row: LemmaRow) => ({
         label: 'Delete lemma',
-        className: 'delete-lemma-btn',
-        'data-lemma': row.lemma
+        onDelete: () => handleDeleteLemma(row.lemma)
       })
     }
   ];
@@ -143,40 +142,11 @@
     return row.etymology ? `Etymology: ${row.etymology}` : '';
   }
 
-  // Add event listener for delete buttons after the DOM is loaded
-  let mounted = false;
-  
-  function setupDeleteButtons() {
-    // Use event delegation for dynamically added buttons, in the CAPTURE phase
-    document.addEventListener('click', function(e) {
-      const target = e.target as HTMLElement;
-      const deleteBtn = target.closest('.delete-lemma-btn');
-      
-      if (deleteBtn) {
-        // This click is on our delete button or its child (e.g., SVG)
-        e.preventDefault();  // Prevent the default action (e.g., link navigation)
-        e.stopPropagation(); // Stop the event from bubbling up further
-        e.stopImmediatePropagation(); // Stop any other listeners on the same element (document) for this event phase
-
-        const lemma = deleteBtn.getAttribute('data-lemma');
-        if (lemma) {
-          handleDeleteLemma(lemma);
-        }
-      }
-    }, true); // *** Use capture phase: true ***
-    
-    mounted = true;
-  }
-  
-  // Set up the delete button functionality
   onMount(() => {
     if (!loadData) {
       // Handle the case where DataGrid cannot be initialized
       console.error("DataGrid cannot be initialized because supabaseClient is not available.");
       // Potentially show an error message to the user in the UI
-    }
-    if (!mounted) {
-      setupDeleteButtons();
     }
   });
 
@@ -244,42 +214,3 @@
   -->
 
 </div>
-
-<style>
-  /* Removed unused .metadata-timestamp; timestamp styling now in cell HTML */
-  
-  :global(.delete-lemma-btn) {
-    padding: 0.25rem 0.5rem;
-  }
-  
-  :global(.delete-lemma-btn:hover) {
-    background-color: var(--bs-danger-dark, #bb2d3b);
-  }
-  
-  /* UserLookup.svelte styling is now in global theme.css */
-  
-  /* Preserved styles for letter navigation if needed in the future
-  .foreign-text {
-    font-style: italic;
-    font-family: "Times New Roman", Times, serif;
-  }
-
-  .letter-link {
-    color: var(--bs-primary);
-    background-color: var(--bs-dark);
-    border-color: var(--bs-gray-700);
-    transition: all 0.2s ease;
-  }
-
-  .letter-link:hover {
-    background-color: var(--bs-primary);
-    color: var(--bs-dark);
-  }
-
-  .letter-heading {
-    border-bottom: 1px solid var(--bs-gray-700);
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
-  }
-  */
-</style> 

@@ -25,10 +25,10 @@ vi.mock('$app/stores', async () => {
 
 /** Different for each field, so that a missing one is noticed. Has what HTML and URLs treat specially. */
 const text = (field: string) =>
-	`Ο Ν'Άλφα & "café" &amp; ${field}/?#% <b data-markup="${field}">ώ</b>"><i data-markup>'><i data-markup>`;
+	`Ο Ν'Άλφα & "café" &amp; ${field}/?#% <b class="markup">ώ</b>"><i class="markup">'><i class="markup">`;
 
 const expectNoMarkup = (root: ParentNode = document) =>
-	expect([...root.querySelectorAll('[data-markup]')].map((e) => e.outerHTML)).toEqual([]);
+	expect([...root.querySelectorAll('.markup')].map((e) => e.outerHTML)).toEqual([]);
 
 const database = (row: object) =>
 	createClient('http://database.test', 'key', {
@@ -140,10 +140,14 @@ describe('list pages', () => {
 		});
 		expectNoMarkup();
 		const cellTexts = cells.map((cell) => cell.textContent?.trim());
-		for (const field of list.shown) expect(cellTexts).toContain(text(field));
+		for (const field of [...list.shown, 'updated_at', 'created_by_id']) {
+			expect(cellTexts).toContain(text(field));
+		}
 
 		const [prefix, key] = list.link;
-		for (const link of document.querySelectorAll('tbody a')) {
+		const links = document.querySelectorAll('tbody a');
+		expect(links).toHaveLength(cells.length);
+		for (const link of links) {
 			expect(link.getAttribute('href')).toBe(prefix + encodeURIComponent(text(key)));
 		}
 		if ('tooltip' in list) {
@@ -151,18 +155,34 @@ describe('list pages', () => {
 		}
 		if ('asksToDelete' in list) {
 			const confirm = vi.fn(() => false);
+			const rowClick = vi.fn();
 			vi.stubGlobal('confirm', confirm);
-			await fireEvent.click(screen.getByRole('button', { name: /^Delete/ }));
+			document.querySelector('tbody')!.addEventListener('click', rowClick);
+			const deleteButton = screen.getByRole('button', { name: /^Delete/ });
+			// False: the row's own link was not followed
+			expect(await fireEvent.click(deleteButton.querySelector('svg')!)).toBe(false);
+			expect(rowClick).not.toHaveBeenCalled();
 			expect(confirm).toHaveBeenCalledExactlyOnceWith(
 				expect.stringContaining(`"${text(list.asksToDelete)}"`)
 			);
+
+			const alert = vi.fn();
+			const fetch = vi.fn(async (_url: string) => Response.json({}, { status: 500 }));
+			vi.stubGlobal('alert', alert);
+			vi.stubGlobal('fetch', fetch);
+			confirm.mockReturnValue(true);
+			await fireEvent.click(deleteButton);
+			await waitFor(() => expect(alert).toHaveBeenCalled());
+			const path = new URL(fetch.mock.calls[0]![0], 'http://localhost').pathname;
+			expect(path.split('/')).toContain('el');
+			expect(path.split('/')).toContain(encodeURIComponent(text(key)));
 		}
 	});
 
 	it('files in a folder', () => {
 		const file = {
 			id: 1,
-			filename: '<b data-markup>ώ</b> & "a"',
+			filename: '<b class="markup">ώ</b> & "a"',
 			slug: text('slug'),
 			sourcefile_type: text('type'),
 			ai_generated: true,
@@ -258,17 +278,27 @@ describe('source text', () => {
 			{ lemma: text('lemma'), translation: text('translation') }
 		];
 		const word = text('word');
+		const around = text('around');
 		for (const answer of answers) {
 			vi.stubGlobal(
 				'fetch',
 				vi.fn(async () => Response.json(answer))
 			);
 			const { container, unmount } = render(EnhancedText, {
-				text: word,
-				recognizedWords: [{ word, start: 0, end: word.length, lemma: word, translations: [] }],
+				text: around + word + around,
+				recognizedWords: [
+					{
+						word,
+						start: around.length,
+						end: around.length + word.length,
+						lemma: word,
+						translations: []
+					}
+				],
 				target_language_code: 'el'
 			});
 			const link = container.querySelector<HTMLElement & { _tippy?: Instance }>('.word-link')!;
+			expect(container.textContent?.replace(/\s+/g, ' ').split(around)).toHaveLength(3);
 			await waitFor(() => expect(link._tippy).toBeDefined());
 			link._tippy!.show();
 			await waitFor(() =>

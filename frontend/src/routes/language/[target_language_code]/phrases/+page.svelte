@@ -107,9 +107,7 @@
         component: RowDeleteButton,
         componentProps: (row: PhraseRow) => ({
           label: 'Delete phrase',
-          className: 'delete-phrase-btn',
-          'data-phrase-slug': row.slug,
-          'data-phrase-text': row.canonical_form
+          onDelete: () => handleDeletePhrase(row.slug, row.canonical_form)
         })
       }
     ];
@@ -131,35 +129,9 @@
       return row.usage_notes || '';
     }
 
-    let mounted = false;
-
-    function setupDeleteButtons() {
-      document.addEventListener('click', function(e) {
-        const target = e.target as HTMLElement;
-        const deleteBtn = target.closest('.delete-phrase-btn');
-        
-        if (deleteBtn) {
-          e.preventDefault();
-          e.stopPropagation(); 
-          e.stopImmediatePropagation();
-
-          const phraseSlug = deleteBtn.getAttribute('data-phrase-slug');
-          const phraseText = deleteBtn.getAttribute('data-phrase-text');
-          if (phraseSlug && phraseText) {
-            handleDeletePhrase(phraseSlug, phraseText);
-          }
-        }
-      }, true); 
-      
-      mounted = true;
-    }
-    
     onMount(() => {
       if (!loadData) {
         console.error("DataGrid cannot be initialized for phrases because supabaseClient is not available.");
-      }
-      if (!mounted) {
-        setupDeleteButtons();
       }
     });
 </script>
@@ -198,14 +170,3 @@
         </div>
     {/if}
 </div>
-
-<style>
-    /* Styles for delete button */
-    :global(.delete-phrase-btn) {
-        padding: 0.25rem 0.5rem;
-    }
-    
-    :global(.delete-phrase-btn:hover) {
-        background-color: var(--bs-danger-dark, #bb2d3b);
-    }
-</style> 

@@ -99,9 +99,7 @@
         component: RowDeleteButton,
         componentProps: (row: SentenceRow) => ({
           label: 'Delete sentence',
-          className: 'delete-sentence-btn',
-          'data-sentence-slug': row.slug,
-          'data-sentence-text': row.sentence
+          onDelete: () => handleDeleteSentence(row.slug, row.sentence)
         })
       }
     ];
@@ -119,36 +117,9 @@
       return `/language/${target_language_code}/sentence/${encodeURIComponent(row.slug)}`;
     }
 
-    let mounted = false;
-
-    function setupDeleteButtons() {
-      document.addEventListener('click', function(e) {
-        const target = e.target as HTMLElement;
-        const deleteBtn = target.closest('.delete-sentence-btn');
-        
-        if (deleteBtn) {
-          // Prevent default and stop propagation to avoid unintended navigation if inside a link
-          e.preventDefault();
-          e.stopPropagation(); 
-          e.stopImmediatePropagation();
-
-          const sentenceSlug = deleteBtn.getAttribute('data-sentence-slug');
-          const sentenceText = deleteBtn.getAttribute('data-sentence-text');
-          if (sentenceSlug && sentenceText) {
-            handleDeleteSentence(sentenceSlug, sentenceText);
-          }
-        }
-      }, true); // Use capture phase
-      
-      mounted = true;
-    }
-    
     onMount(() => {
       if (!loadData) {
         console.error("DataGrid cannot be initialized for sentences because supabaseClient is not available.");
-      }
-      if (!mounted) {
-        setupDeleteButtons();
       }
     });
 </script>
@@ -191,14 +162,3 @@
         </div>
     {/if}
 </div>
-
-<style>
-    /* Styles for delete button, similar to wordforms page */
-    :global(.delete-sentence-btn) {
-        padding: 0.25rem 0.5rem;
-    }
-    
-    :global(.delete-sentence-btn:hover) {
-        background-color: var(--bs-danger-dark, #bb2d3b);
-    }
-</style> 
