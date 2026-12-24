@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+# Migrates the production database. With --dry-run, only lists what would run.
+
 # Exit on error
 set -e
 
@@ -25,6 +27,6 @@ echo "Running migrations on Vercel database..."
 cd "$PROJECT_ROOT/backend"
 
 # Run migrations with environment variables properly set
-VERCEL=1 python -m utils.migrate migrate
+VERCEL=1 python -m utils.migrate migrate "$@"
 
-echo_success "Migrations completed successfully!" 
+echo_success "Finished: migrate $*" 

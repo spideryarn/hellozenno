@@ -18,8 +18,12 @@ for file in .env.prod .env.local backend/.vercel/project.json frontend/.vercel/p
     [ -s "$file" ] || need "Missing $file: copy it from the main checkout"
 done
 
-if cmp -s backend/.vercel/project.json frontend/.vercel/project.json; then
-    need "backend/ and frontend/ are linked to the same Vercel project"
+if ! python -c '
+import json, sys
+links = [json.load(open(f"{part}/.vercel/project.json")) for part in ("backend", "frontend")]
+sys.exit(not all(x["orgId"] and x["projectId"] for x in links) or links[0]["projectId"] == links[1]["projectId"])
+' 2>/dev/null; then
+    need "backend/ and frontend/ must each be linked to their own Vercel project"
 fi
 
 for name in DATABASE_URL CLAUDE_API_KEY OPENAI_API_KEY ELEVENLABS_API_KEY FLASK_SECRET_KEY \

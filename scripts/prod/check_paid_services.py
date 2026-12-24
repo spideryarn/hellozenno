@@ -15,10 +15,14 @@ import os
 import sys
 from pathlib import Path
 
-# So that env_config reads .env.prod
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+
+# Override, because env_config would prefer any keys already set in this shell
+load_dotenv(ROOT / ".env.prod", override=True)
 os.environ["USE_LOCAL_TO_PROD"] = "1"
-BACKEND = Path(__file__).resolve().parents[2] / "backend"
-sys.path.insert(0, str(BACKEND))
 
 from functools import partial
 
@@ -90,7 +94,10 @@ def check_transcription(recording):
     file.name = "check.mp3"
     try:
         text, _ = audio_utils.transcribe_audio(file, "el")
-        print(f"ok      OpenAI: heard '{text}' (we said '{WORD}')")
+        if text == "-":  # transcribe_audio's way to say it heard nothing
+            fail("OpenAI", f"heard nothing, though we said '{WORD}'")
+        else:
+            print(f"ok      OpenAI: heard '{text}' (we said '{WORD}')")
     except Exception as error:
         fail("OpenAI", f"{type(error).__name__}: {error}")
 
@@ -103,7 +110,10 @@ def check_claude():
             model=CLAUDE_MODEL_NAME,
             max_tokens=1000,
         )
-        print(f"ok      Claude: 'καλός' means '{answer.strip()}'")
+        if answer.strip():
+            print(f"ok      Claude: 'καλός' means '{answer.strip()}'")
+        else:
+            fail("Claude", "its answer was empty")
     except Exception as error:
         fail("Claude", f"{type(error).__name__}: {error}")
 
