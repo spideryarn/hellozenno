@@ -239,7 +239,8 @@ for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
     def _():
         status, _, content = fetch(f"{SITE}/language/el/{name}?{fresh}")
         expect(status == 200, f"status {status}")
-        rows = Page(content).rows
+        row = f"/language/el/{name[:-1]}/"
+        rows = [link for link in Page(content).rows if link.startswith(row)]
         expect(rows, "none in the page's first HTML")
         return len(rows)
 
@@ -290,13 +291,13 @@ def _():
         for file in files:
             path = f"/language/el/source/{folder}/{file}/text"
             api_path = f"/api/lang/sourcefile/el/{folder}/{file}"
-            needs = {
-                f"{api_path}/text": lambda answer: (
-                    answer["enhanced_text"] and answer["recognized_words"]
-                ),
-                f"{api_path}/status": lambda answer: answer["status"],
-            }
-            with needs_api(needs):
+            # None if the text was moved here from another language, whose words it still counts
+            if not ask_api(
+                f"{api_path}/text",
+                lambda answer: answer["enhanced_text"] and answer["recognized_words"],
+            ):
+                continue
+            with needs_api({f"{api_path}/status": lambda answer: answer["status"]}):
                 status, _, content = fetch(f"{SITE}{path}?{fresh}")
                 expect(status == 200, f"{path}: status {status}")
                 words = Page(content).words
