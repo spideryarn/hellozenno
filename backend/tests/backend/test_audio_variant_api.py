@@ -289,3 +289,30 @@ def test_a_flashcard_without_audio_says_why(client, sentence, elevenlabs):
     assert data["audio_url"] is None
     assert not data["audio_requires_login"]
     assert data["audio_error"] == NO_NEW_AUDIO
+
+
+def test_an_old_recording_copied_by_migration_051(client, sentence, elevenlabs):
+    SentenceAudio.create(
+        sentence=sentence,
+        audio_data=b"old mp3",
+        metadata={
+            "provider": "elevenlabs",
+            "voice_name": "unknown",
+            "copied_from": "sentence.audio_data",
+        },
+    )
+
+    # Learn and flashcards want one recording, so they pay for nothing
+    learn = client.post(f"/api/lang/learn/sentence/{sentence.id}/ensure-audio")
+    assert learn.get_json()["generated"] is False
+    with client.application.test_request_context():
+        g.user = {"id": "test"}
+        flashcard = get_flashcard_sentence_data("el", sentence.slug)
+    for url in (learn.get_json()["audio_data_url"], flashcard["audio_url"]):
+        assert client.get(url).data == b"old mp3"
+    assert elevenlabs.requests == []
+
+    # The speaker button wants three voices, and this is one of them
+    url = f"/api/lang/sentence/el/{sentence.slug}/audio/ensure?n=3"
+    assert client.post(url).get_json()["created"] == 2
+    assert client.post(url).get_json()["created"] == 0

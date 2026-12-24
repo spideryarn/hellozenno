@@ -453,3 +453,77 @@ def test_voice_name_is_kept_if_the_metadata_lacks_it(db_with_voice_name, metadat
 
     assert "voice_name" in lemma_audio_columns(db_with_voice_name)
     assert DROP_VOICE_NAME not in router.done
+
+
+COPY_AUDIO = "051_copy_old_sentence_audio"
+
+
+@pytest.fixture
+def db_with_old_audio(fresh_db):
+    """The database just before 051, with sentences that do and don't have old recordings."""
+    router = ReplaySafeRouter(fresh_db, migrate_dir=str(MIGRATIONS_DIR))
+    for name in router.diff:
+        if name == COPY_AUDIO:
+            break
+        router.run_one(name, router.migrator, fake=False)
+    for sentence, language, audio in (
+        ("old", "el", b"old mp3"),
+        ("both", "el", b"old mp3"),
+        ("garbled", "vi", b"old mp3"),
+        ("misheard", "el", b"old mp3"),
+        ("edited", "el", b"old mp3"),
+        ("empty", "el", b""),
+        ("none", "el", None),
+    ):
+        fresh_db.execute_sql(
+            """INSERT INTO sentence (created_at, updated_at, target_language_code, sentence,
+                translation, slug, provenance, audio_data)
+            VALUES (now(), now(), %s, %s, '', %s, 'manual', %s)""",
+            (language, sentence, sentence, audio),
+        )
+    fresh_db.execute_sql(
+        "UPDATE sentence SET updated_at = '2026-12-01' WHERE slug != 'edited'"
+    )
+    # One of those that 051 leaves out by ID
+    fresh_db.execute_sql("UPDATE sentence SET id = 260 WHERE slug = 'misheard'")
+    fresh_db.execute_sql("""INSERT INTO sentenceaudio
+            (created_at, updated_at, sentence_id, provider, audio_data, metadata)
+        SELECT now(), now(), id, 'elevenlabs', 'new mp3', '{"voice_name": "Alicia"}'
+        FROM sentence WHERE slug = 'both'""")
+    return fresh_db
+
+
+def _recordings(database) -> list[tuple]:
+    rows = database.execute_sql("""SELECT slug, a.audio_data, metadata->>'voice_name'
+        FROM sentenceaudio a JOIN sentence s ON s.id = a.sentence_id ORDER BY slug""")
+    return [(slug, bytes(audio), voice) for slug, audio, voice in rows.fetchall()]
+
+
+def _copy_audio(database):
+    # Only this one: a later migration may drop the old column
+    ReplaySafeRouter(database, migrate_dir=str(MIGRATIONS_DIR)).run(COPY_AUDIO)
+
+
+def test_old_sentence_audio_is_copied_once_and_kept(db_with_old_audio):
+    expected = [("both", b"new mp3", "Alicia"), ("old", b"old mp3", "unknown")]
+
+    _copy_audio(db_with_old_audio)
+    assert _recordings(db_with_old_audio) == expected
+
+    # Again, as if it had not been recorded as done
+    db_with_old_audio.execute_sql(
+        "DELETE FROM migratehistory WHERE name = %s", (COPY_AUDIO,)
+    )
+    _copy_audio(db_with_old_audio)
+    assert _recordings(db_with_old_audio) == expected
+
+    [(kept,)] = db_with_old_audio.execute_sql(
+        "SELECT count(*) FROM sentence WHERE audio_data = 'old mp3'"
+    ).fetchall()
+    assert kept == 5
+
+
+def test_copying_old_sentence_audio_is_skipped_if_the_column_is_gone(db_with_old_audio):
+    db_with_old_audio.execute_sql("ALTER TABLE sentence DROP COLUMN audio_data")
+    _copy_audio(db_with_old_audio)
+    assert _recordings(db_with_old_audio) == [("both", b"new mp3", "Alicia")]
