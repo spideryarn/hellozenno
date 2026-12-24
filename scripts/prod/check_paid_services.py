@@ -84,7 +84,7 @@ def check_voices():
 
 def check_transcription(recording):
     if not recording:
-        fail("OpenAI", "NOT CHECKED, as there is no recording to transcribe")
+        print("SKIPPED OpenAI: ElevenLabs made no recording for it to transcribe")
         return
     file = io.BytesIO(recording)
     file.name = "check.mp3"
