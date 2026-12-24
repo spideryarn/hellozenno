@@ -779,18 +779,24 @@ def test_finishing_a_lemma_while_one_of_its_examples_is_renamed_to_another(
         def rename_after_the_first(lookup, values):
             saved = save(lookup=lookup, values=values)
             if not renames:
-                rename = pool.submit(client.put, url, json={"new_text": "Άλφα"})
+                # `client` keeps its context open, which can only be closed in its own thread
+                other_client = client.application.test_client()
+                rename = pool.submit(other_client.put, url, json={"new_text": "Άλφα"})
                 renames.append(rename)
                 assert somebody_is_waiting()
             return saved
 
         monkeypatch.setattr(Sentence, "create_or_fill", rename_after_the_first)
         Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Άλφα", "Βήτα"))
-        # By now the text is taken
-        with pytest.raises(IntegrityError):
-            renames[0].result(timeout=10)
-    same_sentence = existing == "Βήτα" and not in_a_file
-    assert examples_of(lemma) == ["Άλφα", "Βήτα"][: 2 if same_sentence else 1]
+        if in_a_file:
+            # The file has its own copy
+            assert renames[0].result(timeout=10).status_code == 200
+        else:
+            # By now the text is taken
+            with pytest.raises(IntegrityError):
+                renames[0].result(timeout=10)
+    same_address = existing != "Βήτα"
+    assert examples_of(lemma) == ["Άλφα", "Βήτα"][: 1 if same_address else 2]
 
 
 @pytest.mark.parametrize("batch", ["process_individual", "learn"])
