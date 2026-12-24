@@ -42,7 +42,7 @@ def supabase_roles():
 
 @pytest.fixture
 def supabase_db(supabase_roles, fresh_db):  # noqa: F811
-    """An empty database that gives new tables to everybody, as a Supabase project does."""
+    """An empty database set up as a new Supabase project is, before any migrations."""
     fresh_db.execute_sql("GRANT USAGE ON SCHEMA public TO anon, authenticated")
     for things in ("TABLES", "SEQUENCES"):
         fresh_db.execute_sql(
