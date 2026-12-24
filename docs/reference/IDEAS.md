@@ -157,13 +157,27 @@ start again with another email address and lose what they added.
 **Helping one person by hand** may not work the obvious way. The site's login library is set to refuse the kind of link
 that Supabase's dashboard should send for a password recovery, and there is no page to type a new password on. Not tried.
 
-**What a fix needs**
+**Emails probably don't reach readers today.** Sign-ups confirm themselves without one, and Supabase last sent a
+confirmation email in April 2025. Its built-in sender only writes to members of the project's own team, two messages an
+hour ([its docs](https://supabase.com/docs/guides/auth/auth-smtp)).
 
+**Two ways to fix it.** The choice is Greg's, and we could do both.
+
+*Reset by email* works for everybody whose address is real. It takes:
+
+- First, our own email service set up in Supabase, with an address on our domain to send from.
 - "Forgot password?" on the login page. It should say the same thing whether or not the address has an account.
 - A page to choose a new password, which logged-in readers could use too. The link in the email should also work in a
   different browser or on another device, which needs a small server route that checks the link's token.
-- Emails that arrive. Supabase's built-in sender only writes to members of the project's own team, two messages an
-  hour ([its docs](https://supabase.com/docs/guides/auth/auth-smtp)), so readers need an email service to be set up
-  there. Check first whether one already is: the repo doesn't show it.
+
+*A Google button* needs no emails. Google login is already switched on in Supabase, but the site has no button for it.
+It takes:
+
+- The button on the login page, and bringing the reader back to the page they were on.
+- A check that the Google settings in Supabase still work, and that it sends people back to the www site.
+- A test that it opens the reader's existing account. Supabase
+  [joins the two](https://supabase.com/docs/guides/auth/auth-identity-linking) if the email address is the same.
+
+It only helps people whose Google account has the address they signed up with. Anyone else would get a new, empty account.
 
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
