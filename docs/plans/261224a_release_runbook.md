@@ -76,6 +76,8 @@ All its output is also saved in `BACKUP_DIR`. Run it somewhere that won't stop i
 
 **What readers may notice:** very little. Vercel switches to each new version once it is built. For the few minutes between the API and the frontend, the old pages use the new API, which they can. A tab left open from before may reload in full at the next click.
 
+With `--frontend-only`, the API is the same as before, whatever the table says.
+
 | If it stops at | What has changed | What to do |
 | --- | --- | --- |
 | "Not ready to deploy", or "Couldn't look up the deployment" | Nothing | Fix what it says, run it again |
@@ -83,7 +85,7 @@ All its output is also saved in `BACKUP_DIR`. Run it somewhere that won't stop i
 | The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
 | The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
 | "doesn't work. Putting ... back" | That part is the old one again, if it says so. If this was the frontend, the API is new | Fix, then run it again. If only the frontend failed, add `--frontend-only` |
-| "Couldn't check ... fully" | The frontend is new, and so is the API unless you used `--frontend-only`. The API didn't answer as it should | Look at the API first. Roll back with the commands it printed if needed. After `--frontend-only`, the command for the API is in the earlier release's log |
+| "Couldn't check ... fully" | The API and the frontend are new, but the API didn't answer as it should | Look at the API first. Roll back with the commands it printed if needed. If you were finishing a release with `--frontend-only`, the command for the API is in the first run's log |
 | The frontend deploy | The API is new, the frontend is old. They work together | Fix, then run the same command with `--frontend-only` |
 | "was built, but is not live" | That part is still the old one, unless Vercel was only slow | Look at what is live, with the commands below. If it is still the old one, run `vercel promote <the ID it gave>` in that part's folder |
 

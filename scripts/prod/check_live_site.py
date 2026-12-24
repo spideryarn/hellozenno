@@ -49,7 +49,7 @@ def fetch(url, method="GET", body=None, headers=None):
 def ask_api(path, pick=lambda answer: answer):
     """What `pick` takes from the API's answer, for checks that need it to know which page to open."""
     try:
-        status, _, content = fetch(f"{API}{path}")
+        status, _, content = fetch(f"{API}{path}?{fresh}")
         expect(status == 200, f"status {status}")
         return pick(json.loads(content))
     except Exception as error:
@@ -57,15 +57,19 @@ def ask_api(path, pick=lambda answer: answer):
 
 
 @contextmanager
-def needs_api(*paths):
-    """If a page fails, see whether that is because the API doesn't answer what the page asks it."""
+def needs_api(needs):
+    """If a page fails, see whether that is because the API doesn't give it what it needs.
+
+    `needs` has the paths that the page asks, each with something to take from the answer.
+    """
     try:
         yield
     except ApiProblem:
         raise
     except Exception:
-        for path in paths:
-            ask_api(path)
+        for path, pick in needs.items():
+            if not ask_api(path, pick):
+                raise ApiProblem(f"{path}: it has nothing for the page")
         raise
 
 
@@ -177,8 +181,12 @@ for path, pattern in {
     @check(f"Page {path}", page=True)
     def _():
         joiner = "&" if "?" in path else "?"
-        needs = ["/api/lang/el/flashcards/landing"] if "flashcards" in path else []
-        with needs_api(*needs):
+        needs = {}
+        if "flashcards" in path:
+            needs["/api/lang/el/flashcards/landing"] = lambda answer: answer[
+                "language_name"
+            ]
+        with needs_api(needs):
             status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
             expect(status == 200, f"status {status}")
             expect(re.search(pattern, content.decode()), f"'{pattern}' is not on it")
@@ -204,21 +212,21 @@ def list_rows(page_data, name):
     raise AssertionError(f"it was sent no '{name}'")
 
 
-@check("The lists have rows", page=True)
-def _():
-    found = []
-    # The other three come straight from the database
-    needs = {
-        "sources": ["/api/lang/language_name/el"],
-        "phrases": ["/api/lang/phrase/el/phrases"],
-    }
-    for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
-        with needs_api(*needs.get(name, [])):
+# The API is needed by two of them. The others come straight from the database
+for name, needs in {
+    "sources": {"/api/lang/language_name/el": lambda answer: answer["name"]},
+    "lemmas": {},
+    "wordforms": {},
+    "sentences": {},
+    "phrases": {"/api/lang/phrase/el/phrases": lambda answer: answer[0]["id"]},
+}.items():
+
+    @check(f"The list of {name} has rows", page=True)
+    def _():
+        with needs_api(needs):
             status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
-            expect(status == 200, f"{name}: status {status}")
-            rows = list_rows(content, name)
-        found.append(f"{name} {len(rows)}")
-    return ", ".join(found)
+            expect(status == 200, f"status {status}")
+            return len(list_rows(content, name))
 
 
 @check("Search leads to the word's page", page=True)
@@ -230,7 +238,12 @@ def _():
         expect(answer["redirect_url"] == page_path, f"it leads to {answer}")
 
     ask_api(f"/api/lang/el/search/{word}", leads_there)
-    with needs_api(f"/api/lang/word/el/wordform/{word}"):
+
+    def has_the_word(answer):
+        text = json.dumps(answer["data"], ensure_ascii=False)
+        return "καλός" in text and "good" in text
+
+    with needs_api({f"/api/lang/word/el/wordform/{word}": has_the_word}):
         status, _, content = fetch(f"{SITE}{page_path}?{fresh}")
         page = content.decode()
         expect(status == 200, f"status {status}")
@@ -256,7 +269,13 @@ def _():
         for file in files:
             path = f"/language/el/source/{folder}/{file}/text"
             api_path = f"/api/lang/sourcefile/el/{folder}/{file}"
-            with needs_api(f"{api_path}/text", f"{api_path}/status"):
+            needs = {
+                f"{api_path}/text": lambda answer: (
+                    answer["enhanced_text"] and answer["recognized_words"]
+                ),
+                f"{api_path}/status": lambda answer: answer["status"],
+            }
+            with needs_api(needs):
                 status, _, content = fetch(f"{SITE}{path}?{fresh}")
                 expect(status == 200, f"{path}: status {status}")
                 words = len(re.findall(r'class="[^"]*word-link', content.decode()))
@@ -272,7 +291,11 @@ def _():
         lambda answer: (answer[0]["slug"], "".join(answer[0]["text"].split())),
     )
     path = f"/language/el/sentence/{slug}"
-    with needs_api(f"/api/lang/sentence/el/{slug}"):
+
+    def has_the_sentence(answer):
+        return "".join(answer["sentence"]["sentence"].split()) == text
+
+    with needs_api({f"/api/lang/sentence/el/{slug}": has_the_sentence}):
         status, _, content = fetch(f"{SITE}{path}?{fresh}")
         expect(status == 200, f"{path}: status {status}")
         # Only what a reader sees, as text, because its words may be links

@@ -124,6 +124,7 @@ go_live() {
     [ $status -ne 0 ] || return 0
     if [ $status -eq 3 ]; then
         echo_error "Couldn't check $new fully, for the reason above, so it is still live at $address"
+        echo "To put the old one back: vercel rollback $old --scope $team"
         return 1
     fi
 
