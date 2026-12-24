@@ -18,15 +18,19 @@
   let lastSearch = initialQuery;
   let pendingSearch = '';
   let searches = 0;
+  let isSearching = false;
   function follow(query: string) {
     if (searchQuery.trim() === lastSearch) searchQuery = query;
     lastSearch = query;
+    // Results have arrived, so SvelteKit has dropped any search that was still going
+    searches++;
+    pendingSearch = '';
+    isSearching = false;
   }
   $: follow(initialQuery);
 
   let searchInput: HTMLInputElement;
   let searchButton: HTMLAnchorElement;
-  let isSearching = false;
   
   onMount(() => {
     if (autofocus && searchInput) {

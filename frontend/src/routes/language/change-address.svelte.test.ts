@@ -186,8 +186,14 @@ it('a second search shows what the server found, and does not search again', asy
 	};
 	await arrive('second');
 	expect(screen.queryByText('like-first')).toBeNull();
-	await arrive('third'); // as a suggestion or the Back button would
+	await type('slow');
+	await fireEvent.click(button);
+	await arrive('third'); // as a suggestion or the Back button would, overtaking the slow search
+	expect(button).not.toHaveClass('disabled');
 	expect(box).toHaveValue('third');
+	await type('slow');
+	await fireEvent.click(button);
+	expect(goto).toHaveBeenCalledTimes(5);
 	await fireEvent.input(box, { target: { value: 'half-typ' } });
 	await arrive('fourth');
 	expect(box).toHaveValue('half-typ');
