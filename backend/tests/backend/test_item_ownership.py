@@ -6,6 +6,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from unittest.mock import Mock
 from uuid import uuid4
 
 import psycopg2
@@ -839,18 +840,19 @@ def test_only_a_deadlock_is_tried_again_and_only_twice(
 
 
 def test_a_learn_sentence_survives_a_deadlock(items, monkeypatch):
-    create_or_fill = Sentence.create_or_fill
+    link = SentenceLemma.get_or_create
     attempts = []
 
-    def stopped_once(**kwargs):
+    def stopped_at_the_second(**kwargs):
         attempts.append(1)
-        if len(attempts) == 1:
+        if len(attempts) == 2:
             raise OperationalError(DeadlockDetected(), "stopped")
-        return create_or_fill(**kwargs)
+        return link(**kwargs)
 
-    monkeypatch.setattr(Sentence, "create_or_fill", stopped_once)
-    sentence, _ = generate_sentence("el", "Άλφα", "Alpha", [items["lemma"].lemma])
-    assert sentence.lemma_words == [items["lemma"].lemma]
+    monkeypatch.setattr(SentenceLemma, "get_or_create", stopped_at_the_second)
+    lemmas = [items["lemma"].lemma, "άλλο"]
+    sentence, _ = generate_sentence("el", "Άλφα", "Alpha", lemmas)
+    assert sorted(sentence.lemma_words) == sorted(lemmas)
     assert Sentence.select().where(Sentence.sentence == "Άλφα").count() == 1
 
 
@@ -870,9 +872,15 @@ def test_a_sentence_cannot_be_renamed_to_an_existing_one(
     assert row(items["sentence"]) == before
 
 
+@pytest.mark.parametrize("just_taken", [False, True])
 @pytest.mark.parametrize("action", ["rename", "move"])
-def test_a_file_cannot_take_the_address_of_another(client, items, sign_in, action):
+def test_a_file_cannot_take_the_address_of_another(
+    client, items, sign_in, monkeypatch, action, just_taken
+):
     sign_in(is_admin=True)
+    if just_taken:
+        # As when a file is moved and renamed at once, so that each finds its name free
+        monkeypatch.setattr(sourcefile_api, "name_is_taken", lambda *args: False)
     file, folder = items["sourcefile"], items["sourcedir"]
     target = folder if action == "rename" else items["empty_dir"]
     Sourcefile.update(filename="ciao.txt", slug="ciao-txt").where(
@@ -896,13 +904,13 @@ def test_the_folder_is_locked_while_a_file_is_renamed(
     client, items, sign_in, monkeypatch
 ):
     sign_in(is_admin=True)
-    save, blocked = Sourcefile.save, []
+    blocked = []
 
-    def check_and_save(*args, **kwargs):
+    def check(*args):
         blocked.append(is_locked(items["sourcedir"]))
-        return save(*args, **kwargs)
+        return False
 
-    monkeypatch.setattr(Sourcefile, "save", check_and_save)
+    monkeypatch.setattr(sourcefile_api, "name_is_taken", check)
     response = call(client, sourcefile_api.rename_sourcefile_api, items)
     assert response.status_code == 200
     assert blocked == [True]
@@ -912,24 +920,27 @@ def test_a_generated_file_gets_a_free_address(client, items, sign_in, monkeypatc
     """The name is chosen while its folder is locked, or the paid text could be lost."""
     sign_in()
     folder, generate = items["empty_dir"], sourcefile_api.gen_sf
-    create_test_sourcefile(Sourcefile._meta.database, folder, filename="Ciao!.txt")
+    now = datetime(2026, 1, 2, 3, 4, 5)
+    monkeypatch.setattr(sourcefile_api, "datetime", Mock(now=lambda: now))
+    for taken in ("Ciao!.txt", "Ciao [260102_030405].txt"):
+        create_test_sourcefile(Sourcefile._meta.database, folder, filename=taken)
     monkeypatch.setattr(generate, "get_or_create_ai_sourcedir", lambda *args: folder)
     monkeypatch.setattr(generate, "generate_content", lambda **kwargs: ("Γεια", []))
-    create, blocked = sourcefile_api._create_text_sourcefile, []
+    name_is_taken, blocked = sourcefile_api.name_is_taken, []
 
-    def check_and_create(**kwargs):
+    def check(*args):
         blocked.append(is_locked(folder))
-        return create(**kwargs)
+        return name_is_taken(*args)
 
-    monkeypatch.setattr(sourcefile_api, "_create_text_sourcefile", check_and_create)
+    monkeypatch.setattr(sourcefile_api, "name_is_taken", check)
     response = client.post(
         "/api/lang/sourcefile/el/generate",
         json={"title": "Ciao", "language_level": "B1", "sourcedir_path": folder.path},
     )
     assert response.status_code == 200, response.data
-    assert blocked == [True]
+    assert blocked and all(blocked)
     generated = Sourcefile.get(Sourcefile.text_target == "Γεια")
-    assert generated.filename.startswith("Ciao [")
+    assert generated.filename == "Ciao [260102_030405] 2.txt"
 
 
 def test_a_file_can_be_renamed_to_a_name_with_its_own_address(client, items, sign_in):

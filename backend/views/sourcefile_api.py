@@ -516,6 +516,14 @@ def move_sourcefile_api(
 
     except DoesNotExist:
         return jsonify({"error": "File not found"}), 404
+    except IntegrityError:
+        # It was renamed meanwhile
+        return (
+            jsonify(
+                {"error": "A file with this name already exists in the target directory"}
+            ),
+            409,
+        )
     except Exception as e:
         current_app.logger.error(f"Error moving sourcefile: {str(e)}")
         return jsonify({"error": safe_error_message(e, "move sourcefile")}), 500
@@ -648,6 +656,9 @@ def rename_sourcefile_api(
 
     except DoesNotExist:
         return jsonify({"error": "File not found"}), 404
+    except IntegrityError:
+        # It was moved meanwhile
+        return jsonify({"error": "A file with this name already exists"}), 409
     except Exception as e:
         return jsonify({"error": safe_error_message(e, "rename sourcefile")}), 500
 
@@ -887,10 +898,14 @@ def generate_sourcefile_api(target_language_code: str):
 
         with Sourcedir._meta.database.atomic():  # type: ignore
             # Avoid filename collisions within the sourcedir
+            sourcedir_entry = lock_sourcedir(sourcedir_entry)
             filename = f"{title}.txt"
-            if name_is_taken(lock_sourcedir(sourcedir_entry), filename):
-                timestamp = datetime.now().strftime("%y%m%d_%H%M%S")
-                filename = f"{title} [{timestamp}].txt"
+            timestamp = datetime.now().strftime("%y%m%d_%H%M%S")
+            attempt = 1
+            while name_is_taken(sourcedir_entry, filename):
+                number = f" {attempt}" if attempt > 1 else ""
+                filename = f"{title} [{timestamp}]{number}.txt"
+                attempt += 1
             sourcefile = _create_text_sourcefile(
                 sourcedir_entry=sourcedir_entry,
                 filename=filename,
