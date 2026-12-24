@@ -7,6 +7,7 @@
     export let text: string;
     export let translation: string;
     export let slug: string;
+    export let sentenceId: number | undefined = undefined;
     export let lemma_words: string[] = [];
     export let target_language_code: string;
     export let supabaseClient: SupabaseClient | null = null;
@@ -25,6 +26,7 @@
             <SentenceAudioButton
               target_language_code={target_language_code}
               sentenceSlug={slug}
+              sentenceId={sentenceId}
               supabaseClient={supabaseClient}
               className="ms-2"
               iconSize={16}

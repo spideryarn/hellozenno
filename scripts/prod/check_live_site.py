@@ -174,6 +174,9 @@ def _():
 def _():
     _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
     sentence = json.loads(content)[0]
+    # Several sentences can share an address, which shows only one of them
+    _, _, content = fetch(f"{API}/api/lang/sentence/el/{sentence['slug']}?{fresh}")
+    text = json.loads(content)["sentence"]["sentence"]
     path = f"/language/el/sentence/{sentence['slug']}"
     status, _, content = fetch(f"{SITE}{path}?{fresh}")
     expect(status == 200, f"{path}: status {status}")
@@ -181,7 +184,7 @@ def _():
     page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
     page = html.unescape(page)
     expect(
-        "".join(sentence["text"].split()) in "".join(page.split()),
+        "".join(text.split()) in "".join(page.split()),
         f"{path}: the sentence is not on it",
     )
     return path

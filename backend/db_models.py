@@ -19,6 +19,7 @@ from playhouse.postgres_ext import JSONField
 from datetime import datetime
 from typing import Optional
 from slugify import slugify
+from uuid import uuid4
 
 from utils.db_connection import database
 from config import (
@@ -351,6 +352,7 @@ class Lemma(BaseModel):
                     "phrase": es.sentence.sentence,
                     "translation": es.sentence.translation,
                     "slug": es.sentence.slug,
+                    "sentence_id": es.sentence.id,
                 }
                 for es in self.example_sentences  # type: ignore
             ],
@@ -727,11 +729,12 @@ class Sentence(BaseModel):
         """
         field = getattr(cls, source._meta.table_name)
         unattached = cls.sourcefile.is_null() & cls.sourcedir.is_null()
-        for sentence in cls.select().where(field == source):
+        # Locked, or a recording saved meanwhile would go with the sentence it was made for
+        for sentence in cls.select().where(field == source).order_by(cls.id).for_update():
             others = cls.select().where(
                 unattached, cls.target_language_code == sentence.target_language_code
             )
-            same = others.where(cls.sentence == sentence.sentence).first()
+            same = others.where(cls.sentence == sentence.sentence).for_update().first()
             if same:
                 SentenceAudio.update(sentence=same).where(
                     SentenceAudio.sentence == sentence
@@ -747,7 +750,7 @@ class Sentence(BaseModel):
                     ).execute()
                 sentence.delete_instance()
             elif others.where(cls.slug == sentence.slug).exists():
-                sentence.slug = f"{sentence.slug[:240]}-{sentence.id}"
+                sentence.slug = f"{sentence.slug[:240]}-{uuid4().hex[:8]}"
                 sentence.save(only=["slug", "updated_at"])
 
     @classmethod

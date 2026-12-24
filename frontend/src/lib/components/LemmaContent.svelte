@@ -135,6 +135,7 @@
             text={example.phrase} 
             translation={example.translation} 
             slug={example.slug || ''} 
+            sentenceId={example.sentence_id}
             target_language_code={target_language_code}
             supabaseClient={supabaseClient}
           />

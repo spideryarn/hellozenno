@@ -267,7 +267,10 @@ def rename_sentence_api(target_language_code: str, slug: str):
         sentence.sentence = new_text
         sentence.slug = slugify(new_text)  # Manually update slug
 
-        sentence.save(only=["sentence", "slug", "updated_at"])
+        with Sentence._meta.database.atomic():  # type: ignore
+            sentence.save(only=["sentence", "slug", "updated_at"])
+            # They say the old text
+            SentenceAudio.delete().where(SentenceAudio.sentence == sentence).execute()
 
         return jsonify({"new_text": new_text, "new_slug": sentence.slug}), 200
 

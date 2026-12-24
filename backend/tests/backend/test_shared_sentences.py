@@ -2,11 +2,13 @@
 
 import json
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from peewee import IntegrityError, InternalError
 
 from db_models import LemmaExampleSentence, Sentence, SentenceAudio, Sourcefile
+from tests.backend.test_item_ownership import somebody_is_waiting
 from tests.backend.test_migrations import MIGRATIONS_DIR, fresh_db  # noqa: F401
 from tests.fixtures_for_tests import create_test_lemma, create_test_sourcefile
 from utils import sitemap_generator
@@ -127,6 +129,46 @@ def test_deleting_the_files_keeps_their_sentences(
     assert {other.sentence for other in others} == {"Πώς;", "Πως!"}
     assert len({other.slug for other in others}) == 2
     assert not Sentence.select().where(Sentence.sourcefile.is_null(False)).exists()
+
+
+def test_a_renamed_sentence_loses_its_recordings(client, files, as_admin):
+    """They would otherwise go to another sentence with the new text when the file goes."""
+    unattached, _ = generate_sentence("el", "Καλημέρα", "x")
+    renamed, _ = generate_sentence("el", "Καλησπέρα", "x", sourcefile_id=files[0].id)
+    SentenceAudio.create(sentence=renamed, audio_data=b"x", metadata={})
+    url = f"/api/lang/sentence/el/{renamed.slug}/rename"
+    assert client.put(url, json={"new_text": "Καλημέρα"}).status_code == 200
+    file = files[0]
+    url = f"/api/lang/sourcefile/el/{file.sourcedir.slug}/{file.slug}"
+    assert client.delete(url).status_code == 204
+    assert [s.id for s in Sentence.select()] == [unattached.id]
+    assert not SentenceAudio.select().exists()
+
+
+def test_a_recording_cannot_be_added_while_its_sentence_is_merged(files, monkeypatch):
+    db = Sentence._meta.database
+    generate_sentence("el", "Γεια σου", "x")
+    shared, _ = generate_sentence("el", "Γεια σου", "x", sourcefile_id=files[0].id)
+
+    def record():
+        with db.connection_context():
+            SentenceAudio.create(sentence=shared, audio_data=b"x", metadata={})
+
+    with ThreadPoolExecutor() as pool:
+        recordings = []
+        move = SentenceAudio.update
+
+        def move_while_somebody_records(**values):
+            recordings.append(pool.submit(record))
+            assert somebody_is_waiting()
+            return move(**values)
+
+        monkeypatch.setattr(SentenceAudio, "update", move_while_somebody_records)
+        with db.atomic():
+            Sentence.release_from(files[0])
+        # It fails, so whoever asked for it is told, rather than vanishing
+        with pytest.raises(IntegrityError):
+            recordings[0].result(timeout=10)
 
 
 @pytest.fixture
