@@ -6,7 +6,7 @@ import SourcefileHeader from './SourcefileHeader.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', async () => {
   const { readable } = await import('svelte/store');
-  return { page: readable({ url: new URL('http://localhost/text') }) };
+  return { page: readable({ url: new URL('http://localhost/text') }), navigating: readable(null) };
 });
 
 afterEach(() => vi.unstubAllGlobals());

@@ -1,13 +1,16 @@
 /** An answer that arrives after the reader has left must not reload, or replace, the page they went to. */
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { navigating } from '$app/stores';
+import type { Writable } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LemmaDetails from '$lib/components/LemmaDetails.svelte';
 import Flashcard from './[target_language_code]/flashcards/sentence/[slug]/+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', async () => {
-	const { readable } = await import('svelte/store');
+	const { readable, writable } = await import('svelte/store');
 	return {
+		navigating: writable(null),
 		page: readable({ url: new URL('http://localhost/language/el'), params: {}, data: {} })
 	};
 });
@@ -24,18 +27,22 @@ beforeEach(() => {
 	location.reload.mockClear();
 });
 afterEach(() => {
+	setNavigating(null);
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 });
 
-const when = ['before the answer', 'just after the answer', 'never'];
+const when = ['before the answer', 'just after the answer', 'slowly', 'never'];
+const setNavigating = (to: object | null) =>
+	(navigating as unknown as Writable<object | null>).set(to);
 
 /** What the late answer did */
 async function resultOf(leave: () => void, response: Response, leaves: string) {
-	if (leaves === when[0]) leave();
+	if (leaves === 'before the answer') leave();
+	if (leaves === 'slowly') setNavigating({}); // SvelteKit keeps a page until the next one has loaded
 	answer(response);
 	await vi.advanceTimersByTimeAsync(100);
-	if (leaves === when[1]) leave();
+	if (leaves === 'just after the answer') leave();
 	await vi.advanceTimersByTimeAsync(10_000);
 	return {
 		requests: fetch.mock.calls.length,
