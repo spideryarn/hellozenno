@@ -5,7 +5,7 @@ These endpoints follow the standard pattern:
 /api/lang/word/...
 """
 
-from flask import Blueprint, jsonify, send_file, abort, request
+from flask import Blueprint, current_app, jsonify, request, send_from_directory
 from peewee import DoesNotExist
 import urllib.parse
 from loguru import logger
@@ -46,11 +46,10 @@ def word_preview_api(target_language_code: str, word: str):
 @wordform_api_bp.route("/<target_language_code>/<word>/mp3")
 def get_mp3_api(target_language_code: str, word: str):
     """Return the MP3 file for the given word."""
-    mp3_filen = f"{word}.mp3"
-    try:
-        return send_file(mp3_filen, mimetype="audio/mpeg")
-    except FileNotFoundError:
-        abort(404, description="MP3 file not found")
+    # Refuses a name that leads outside the folder, and gives a 404 if there is no file
+    return send_from_directory(
+        current_app.root_path, f"{word}.mp3", mimetype="audio/mpeg"
+    )
 
 
 @wordform_api_bp.route("/<target_language_code>/wordforms")

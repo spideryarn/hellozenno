@@ -763,13 +763,14 @@ def ensure_sentence_audio_api(sentence_id: int):
                 401,
             )
         except Exception as gen_err:
-            logger.exception(f"Failed to generate audio for sentence id={sentence_id}")
             duration_s = time.time() - t0
             return (
                 jsonify(
                     {
                         "error": "Audio generation failed",
-                        "message": str(gen_err),
+                        "message": safe_error_message(
+                            gen_err, f"generate audio for sentence id={sentence_id}"
+                        ),
                         "duration_s": round(duration_s, 3),
                     }
                 ),
