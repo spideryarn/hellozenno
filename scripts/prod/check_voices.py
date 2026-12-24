@@ -22,7 +22,7 @@ failed = 0
 for voice in ELEVENLABS_VOICE_POOL:
     try:
         audio = ensure_audio_data(
-            "γεια", voice_name=voice, voice_settings={"stability": 0.92}
+            "γεια", "el", voice_name=voice, voice_settings={"stability": 0.92}
         )
         works = audio[:3] == b"ID3" or audio[:1] == b"\xff"
         print(f"{'ok    ' if works else 'FAILED'}  {voice}: {len(audio)} bytes")
