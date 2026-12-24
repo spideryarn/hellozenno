@@ -1,23 +1,15 @@
 import tempfile
-from typing import get_args
 from flask import (
     Blueprint,
     abort,
-    flash,
     redirect,
     render_template,
-    request,
     send_file,
     url_for,
 )
 from pathlib import Path
 from peewee import DoesNotExist
 
-from config import (
-    DEFAULT_LANGUAGE_LEVEL,
-    DEFAULT_MAX_NEW_PHRASES_PER_PROCESSING,
-    DEFAULT_MAX_NEW_WORDS_PER_PROCESSING,
-)
 from db_models import (
     Phrase,
     Sourcedir,
@@ -32,32 +24,7 @@ from utils.sourcedir_utils import (
     _get_navigation_info,
     _navigate_sourcefile,
 )
-from utils.sourcefile_utils import (
-    _get_sourcefile_entry,
-    process_sourcefile,
-)
-
-# Backwards-compat shim for tests that patch process_sourcefile_content
-def process_sourcefile_content(*args, **kwargs):  # pragma: no cover - test hook
-    from utils.sourcefile_utils import ensure_text_extracted, ensure_translation, ensure_tricky_wordforms, ensure_tricky_phrases
-    sourcefile_entry = args[0]
-    # Ensure text and translation
-    ensure_text_extracted(sourcefile_entry)
-    ensure_translation(sourcefile_entry)
-    # Extract words and phrases with defaults
-    ensure_tricky_wordforms(sourcefile_entry, language_level=kwargs.get("language_level"), max_new_words=kwargs.get("max_new_words"))
-    ensure_tricky_phrases(sourcefile_entry, language_level=kwargs.get("language_level"), max_new_phrases=kwargs.get("max_new_phrases"))
-    # Return minimal tuple consistent with tests
-    return (
-        {
-            "txt_tgt": sourcefile_entry.text_target or "",
-            "txt_en": sourcefile_entry.text_english or "",
-            "sorted_words_display": "",
-        },
-        [],
-        {},
-    )
-from utils.types import LanguageLevel
+from utils.sourcefile_utils import _get_sourcefile_entry
 from utils.url_registry import endpoint_for
 from utils.vocab_llm_utils import (
     create_interactive_word_links,
@@ -471,69 +438,6 @@ def download_sourcefile_vw(
     """Download the source file."""
     return access_sourcefile(
         target_language_code, sourcedir_slug, sourcefile_slug, as_attachment=True
-    )
-
-
-@sourcefile_views_bp.route(
-    "/<target_language_code>/source/<sourcedir_slug>/<sourcefile_slug>/process"
-)
-def process_sourcefile_vw(
-    target_language_code: str, sourcedir_slug: str, sourcefile_slug: str
-):
-    """Process a source file to transcribe, translate, andextract wordforms and phrases.
-
-    You can run this multiple times to extract more words and phrases.
-
-    GET parameters:
-    - max_new_words: Maximum number of words to extract (default=3, 0 to skip, None for no limit)
-    - max_new_phrases: Maximum number of phrases to extract (default=1, 0 to skip, None for no limit)
-    - language_level: Language level for word/phrase selection (default=config.DEFAULT_LANGUAGE_LEVEL)
-    """
-
-    def already_processed(sourcefile_entry: Sourcefile):
-        return bool(sourcefile_entry.text_target)
-
-    # try:
-    # processing may need to extract text from the image/audio blob
-    sourcefile_entry = _get_sourcefile_entry(
-        target_language_code, sourcedir_slug, sourcefile_slug, include_blobs=True
-    )
-
-    if "max_new_words" in request.args:
-        max_new_words = int(request.args["max_new_words"])
-    else:
-        max_new_words = DEFAULT_MAX_NEW_WORDS_PER_PROCESSING
-    
-    if "max_new_phrases" in request.args:
-        max_new_phrases = int(request.args["max_new_phrases"])
-    else:
-        max_new_phrases = DEFAULT_MAX_NEW_PHRASES_PER_PROCESSING
-    language_level = request.args.get("language_level", DEFAULT_LANGUAGE_LEVEL)
-    assert language_level in get_args(
-        LanguageLevel
-    ), f"Invalid language level: {language_level}"
-    # Use the new combined process_sourcefile function with default parameters
-    process_sourcefile(
-        sourcefile_entry,
-        language_level=language_level,  # type: ignore
-        max_new_words=max_new_words,
-        max_new_phrases=max_new_phrases,
-    )
-
-    flash("Sourcefile processed successfully")
-    # except DoesNotExist:
-    #     return "Sourcefile not found", 404
-    # except Exception as e:
-    #     flash(f"Sourcefile processing failed: {str(e)}")
-
-    # Always redirect back to the sourcefile view
-    return redirect(
-        url_for(
-            endpoint_for(inspect_sourcefile_vw),
-            target_language_code=target_language_code,
-            sourcedir_slug=sourcedir_slug,
-            sourcefile_slug=sourcefile_slug,
-        )
     )
 
 

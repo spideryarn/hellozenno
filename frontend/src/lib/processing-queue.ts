@@ -49,6 +49,9 @@ class StepError extends Error {}
 // Stop after this many words in a row have failed: the rest would probably fail too
 const MAX_FAILED_WORDS_IN_A_ROW = 3;
 
+/** The error after a 401. Whoever shows it adds a link to log in. */
+export const LOGIN_NEEDED = 'Unauthorized. You may need to log in again.';
+
 // Monotonically increasing run ID to prevent stale updates from old runs
 let nextRunId = 1;
 
@@ -370,11 +373,7 @@ export class SourcefileProcessingQueue {
         if (response.status === 401) {
           needsLogin = true;
           console.error('Unauthorized error response:', errorData);
-          const loginUrl = `/auth?next=${encodeURIComponent(window.location.pathname)}`;
-          const errorMsg = 'Unauthorized. You may need to log in again.';
-          
-          // Provide a clearer error message with a login link
-          throw new StepError(`${errorMsg} Please <a href="${loginUrl}">log in</a> to process this file.`);
+          throw new StepError(LOGIN_NEEDED);
         }
 
         // Handle duplicate key errors gracefully (as warnings)

@@ -51,7 +51,7 @@ Both helpers:
 - Inspect existing variants and build a set of distinct `voice_name`s from metadata.
 - Choose additional voices from `ELEVENLABS_VOICE_POOL` until the min(`n`, pool size) target is met.
 - Call `ensure_audio_data(...)` for each missing voice, and save each recording before generating the next, so a failure never wastes the ones already paid for.
-- If ElevenLabs refuses a voice (`voice_not_found`), e.g. because they retired it, log it and try another, up to two extra. Stop at any other failure. If there is at least one recording to play, the failure is logged and the call succeeds; if there are none, it raises.
+- If ElevenLabs refuses a voice, e.g. because they retired it, log it and try another, up to two extra. Stop at any other failure. If there is at least one recording to play, the failure is logged and the call succeeds; if there are none, it raises.
 - Return `(variants, created_count)` for convenience. They raise `AuthenticationRequiredForGenerationError` when new audio is needed and the Flask `g.user` is missing (scripts can disable the check via `enforce_auth=False`).
 
 Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and pass a stable ElevenLabs setting (`{"stability": 0.92}`).
@@ -95,13 +95,13 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 
 ## When it goes wrong
 
-The speaker buttons and the Learn page show the reader why ElevenLabs refused, as a short code, e.g. "The speech service couldn't make this recording (quota_exceeded)". The API answers 502 for these. The full error is in the backend log.
+"New audio isn't available at the moment" means ElevenLabs couldn't make a recording. The API answers 502, and saved recordings still play. The reason is in the backend log: search for "ElevenLabs".
 
-| Code | What to do |
+| Code in the log | What to do |
 | --- | --- |
-| `quota_exceeded` | Out of ElevenLabs credit |
-| `voice_not_found` | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` in `backend/config.py` |
-| `invalid_api_key` | Fix `ELEVENLABS_API_KEY` in `.env.prod` and redeploy |
+| `insufficient_credits` or `quota_exceeded` | Out of ElevenLabs credit |
+| `voice_not_found`, or another about the voice | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` in `backend/config.py` |
+| `unauthorized` or `invalid_api_key` | Fix `ELEVENLABS_API_KEY` in `.env.prod` and redeploy |
 
 "An internal error occurred" or "Failed to generate audio" means the fault is ours, e.g. the recording couldn't be saved.
 
@@ -113,7 +113,7 @@ The test suite fakes ElevenLabs' server but uses its real SDK and tables built f
 ELEVENLABS_LIVE_API_KEY=... pytest backend/tests/backend/test_elevenlabs_live.py
 ```
 
-Run it before a deploy that touches audio, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
+`deploy.sh` makes the same recordings with production's key (`scripts/prod/check_paid_services.py`), and stops if any voice fails. Run the test above when you change the voices, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
 
 The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so that a deploy uses the one that was tested. Voices are used by ID, so they needn't be in the account's "My Voices", but that needs a paid ElevenLabs plan.
 

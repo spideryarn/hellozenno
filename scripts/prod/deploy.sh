@@ -9,11 +9,22 @@ cd "$(dirname "$0")/../.."
 # Source common variables and functions
 source scripts/utils/common.sh
 
-# Check if preview flag is provided
+# --skip-paid-check is for an urgent fix while one of the AI services is down
 PREVIEW=false
+SKIP_PAID_CHECK=false
+for arg in "$@"; do
+    case "$arg" in
+        --preview) PREVIEW=true ;;
+        --skip-paid-check) SKIP_PAID_CHECK=true ;;
+        *)
+            echo_error "Unknown argument: $arg (expected --preview and/or --skip-paid-check)"
+            exit 1
+            ;;
+    esac
+done
+
 TIMESTAMP=$(date +"%y%m%d_%H%M")
-if [[ "$1" == "--preview" ]]; then
-    PREVIEW=true
+if [[ "$PREVIEW" == "true" ]]; then
     echo_success "Starting Vercel preview deployment process... [$TIMESTAMP]"
 else
     echo_success "Starting Vercel production deployment process... [$TIMESTAMP]"
@@ -34,6 +45,15 @@ fi
 # Check if user is logged in to Vercel
 if ! vercel whoami &> /dev/null; then
     echo_error "Not logged in to Vercel. Please run 'vercel login' first."
+    exit 1
+fi
+
+# Check the AI services work with production's keys, while nothing has changed yet
+if [[ "$SKIP_PAID_CHECK" == "true" ]]; then
+    echo_warning "Skipping the check of the paid AI services"
+elif [[ "$PREVIEW" == "false" ]] && ! python scripts/prod/check_paid_services.py; then
+    echo_error "A paid AI service isn't working. Nothing has been changed."
+    echo "To deploy anyway, e.g. an urgent fix while a service is down, add --skip-paid-check"
     exit 1
 fi
 
@@ -68,5 +88,5 @@ echo "Deploying Frontend to Vercel..."
 if [[ "$PREVIEW" == "true" ]]; then
     echo_success "Preview deployments completed successfully!"
 else
-    echo_success "Production deployments completed successfully!"
+    echo_success "Both production deployments have finished"
 fi

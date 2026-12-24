@@ -22,7 +22,7 @@
   import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
   import FailedWords from '$lib/components/FailedWords.svelte';
-  import { SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
+  import { LOGIN_NEEDED, SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
   import { derived, writable } from 'svelte/store';
   import { page } from '$app/stores';
   import type { SupabaseClient } from '@supabase/supabase-js';
@@ -656,8 +656,12 @@
           </button>
         </div>
         {#if $myProcessingState.error}
-          <!-- Use {@html} to allow rendered HTML links in error messages -->
-          <span class="error-message">{@html $myProcessingState.error}</span>
+          <span class="error-message">
+            {$myProcessingState.error}
+            {#if $myProcessingState.error === LOGIN_NEEDED}
+              Please <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}`}>log in</a> to process this file.
+            {/if}
+          </span>
         {/if}
         <FailedWords
           failedWords={$myProcessingState.failedWords}
