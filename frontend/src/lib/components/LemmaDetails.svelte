@@ -37,7 +37,7 @@
     if (browser && !isLoading) {
       setTimeout(() => {
         if (import.meta.env.DEV) console.log('Retrying fetch after delay for in-progress generation');
-        if (isHere()) fetchCompleteData();
+        fetchCompleteData();
         // We don't need additional code here since fetchCompleteData now always reloads 
         // the page when it gets a response from the backend
       }, 5000); // 5 second delay

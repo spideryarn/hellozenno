@@ -57,13 +57,12 @@ it.each(when)('the details of a word, when the reader leaves %s', async (leaves)
 		target_language_code: 'el',
 		session: {} as never
 	});
-	const response = Response.json({ lemma_metadata: {}, generation_in_progress: true });
-	// The details are still being written, so a reader who stays also asks for them again
-	expect(await resultOf(unmount, response, leaves)).toEqual(
-		leaves === 'never'
-			? { requests: 2, reloads: 1, opened: 'here' }
-			: { requests: 1, reloads: 0, opened: 'here' }
-	);
+	const response = Response.json({ lemma: 'x', is_complete: true });
+	expect(await resultOf(unmount, response, leaves)).toEqual({
+		requests: 1,
+		reloads: leaves === 'never' ? 1 : 0,
+		opened: 'here'
+	});
 });
 
 it.each(
