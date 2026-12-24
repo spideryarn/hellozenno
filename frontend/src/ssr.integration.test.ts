@@ -6,6 +6,8 @@
  * a type error: reading and refreshing the auth cookies, the server load functions, how their data
  * is serialized into the page, redirects, and error pages. Nothing here leaves this machine.
  */
+// @ts-expect-error jsdom has no types of its own, and @types/jsdom 27 needs a vulnerable parse5
+import { JSDOM } from 'jsdom';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -188,10 +190,11 @@ describe('server loading', { timeout: 60_000 }, () => {
 
 		expect(response.status).toBe(200);
 		// The rendered text went through sanitizeHtml: nothing is left of the tag, handler or scheme ...
-		const rendered = /<div class="hz-foreign-text[^"]*">([\s\S]*?)<\/div>/.exec(html)?.[1];
-		expect(rendered?.replace(/<!--.*?-->/g, '').trim()).toBe(
-			'<span class="word" data-word="ok">ok</span><a rel="noopener noreferrer">x</a>'
-		);
+		const rendered = new JSDOM(html).window.document.querySelector('.hz-foreign-text');
+		expect(Array.from<Element>(rendered?.children ?? []).map((element) => element.outerHTML)).toEqual([
+			'<span class="word" data-word="ok">ok</span>',
+			'<a rel="noopener noreferrer">x</a>'
+		]);
 		// ... and the copy serialized for the browser cannot close its own script tag.
 		expect(html).not.toContain('<script>window.pwned');
 		expect(html).toContain('&lt;/script');
@@ -250,5 +253,18 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/language/el/lemmas')).toBe('/language/el/lemmas');
 		expect(await location('https://elsewhere.example')).toBe('/auth/profile');
 		expect(await location('//elsewhere.example')).toBe('/auth/profile');
+		// Not pages: the address of a 404 page, and one that cannot be decoded
+		expect(await location('/no-such-page')).toBe('/auth/profile');
+		expect(await location('/bad%')).toBe('/auth/profile');
+	});
+
+	it('gives the login form the same destination', async () => {
+		const shown = async (next: string) =>
+			/Attempting redirect to: ([^)]*)\)/.exec(
+				await (await get(`/auth?next=${encodeURIComponent(next)}`)).text()
+			)?.[1];
+		expect(await shown('/language/el/lemmas')).toBe('/language/el/lemmas');
+		expect(await shown('/no-such-page')).toBe('/auth/profile');
+		expect(await shown('/bad%')).toBe('/auth/profile');
 	});
 });
