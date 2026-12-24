@@ -8,7 +8,15 @@ from utils.vocab_llm_utils import (
     extract_phrases_from_text,
     create_interactive_word_links,
 )
-from db_models import Lemma, Wordform
+from db_models import (
+    Lemma,
+    Sourcedir,
+    Sourcefile,
+    SourcefilePhrase,
+    SourcefileWordform,
+    Wordform,
+)
+from utils.sourcefile_utils import ensure_tricky_phrases, ensure_tricky_wordforms
 from tests.fixtures_for_tests import (
     SAMPLE_PHRASE_DATA,
     TEST_IMAGE_PATH_JPG,
@@ -112,6 +120,24 @@ def test_extract_tricky_words_or_phrases(mock_gpt_from_template):
     assert "wordforms" in result
     assert len(result["wordforms"]) == 1
     assert result["wordforms"][0]["wordform"] == "test"
+
+
+@pytest.mark.parametrize("txt", ["-", " "])
+def test_processing_a_source_with_no_text(txt, fixture_for_testing_db):
+    """"-" is stored for a silent recording or an image without text."""
+    sourcedir = Sourcedir.create(path="empty", target_language_code="el")
+    sourcefile = Sourcefile.create(
+        sourcedir=sourcedir,
+        filename="silent.mp3",
+        text_target=txt,
+        text_english="",
+        metadata={},
+        sourcefile_type="audio",
+    )
+    ensure_tricky_wordforms(sourcefile, language_level="B1", max_new_words=5)
+    ensure_tricky_phrases(sourcefile, language_level="B1", max_new_phrases=5)
+    assert SourcefileWordform.select().count() == 0
+    assert SourcefilePhrase.select().count() == 0
 
 
 def test_extract_phrases_from_text(mock_gpt_from_template):

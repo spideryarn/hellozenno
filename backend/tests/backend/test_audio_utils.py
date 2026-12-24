@@ -100,12 +100,23 @@ def test_transcribe_audio(mock_openai_whisper, tmp_path):
     text, metadata = transcribe_audio(test_file, "el")
     assert text == "Transcribed text"
     assert "model" in metadata
-    assert metadata["model"] == "whisper-1"
+    assert metadata["model"] == "gpt-transcribe"
+    # gpt-transcribe rejects or ignores whisper-1's other parameters
+    sent = mock_openai_whisper.audio.transcriptions.create.call_args.kwargs
+    assert set(sent) == {"model", "file", "languages"}
+    assert sent["model"] == "gpt-transcribe"
+    assert sent["languages"] == ["el"]
 
     # Test with file-like object
     with open(test_file, "rb") as f:
         text, metadata = transcribe_audio(f, "el")
         assert text == "Transcribed text"
+
+    # "-" is how the app records "no text here". An empty text would be
+    # transcribed again on every visit.
+    mock_openai_whisper.audio.transcriptions.create.return_value.text = " "
+    text, _ = transcribe_audio(test_file, "el")
+    assert text == "-"
 
 
 def test_ensure_audio_data(mock_elevenlabs):
