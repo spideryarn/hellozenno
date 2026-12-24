@@ -38,11 +38,7 @@ class PageError(Exception):
 def _parse_table(page: str) -> dict[str, tuple[str, str]]:
     """{model ID: (state, retirement date)} from the page's model status table."""
     rows = [
-        (
-            [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
-            if line.strip().startswith("|")
-            else None
-        )
+        [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
         for line in page.splitlines()
     ]
     if COLUMNS not in rows:
@@ -50,7 +46,7 @@ def _parse_table(page: str) -> dict[str, tuple[str, str]]:
 
     models = {}
     for row in rows[rows.index(COLUMNS) + 2 :]:  # skip the header and |---| rows
-        if row is None:
+        if row == [""]:  # only a blank line ends the table
             break
         if len(row) != len(COLUMNS) or row[1] not in STATES:
             raise PageError(f"unexpected row in the model table: {row}")

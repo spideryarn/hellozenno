@@ -112,6 +112,15 @@ def test_retired_model_is_replaced_by_newest_sonnet_and_remembered():
     assert client.times_listed == 1
 
 
+def test_client_passed_by_position_is_the_one_used():
+    client = FakeClient(
+        listed=["claude-sonnet-99"],
+        errors={CLAUDE_MODEL_NAME: retired(CLAUDE_MODEL_NAME)},
+    )
+    generate_gpt_from_template(client, "Say hello", {}, False)
+    assert client.called == [CLAUDE_MODEL_NAME, "claude-sonnet-99"]
+
+
 def test_original_error_when_no_newer_sonnet():
     error = retired(CLAUDE_MODEL_NAME)
     client = FakeClient(

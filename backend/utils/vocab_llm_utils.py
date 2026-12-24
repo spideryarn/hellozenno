@@ -48,7 +48,7 @@ openai_client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
 _replacement_model: str | None = None
 
 
-def generate_gpt_from_template(*args, **kwargs):
+def generate_gpt_from_template(client, *args, **kwargs):
     """gjdutils' version, but using HelloZenno's own choice of Claude model.
 
     Every LLM call in the app goes through here, so `config.CLAUDE_MODEL_NAME` is
@@ -60,11 +60,11 @@ def generate_gpt_from_template(*args, **kwargs):
     global _replacement_model
 
     if "model" in kwargs:
-        return _generate_gpt_from_template(*args, **kwargs)
+        return _generate_gpt_from_template(client, *args, **kwargs)
 
     model = _replacement_model or CLAUDE_MODEL_NAME
     try:
-        return _generate_gpt_from_template(*args, **kwargs, model=model)
+        return _generate_gpt_from_template(client, *args, **kwargs, model=model)
     except NotFoundError as e:
         if not _is_model_missing(e, model):
             raise
@@ -73,12 +73,12 @@ def generate_gpt_from_template(*args, **kwargs):
             "see docs/reference/CLAUDE_MODELS.md",
             model,
         )
-        replacement = _find_newer_sonnet(kwargs.get("client", anthropic_client), model)
+        replacement = _find_newer_sonnet(client, model)
         if replacement is None:
             raise
 
     logger.error("Retrying with {} instead of {}", replacement, model)
-    result = _generate_gpt_from_template(*args, **kwargs, model=replacement)
+    result = _generate_gpt_from_template(client, *args, **kwargs, model=replacement)
     _replacement_model = replacement
     return result
 

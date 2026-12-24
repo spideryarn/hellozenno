@@ -49,6 +49,14 @@ def test_versions_are_compared_as_numbers():
     assert problem and "`claude-sonnet-5-10`" in problem
 
 
+def test_row_without_its_leading_pipe_is_still_read():
+    page = PAGE.replace(
+        NEWEST_ROW, "claude-sonnet-5-7 | Active | N/A | later |\n" + NEWEST_ROW
+    )
+    problem = check.find_problem(page, "claude-sonnet-5-6")
+    assert problem and "`claude-sonnet-5-7`" in problem
+
+
 @pytest.mark.parametrize(
     "page",
     [
