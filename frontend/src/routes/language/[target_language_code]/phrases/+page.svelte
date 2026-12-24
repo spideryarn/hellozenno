@@ -149,7 +149,8 @@
         </div>
     </div>
     
-    {#if phrases.length > 0}
+    <!-- The rows are also empty if the server's query failed, so let the browser ask again -->
+    {#if phrases.length > 0 || loadData}
         <DataGrid {columns}
                   {loadData}
                   initialRows={phrases}

@@ -161,7 +161,7 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		['/language/el/lemmas', '/rest/v1/lemma'],
 		['/language/el/wordforms', '/rest/v1/wordform'],
 		['/language/el/sentences', '/rest/v1/sentence'],
-		['/language/el/phrases', '/api/lang/phrase/el/phrases'],
+		['/language/el/phrases', '/rest/v1/phrase'],
 		['/language/el/sources', '/rest/v1/sourcedir'],
 		['/language/el/lemma/x', '/api/lang/lemma/el/lemma/x/metadata'],
 		['/language/el/wordform/x', '/api/lang/word/el/wordform/x'],
@@ -551,10 +551,9 @@ it.each(['lemmas', 'wordforms', 'sentences', 'phrases', 'sources'])(
 			created_by_id: USER.id,
 			...text
 		};
-		for (const table of ['lemma', 'wordform', 'sentence', 'sourcedir']) {
+		for (const table of ['lemma', 'wordform', 'sentence', 'phrase', 'sourcedir']) {
 			answers[`GET /rest/v1/${table}`] = { status: 200, body: [row] };
 		}
-		answers['GET /api/lang/phrase/el/phrases'] = { status: 200, body: [row] };
 		answers['GET /api/lang/language_name/el'] = {
 			status: 200,
 			body: { code: 'el', name: 'Greek (modern)' }
