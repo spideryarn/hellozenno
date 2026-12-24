@@ -8,6 +8,7 @@
   import { SITE_NAME, TAGLINE, CONTACT_EMAIL } from '$lib/config'; // Added Import
   import { getPageUrl } from '$lib/navigation';
   import { getLanguageName } from '$lib/generated/languages';
+  import AskingAiNotice from '$lib/components/AskingAiNotice.svelte';
   import NebulaBackground from '$lib/components/NebulaBackground.svelte';
   import DropdownButton from '$lib/components/DropdownButton.svelte';
   import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
@@ -193,6 +194,7 @@
     <main class="flex-grow-1 py-4">
       <slot />
     </main>
+    <AskingAiNotice signedIn={!!session} />
     
     <footer class="bg-dark py-4 text-center">
       <div class="container">
