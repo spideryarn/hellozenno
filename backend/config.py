@@ -111,7 +111,7 @@ DEFAULT_MAX_NEW_PHRASES_PER_PROCESSING = 1
 # Anthropic retires old models, at which point every call starts 404ing with no
 # warning - Sonnet 4 was retired 2026-06-15 and broke us silently. Check the
 # deprecations page before assuming a model is still callable.
-CLAUDE_MODEL_NAME: str = "claude-sonnet-5"
+CLAUDE_MODEL_NAME: str = "claude-sonnet-5-6"
 
 # Database pool configuration
 # These settings are used across all environments

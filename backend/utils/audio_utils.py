@@ -32,6 +32,9 @@ from utils.exceptions import (
 # Initialize OpenAI client
 client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
 
+# End dates: https://developers.openai.com/api/docs/deprecations
+TRANSCRIPTION_MODEL = "gpt-transcribe"
+
 
 def validate_audio_file(file_path: Path) -> tuple[bool, Optional[str]]:
     """
@@ -62,7 +65,7 @@ def transcribe_audio(
     file_obj: BinaryIO | Path, target_language_code: str
 ) -> tuple[str, dict]:
     """
-    Transcribe audio file using OpenAI's Whisper
+    Transcribe audio file using OpenAI
     Returns (transcribed_text, metadata).
 
     Args:
@@ -83,27 +86,15 @@ def transcribe_audio(
             # For file-like objects, use directly
             audio_file = file_obj
 
-        # Call Whisper API with improved parameters
         response = client.audio.transcriptions.create(
-            model="whisper-1",
+            model=TRANSCRIPTION_MODEL,
             file=audio_file,
-            # Explicitly set the language for better accuracy
-            language=target_language_code,
-            # Request timestamps for potential future use
-            timestamp_granularities=["segment"],
-            # Add parameters to improve transcription quality
-            temperature=0,
-            # prompt="This is a song with lyrics in Greek",  # Help guide the model
+            languages=[target_language_code],
         )
 
-        # Extract text and metadata
-        text = response.text
-        metadata = {
-            "model": "whisper-1",
-            "duration": getattr(response, "duration", None),
-            "language": getattr(response, "language", None),
-            "segments": getattr(response, "segments", []),
-        }
+        # "-" means "no text here", as in the image and HTML prompts
+        text = response.text.strip() or "-"
+        metadata = {"model": TRANSCRIPTION_MODEL}
 
         return text, metadata
 

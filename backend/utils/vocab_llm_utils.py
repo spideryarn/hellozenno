@@ -206,7 +206,7 @@ def extract_tricky_words(
         Tuple of (tricky_words_dict, extra_info)
     """
     if not txt.strip() or txt.strip() == "-":
-        return {}, {}
+        return {"wordforms": []}, {}
 
     out, extra = generate_gpt_from_template(
         client=anthropic_client,
