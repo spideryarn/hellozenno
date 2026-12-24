@@ -162,16 +162,14 @@
           <div class="d-flex align-items-center">
             <a href="/languages" class="text-decoration-none text-white ms-4">Languages</a>
             <a href="/about" class="text-decoration-none text-white ms-4">About</a>
-            <!-- Links to pages that depend on being signed in do not preload on hover: SvelteKit would
-                 keep the answer, a redirect included, even if the session changes before the click -->
             {#if isAdmin}
-              <a href="/admin" data-sveltekit-preload-data="off" class="text-decoration-none text-white ms-4">Admin</a>
+              <a href="/admin" class="text-decoration-none text-white ms-4">Admin</a>
             {/if}
             
             <!-- Auth Status: Use reactive `session` from data -->
             {#if session}
               <!-- Reusable Dropdown Component for logged-in user -->
-              <div class="ms-4" data-sveltekit-preload-data="off">
+              <div class="ms-4">
                 <DropdownButton 
                   buttonText={'Profile'} 
                   buttonSvelteContent={isAdmin ? ShieldCheck : User}

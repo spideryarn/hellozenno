@@ -17,6 +17,7 @@ from config import (
 from gjdutils.llm_utils import (
     generate_gpt_from_template as _generate_gpt_from_template,
 )
+from utils.exceptions import UserFacingError
 from utils.prompt_utils import get_prompt_template_path
 from utils.env_config import CLAUDE_API_KEY, OPENAI_API_KEY
 from utils.lang_utils import get_language_name, get_target_language_code
@@ -267,7 +268,9 @@ def metadata_for_lemma_full(
     # gjdutils returns this when the JSON doesn't parse. Saving it would blank the word's entry
     # and mark it complete, so nothing would try again.
     if "raw_response" in out:
-        raise ValueError("Claude's answer wasn't valid JSON")
+        raise UserFacingError(
+            "The AI service's answer couldn't be read. Please try again."
+        )
 
     # Claude sometimes answers with another form of the word. Using that would attach the examples
     # to a different entry, and leave this one without any.

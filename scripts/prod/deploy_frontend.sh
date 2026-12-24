@@ -109,16 +109,12 @@ if [[ "$PREVIEW" == "true" ]]; then
     echo "Note: Skipping health check for preview deployment"
 else
     echo "Deploying Frontend to Vercel production..."
-    DEPLOY_CMD="vercel --prod $ENV_ARGS"
+    DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
     
-    # Run health checks for production deployment
-    echo "Waiting for Frontend deployment to complete..."
-    sleep 30  # Initial wait for deployment to start
-    
-    # Use production URL for health check
     HEALTH_CHECK_URL="https://www.hellozenno.com"
-    
+    go_live "$DEPLOY_OUTPUT" "$HEALTH_CHECK_URL"
+
     # Run health checks
     echo "Running Frontend health checks on $HEALTH_CHECK_URL..."
     HTTP_STATUS=$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" "$HEALTH_CHECK_URL")
