@@ -304,12 +304,7 @@ def test_only_admins_get_other_peoples_details(
     }
 
     client = real_app.test_client()
-    # Signed in as intended, so the requests below get past the login
-    assert client.get("/api/profile/current").status_code == 200
-    users = client.get("/api/admin/users")
-    assert users.status_code == (200 if is_admin else 403)
-
-    shown_by = set()
+    shown_by, statuses, bodies = set(), {}, {}
     # Deleting comes last, so that everything else has something to show
     for rule, method in sorted(
         routes(real_app), key=lambda r: (r[1] == "DELETE", "delete" in r[0].endpoint)
@@ -319,15 +314,23 @@ def test_only_admins_get_other_peoples_details(
         with real_app.test_request_context():
             url = real_app.url_for(rule.endpoint, _method=method, **args)
         with side_effects():
-            body = client.open(
+            response = client.open(
                 url,
                 method=method,
                 query_string={"user_id": SOMEONE_ELSE},
-                json=None if method == "GET" else {},
-            ).data
+                json=None if method == "GET" else {"target_language_code": "el"},
+            )
+        body = bodies[rule.endpoint] = response.data
+        statuses[rule.endpoint] = response.status_code
         if THEIR_EMAIL.encode() in body or THEIR_LANGUAGE.encode() in body:
             shown_by.add(rule.endpoint)
+    # The routes about users got as far as answering
+    for endpoint, status in statuses.items():
+        if endpoint.startswith(("auth_api.", "profile_api.", "admin_api.")):
+            forbidden = endpoint == "admin_api.list_users" and not is_admin
+            assert (endpoint, status) == (endpoint, 403 if forbidden else 200)
     # The admin run shows that the test would notice either of them
     if is_admin:
-        assert THEIR_EMAIL.encode() in users.data and THEIR_LANGUAGE.encode() in users.data
+        users = bodies["admin_api.list_users"]
+        assert THEIR_EMAIL.encode() in users and THEIR_LANGUAGE.encode() in users
     assert shown_by == ({"admin_api.list_users"} if is_admin else set())
