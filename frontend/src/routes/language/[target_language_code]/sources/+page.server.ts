@@ -29,7 +29,9 @@ export const load: PageServerLoad = async ({ params, fetch, url, depends, locals
                 updated_at
             `, { count: 'exact' })
             .eq('target_language_code', target_language_code)
-            .order('updated_at', { ascending: false });
+            .order('updated_at', { ascending: false })
+            .order('id')
+            .range(0, 99); // The grid's first page
         
         if (sourcedirsError) {
             throw new Error(`Failed to fetch sources: ${sourcedirsError.message}`);

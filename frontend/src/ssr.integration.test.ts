@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 
 type StubRequest = { method: string; path: string; authorization?: string };
-type StubResponse = { status: number; body: unknown };
+type StubResponse = { status: number; body: unknown; headers?: Record<string, string> };
 
 const COOKIE = 'sb-127-auth-token'; // @supabase/ssr names it after the first label of the host
 const USER = {
@@ -65,7 +65,8 @@ beforeAll(async () => {
 			'content-type': 'application/json',
 			'access-control-allow-origin': '*', // As the API does
 			// As Supabase Auth does. Without it, auth-js ignores the `code` of an error
-			'x-supabase-api-version': '2024-01-01'
+			'x-supabase-api-version': '2024-01-01',
+			...answer.headers
 		});
 		res.end(JSON.stringify(answer.body));
 	});
@@ -552,7 +553,11 @@ it.each(['lemmas', 'wordforms', 'sentences', 'phrases', 'sources'])(
 			...text
 		};
 		for (const table of ['lemma', 'wordform', 'sentence', 'phrase', 'sourcedir']) {
-			answers[`GET /rest/v1/${table}`] = { status: 200, body: [row] };
+			answers[`GET /rest/v1/${table}`] = {
+				status: 200,
+				body: [row],
+				headers: { 'content-range': '0-99/150' }
+			};
 		}
 		answers['GET /api/lang/language_name/el'] = {
 			status: 200,
@@ -564,6 +569,11 @@ it.each(['lemmas', 'wordforms', 'sentences', 'phrases', 'sources'])(
 		expect(document.title).toContain('Greek (modern)');
 		expect(document.querySelector('.alert-danger')).toBeNull();
 		expect(document.querySelector('tbody')!.textContent).toContain('άλφα');
+		expect(document.querySelector('.page-total')!.textContent).toBe('/2');
+
+		for (const path in answers)
+			if (path.includes('/rest/')) answers[path] = { status: 500, body: {} };
+		expect((await get(`/language/el/${list}`)).status).toBe(500); // not an empty list
 	},
 	60_000
 );

@@ -133,8 +133,7 @@
         </div>
     </div>
     
-    <!-- The rows are also empty if the server's query failed, so let the browser ask again -->
-    {#if wordforms.length > 0 || loadData}
+    {#if wordforms.length > 0}
         <DataGrid {columns}
                   {loadData} 
                   initialRows={wordforms}

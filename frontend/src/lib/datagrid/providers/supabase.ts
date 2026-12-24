@@ -85,6 +85,8 @@ export function supabaseDataProvider({
       if (column) {
         query = query.order(column as string, { ascending });
       }
+      // Rows with equal values need a fixed order, or they can repeat or go missing between pages
+      query = query.order('id');
 
       // Apply pagination
       const fromIdx = (page - 1) * pageSize;
@@ -139,8 +141,7 @@ export function supabaseDataProvider({
       return { rows: mapped, total: count ?? 0 };
     } catch (err) {
       console.error('Error in Supabase data provider:', err);
-      // Return empty results on error
-      return { rows: [], total: 0 };
+      throw err;
     }
   };
 } 
