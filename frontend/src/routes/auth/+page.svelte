@@ -5,7 +5,6 @@
     import { goto } from '$app/navigation';
     import { AuthApiError } from '@supabase/supabase-js';
     import type { SupabaseClient } from '@supabase/supabase-js'; // Import type
-    import { redirectBasedOnProfile } from '$lib/navigation';
     import { SITE_NAME } from '$lib/config';
 
     export let data: PageData;
@@ -43,8 +42,8 @@
                 }
                 console.error('Login error:', error);
             } else {
-                // Login successful, redirect based on profile
-                await redirectBasedOnProfile(supabase, data.nextUrl);
+                // Back to the page they were on
+                await goto(data.nextUrl);
             }
         } catch (err: any) {
             errorMessage = err.message || 'An unexpected error occurred during login.';
@@ -84,8 +83,8 @@
                 }
                 console.error('Signup error:', error);
             } else {
-                // Signup successful, redirect based on profile
-                await redirectBasedOnProfile(supabase, data.nextUrl);
+                // Back to the page they were on
+                await goto(data.nextUrl);
             }
         } catch (err: any) {
             errorMessage = err.message || 'An unexpected error occurred during signup.';
