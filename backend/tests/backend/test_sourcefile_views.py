@@ -1224,7 +1224,7 @@ def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
     elevenlabs.credit = 0
     response = client.post(url)
     assert response.status_code == 502
-    assert "quota_exceeded" in response.get_json()["message"]
+    assert "isn't available" in response.get_json()["message"]
     assert bytes(Sourcefile.get_by_id(sourcefile.id).audio_data) == before
 
 

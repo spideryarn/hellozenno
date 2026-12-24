@@ -150,7 +150,7 @@ def _elevenlabs_client() -> ElevenLabs:
 
 
 def _speech_error_code(error: Exception) -> str:
-    """Why ElevenLabs refused, in a form that is safe to show: never its own message."""
+    """Why ElevenLabs refused, as one of its short codes if it gave one."""
     body = getattr(error, "body", None)
     detail = body.get("detail") if isinstance(body, dict) else None
     if isinstance(detail, dict):
@@ -192,10 +192,14 @@ def ensure_audio_data(
         raise SpeechGenerationError(code) from e
 
     # Storing an empty file would give a recording that can never play
+    problem = None
     if not audio_data:
-        raise SpeechGenerationError("empty recording")
-    if len(audio_data) > MAX_AUDIO_SIZE_FOR_STORAGE:
-        raise SpeechGenerationError("recording too large")
+        problem = "empty recording"
+    elif len(audio_data) > MAX_AUDIO_SIZE_FOR_STORAGE:
+        problem = "recording too large"
+    if problem:
+        logger.error("ElevenLabs failed (voice={}): {}", voice_name, problem)
+        raise SpeechGenerationError(problem)
     return audio_data
 
 

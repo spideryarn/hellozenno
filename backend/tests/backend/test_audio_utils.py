@@ -1,4 +1,5 @@
 import pytest
+from loguru import logger
 
 from config import MAX_AUDIO_SIZE_FOR_STORAGE
 from tests.mocks.audio_mocks import (
@@ -111,5 +112,11 @@ def test_ensure_audio_data(elevenlabs):
 
 def test_recording_too_large_to_store_is_refused(elevenlabs, monkeypatch):
     monkeypatch.setattr("utils.audio_utils.MAX_AUDIO_SIZE_FOR_STORAGE", 3)
-    with pytest.raises(SpeechGenerationError, match="too large"):
-        ensure_audio_data("One")
+    logged = []
+    handler = logger.add(logged.append, level="ERROR")
+    try:
+        with pytest.raises(SpeechGenerationError, match="too large"):
+            ensure_audio_data("One")
+    finally:
+        logger.remove(handler)
+    assert "too large" in logged[0]
