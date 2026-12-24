@@ -60,7 +60,7 @@
         return;
     }
 
-    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete all associated wordforms.`)) {
+    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete its wordforms and recordings.`)) {
       try {
         await apiFetch({
           supabaseClient: supabaseClient,

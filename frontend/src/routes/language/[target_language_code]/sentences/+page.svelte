@@ -54,7 +54,7 @@
         return;
       }
 
-      if (confirm(`Are you sure you want to delete the sentence "${sentenceText}"?`)) {
+      if (confirm(`Are you sure you want to delete the sentence "${sentenceText}"?\nThis will also delete its recordings.`)) {
         try {
           await apiFetch({
             supabaseClient: supabaseClient,

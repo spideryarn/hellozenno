@@ -29,7 +29,7 @@
   
   // Function to handle sentence deletion
   async function deleteSentence() {
-    if (!confirm('Are you sure you want to delete this sentence?')) {
+    if (!confirm('Are you sure you want to delete this sentence? Its recordings will also be deleted.')) {
       return;
     }
     
