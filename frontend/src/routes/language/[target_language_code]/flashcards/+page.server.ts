@@ -1,4 +1,4 @@
-import { error } from "@sveltejs/kit";
+import { error, isHttpError } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { getApiUrl } from "$lib/api";
 import { RouteName } from "$lib/generated/routes";
@@ -46,6 +46,7 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
         const data = await response.json();
         return data;
     } catch (err) {
+        if (isHttpError(err)) throw err;
         console.error("Error fetching flashcard data:", err);
         throw error(500, "Failed to load flashcard data");
     }

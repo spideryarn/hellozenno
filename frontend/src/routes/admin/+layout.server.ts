@@ -1,38 +1,32 @@
 import type { LayoutServerLoad } from './$types';
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { API_BASE_URL } from '$lib/config';
 
-export const load: LayoutServerLoad = async ({ locals: { session, user, supabase } }) => {
-  // Require auth
-  if (!session || !user) {
-    throw redirect(307, '/auth?next=/admin');
-  }
-
-  // Check admin status via backend
+/** Asks the backend. Null means that it gave no clear answer. */
+async function isAdmin(accessToken: string): Promise<boolean | null> {
   try {
-    const { data: { session: s } } = await supabase.auth.getSession();
-    const token = s?.access_token?.trim();
-    const headers = new Headers();
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-
-    const resp = await fetch(`${API_BASE_URL}/api/admin/whoami`, { headers, method: 'GET' });
-    if (resp.status === 403) {
-      throw redirect(307, '/auth?next=/admin');
-    }
-    if (!resp.ok) {
-      // Treat non-OK as not authorized for safety
-      throw redirect(307, '/auth?next=/admin');
-    }
-    const json = await resp.json().catch(() => ({ is_admin: false }));
-    if (!json?.is_admin) {
-      throw redirect(307, '/auth?next=/admin');
-    }
+    const resp = await fetch(`${API_BASE_URL}/api/admin/whoami`, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (resp.status === 403) return false;
+    const answer = resp.ok ? (await resp.json())?.is_admin : null;
+    if (typeof answer === 'boolean') return answer;
+    console.error('Admin check gave no clear answer, status', resp.status);
   } catch (e) {
-    // On any error, redirect to auth
-    throw redirect(307, '/auth?next=/admin');
+    console.error('Admin check failed:', e);
   }
+  return null;
+}
 
-  return { };
+export const load: LayoutServerLoad = async ({ url, locals: { session, user } }) => {
+  void url.pathname; // Reading it makes SvelteKit run this check again on each admin page
+
+  if (!session || !user) redirect(307, '/auth?next=/admin');
+
+  // Not a redirect to login: that page sends a signed-in reader straight back here
+  const admin = await isAdmin(session.access_token);
+  if (admin === null) error(503, 'Could not check whether you are an admin. Please try again.');
+  if (!admin) error(403, 'This page is for admins only');
+
+  return {};
 };
-
-

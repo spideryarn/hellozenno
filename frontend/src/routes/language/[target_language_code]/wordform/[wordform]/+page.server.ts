@@ -1,4 +1,4 @@
-import { error, redirect } from "@sveltejs/kit";
+import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { getWordformWithSearch } from "$lib/api";
 import type { SearchResult } from "$lib/types";
@@ -81,11 +81,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         } else if (apiResult && apiResult.status === "redirect") {
             // Should redirect to another wordform
             // This is now only used as a fallback
-            if (import.meta.env.DEV) console.log(`[Wordform Page Server] Redirecting to: ${apiResult.data.redirect_to}`);
+            if (!apiResult.data?.wordform) throw error(500, "The API named no word to go to");
+            if (import.meta.env.DEV) console.log(`[Wordform Page Server] Redirecting to: ${apiResult.data.wordform}`);
             throw redirect(
                 302,
                 `/language/${target_language_code}/wordform/${
-                    encodeURIComponent(apiResult.data.redirect_to)
+                    encodeURIComponent(apiResult.data.wordform)
                 }`,
             );
         } else if (apiResult && apiResult.status === "invalid") {
@@ -109,23 +110,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             };
         }
     } catch (err: any) {
+        if (isRedirect(err) || isHttpError(err)) throw err;
+
         console.error(
             `[Wordform Page Server] Error during load for wordform "${wordform}":`,
             err
         );
-        // Check if err is a SvelteKit redirect object (thrown by `redirect()`)
-        // SvelteKit's redirect throws an error-like object with status and location
-        if (err && typeof err.status === 'number' && typeof err.location === 'string') {
-            // This is a SvelteKit redirect, pass it through
-            throw err;
-        }
-        
-        // Keep existing check for native Response objects (though less likely here now)
-        if (err instanceof Response && err.status === 302) {
-            // This is our redirect, pass it through
-            if (import.meta.env.DEV) console.log(`[Wordform Page Server] Propagating redirect for "${wordform}".`);
-            throw err;
-        }
 
         console.error(
             `[Wordform Page Server] Unhandled error for "${wordform}". Status: ${err?.status}, Message: ${err?.message}, Body: ${JSON.stringify(err?.body)}`

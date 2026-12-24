@@ -193,8 +193,7 @@ export interface SearchResultInvalid extends SearchResultBase {
 export interface SearchResultRedirect extends SearchResultBase {
     status: 'redirect';
     data: {
-        redirect_to?: string;
-        wordform?: string;
+        wordform: string;
     };
 }
 
