@@ -1,4 +1,5 @@
 from peewee import fn
+from slugify import slugify
 from config import (
     SOURCE_EXTENSIONS,
 )
@@ -37,10 +38,41 @@ def lock_sourcedir(sourcedir: Sourcedir) -> Sourcedir:
     )
 
 
+def lock_sourcefile(sourcefile: Sourcefile) -> Sourcefile:
+    """Lock a file for the rest of the transaction, and get it as it is now.
+
+    Lock the folder that it will be in first. Raises DoesNotExist if the file has been deleted or
+    moved since it was looked up.
+    """
+    return (
+        Sourcefile.select_metadata()
+        .where(
+            Sourcefile.id == sourcefile.id,  # type: ignore
+            Sourcefile.sourcedir == sourcefile.sourcedir_id,  # type: ignore
+        )
+        .for_update()
+        .get()
+    )
+
+
 def add_sourcefile(sourcedir: Sourcedir, **values) -> Sourcefile:
     """Create a file in a folder that is still there, and still in the same language."""
     with Sourcedir._meta.database.atomic():  # type: ignore
         return Sourcefile.create(sourcedir=lock_sourcedir(sourcedir), **values)
+
+
+def name_is_taken(sourcedir: Sourcedir, filename: str, sourcefile=None) -> bool:
+    """Whether a file in this folder, other than `sourcefile`, has this name or its address.
+
+    Lock the folder first, so that the answer stays true until the name is used.
+    """
+    query = Sourcefile.select().where(
+        Sourcefile.sourcedir == sourcedir,
+        (Sourcefile.filename == filename) | (Sourcefile.slug == slugify(filename)),
+    )
+    if sourcefile is not None:
+        query = query.where(Sourcefile.id != sourcefile.id)
+    return query.exists()
 
 
 def _get_navigation_info(sourcedir: Sourcedir, sourcefile_slug: str) -> dict:

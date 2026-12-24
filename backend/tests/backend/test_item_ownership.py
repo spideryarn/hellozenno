@@ -6,6 +6,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from unittest.mock import Mock
 from uuid import uuid4
 
 import psycopg2
@@ -22,6 +23,7 @@ from db_models import (
     Profile,
     Sentence,
     SentenceLemma,
+    Sourcedir,
     Sourcefile,
     SourcefilePhrase,
     SourcefileWordform,
@@ -654,6 +656,21 @@ def test_filling_in_the_same_entry_at_once(fixture_for_testing_db):
     assert (saved["etymology"], saved["usage_notes"]) == ("first", "second")
 
 
+def is_locked(folder):
+    """Whether another connection would have to wait to add a file to this folder."""
+    connection = psycopg2.connect(DATABASE_URL.get_secret_value())
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT 1 FROM sourcedir WHERE id = %s FOR UPDATE NOWAIT", (folder.id,)
+            )
+    except psycopg2.errors.LockNotAvailable:
+        return True
+    finally:
+        connection.close()
+    return False
+
+
 def somebody_is_waiting():
     """Whether another connection is held up by a lock within a few seconds."""
     connection = psycopg2.connect(DATABASE_URL.get_secret_value())
@@ -820,6 +837,169 @@ def test_only_a_deadlock_is_tried_again_and_only_twice(
         Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Ένα"))
     assert len(attempts) == tries
     assert row(lemma) == before
+
+
+def test_a_learn_sentence_survives_a_deadlock(items, monkeypatch):
+    link = SentenceLemma.get_or_create
+    attempts = []
+
+    def stopped_at_the_second(**kwargs):
+        attempts.append(1)
+        if len(attempts) == 2:
+            raise OperationalError(DeadlockDetected(), "stopped")
+        return link(**kwargs)
+
+    monkeypatch.setattr(SentenceLemma, "get_or_create", stopped_at_the_second)
+    lemmas = [items["lemma"].lemma, "άλλο"]
+    sentence, _ = generate_sentence("el", "Άλφα", "Alpha", lemmas)
+    assert sorted(sentence.lemma_words) == sorted(lemmas)
+    assert Sentence.select().where(Sentence.sentence == "Άλφα").count() == 1
+
+
+@pytest.mark.parametrize("new_text", ["Γεια σου", "Γεια σου!"])
+def test_a_sentence_cannot_be_renamed_to_an_existing_one(
+    client, items, sign_in, new_text
+):
+    sign_in(is_admin=True)
+    Sentence.create(target_language_code="el", sentence="Γεια σου", translation="Hi")
+    before = row(items["sentence"])
+    response = client.put(
+        f"/api/lang/sentence/el/{items['sentence'].slug}/rename",
+        json={"new_text": new_text},
+    )
+    assert response.status_code == 409
+    assert "already" in response.get_json()["error"]
+    assert row(items["sentence"]) == before
+
+
+@pytest.mark.parametrize("action", ["rename", "move"])
+def test_a_file_cannot_take_the_address_of_another(client, items, sign_in, action):
+    sign_in(is_admin=True)
+    file, folder = items["sourcefile"], items["sourcedir"]
+    target = folder if action == "rename" else items["empty_dir"]
+    Sourcefile.update(filename="ciao.txt", slug="ciao-txt").where(
+        Sourcefile.id == file.id
+    ).execute()
+    taken = "other.txt" if action == "rename" else "ciao!.txt"
+    create_test_sourcefile(Sourcefile._meta.database, target, filename=taken)
+    before = row(file)
+    url = f"/api/lang/sourcefile/el/{folder.slug}/ciao-txt"
+    if action == "rename":
+        response = client.put(f"{url}/rename", json={"new_name": "other!.txt"})
+    else:
+        response = client.put(
+            f"{url}/move", json={"new_sourcedir_slug": target.slug}
+        )
+    assert response.status_code == 409
+    assert row(file) == before
+
+
+def test_the_folder_is_locked_while_a_file_is_renamed(
+    client, items, sign_in, monkeypatch
+):
+    sign_in(is_admin=True)
+    blocked = []
+
+    def check(*args):
+        blocked.append(is_locked(items["sourcedir"]))
+        return False
+
+    monkeypatch.setattr(sourcefile_api, "name_is_taken", check)
+    response = call(client, sourcefile_api.rename_sourcefile_api, items)
+    assert response.status_code == 200
+    assert blocked == [True]
+
+
+@pytest.mark.parametrize("meanwhile", ["moved", "renamed"])
+def test_a_file_that_somebody_else_has_just_changed(
+    client, items, sign_in, monkeypatch, meanwhile
+):
+    """A rename must not take a name in the new folder, which nobody has locked for it."""
+    sign_in(is_admin=True)
+    file, folder, target = items["sourcefile"], items["sourcedir"], items["empty_dir"]
+    lock = sourcefile_api.lock_sourcedir
+
+    def change_first(sourcedir):
+        with psycopg2.connect(DATABASE_URL.get_secret_value()) as other, other.cursor() as c:
+            if meanwhile == "moved":
+                c.execute("UPDATE sourcefile SET sourcedir_id = %s", (target.id,))
+            else:
+                c.execute("UPDATE sourcefile SET filename = 'new.txt', slug = 'new-txt'")
+        return lock(sourcedir)
+
+    monkeypatch.setattr(sourcefile_api, "lock_sourcedir", change_first)
+    before = row(file)
+    url = f"/api/lang/sourcefile/el/{folder.slug}/{file.slug}"
+    if meanwhile == "moved":
+        response = client.put(f"{url}/rename", json={"new_name": "mine"})
+        assert response.status_code == 404
+        assert row(file) == {**before, "sourcedir": target.id}
+    else:
+        response = client.put(f"{url}/move", json={"new_sourcedir_slug": target.slug})
+        assert response.status_code == 200
+        assert response.get_json()["new_sourcefile_slug"] == "new-txt"
+        assert (row(file)["slug"], row(file)["sourcedir"]) == ("new-txt", target.id)
+
+
+def test_a_rename_locks_the_files_own_folder(client, items, sign_in, monkeypatch):
+    """Even if another folder has just been given that folder's old address."""
+    sign_in(is_admin=True)
+    folder, other = items["sourcedir"], items["empty_dir"]
+    url = f"/api/lang/sourcefile/el/{folder.slug}/{items['sourcefile'].slug}/rename"
+    find, blocked = sourcefile_api._get_sourcefile_entry, []
+
+    def find_then_swap(*args, **kwargs):
+        found = find(*args, **kwargs)
+        Sourcedir.update(slug="renamed").where(Sourcedir.id == folder.id).execute()
+        Sourcedir.update(slug=folder.slug).where(Sourcedir.id == other.id).execute()
+        return found
+
+    def check(*args):
+        blocked.append(is_locked(folder))
+        return False
+
+    monkeypatch.setattr(sourcefile_api, "_get_sourcefile_entry", find_then_swap)
+    monkeypatch.setattr(sourcefile_api, "name_is_taken", check)
+    assert client.put(url, json={"new_name": "mine"}).status_code == 200
+    assert blocked == [True]
+
+
+def test_a_generated_file_gets_a_free_address(client, items, sign_in, monkeypatch):
+    """The name is chosen while its folder is locked, or the paid text could be lost."""
+    sign_in()
+    folder, generate = items["empty_dir"], sourcefile_api.gen_sf
+    now = datetime(2026, 1, 2, 3, 4, 5)
+    monkeypatch.setattr(sourcefile_api, "datetime", Mock(now=lambda: now))
+    for taken in ("Ciao!.txt", "Ciao [260102_030405].txt"):
+        create_test_sourcefile(Sourcefile._meta.database, folder, filename=taken)
+    monkeypatch.setattr(generate, "get_or_create_ai_sourcedir", lambda *args: folder)
+    monkeypatch.setattr(generate, "generate_content", lambda **kwargs: ("Γεια", []))
+    name_is_taken, blocked = sourcefile_api.name_is_taken, []
+
+    def check(*args):
+        blocked.append(is_locked(folder))
+        return name_is_taken(*args)
+
+    monkeypatch.setattr(sourcefile_api, "name_is_taken", check)
+    response = client.post(
+        "/api/lang/sourcefile/el/generate",
+        json={"title": "Ciao", "language_level": "B1", "sourcedir_path": folder.path},
+    )
+    assert response.status_code == 200, response.data
+    assert blocked and all(blocked)
+    generated = Sourcefile.get(Sourcefile.text_target == "Γεια")
+    assert generated.filename == "Ciao [260102_030405] 2.txt"
+
+
+def test_a_file_can_be_renamed_to_a_name_with_its_own_address(client, items, sign_in):
+    sign_in(is_admin=True)
+    Sourcefile.update(filename="ciao.txt", slug="ciao-txt").execute()
+    response = client.put(
+        f"/api/lang/sourcefile/el/{items['sourcedir'].slug}/ciao-txt/rename",
+        json={"new_name": "ciao!.txt"},
+    )
+    assert response.status_code == 200
+    assert row(items["sourcefile"])["filename"] == "ciao!.txt"
 
 
 @pytest.mark.parametrize("batch", ["process_individual", "learn"])
