@@ -5,15 +5,15 @@ import os
 import logging
 from pathlib import Path
 import sys
-from peewee_migrate import Router
 from utils.db_connection import get_db_config
+from utils.migration_router import ReplaySafeRouter
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("peewee_migrate")
 
 # Initialize router with database from db_connection
-router = Router(get_db_config(), migrate_dir="migrations")
+router = ReplaySafeRouter(get_db_config(), migrate_dir="migrations")
 
 def list_migrations():
     """Return lists of done and pending migrations."""
