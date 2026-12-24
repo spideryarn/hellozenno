@@ -206,7 +206,7 @@
               <div class="col-12 mb-2">
                 <div class="feature-item">
                   <i class="ph-fill ph-brain me-2 text-primary-green"></i>
-                  <span class="feature-text">Powered by <a href="https://claude.ai/">Claude Sonnet 3.7 AI</a><span>
+                  <span class="feature-text">Powered by <a href="https://claude.ai/">Claude Sonnet AI</a><span>
                 </div>
               </div>
             </div>
