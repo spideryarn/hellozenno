@@ -22,13 +22,15 @@ sys.path.insert(0, str(BACKEND))
 
 from functools import partial
 
-from gjdutils.llms_claude import call_claude_gpt
 from loguru import logger
 
 from config import CLAUDE_MODEL_NAME, ELEVENLABS_MODEL, ELEVENLABS_VOICE_POOL
 from utils import audio_utils
 from utils.exceptions import SpeechGenerationError
 from utils.vocab_llm_utils import anthropic_client
+
+# Last, because it needs utils to have loaded the keys
+from gjdutils.llms_claude import call_claude_gpt
 
 logger.remove()  # we print each failure ourselves
 
