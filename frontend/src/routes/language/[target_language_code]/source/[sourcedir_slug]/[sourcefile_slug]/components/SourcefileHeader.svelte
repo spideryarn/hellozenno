@@ -21,6 +21,7 @@
   import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
   import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
+  import FailedWords from '$lib/components/FailedWords.svelte';
   import { SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
   import { derived, writable } from 'svelte/store';
   import { page } from '$app/stores';
@@ -89,6 +90,8 @@
       ...$state,
       isProcessing: false,
       error: null,
+      failedWords: [],
+      untriedWords: 0,
       description: '',
       progress: 0,
       totalSteps: 0
@@ -318,7 +321,7 @@
           dispatchProcessingComplete($myProcessingState.processedSourcefileData);
           
           // Show success notification briefly (only for the last batch)
-          if (pendingRuns === 0) {
+          if (pendingRuns === 0 && $myProcessingState.failedWords.length === 0) {
             // Clear any existing timeout
             if (successNotificationTimeout) {
               clearTimeout(successNotificationTimeout);
@@ -652,6 +655,10 @@
           <!-- Use {@html} to allow rendered HTML links in error messages -->
           <span class="error-message">{@html $myProcessingState.error}</span>
         {/if}
+        <FailedWords
+          failedWords={$myProcessingState.failedWords}
+          untriedWords={$myProcessingState.untriedWords}
+        />
       {:else}
         <div class="process-controls login-prompt">
           <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}`} class="button is-light">
