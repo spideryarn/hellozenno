@@ -119,7 +119,7 @@ If Vercel refuses because of the commit's author, that is because GitHub makes t
 
 ## Rollback
 
-Each part can be rolled back alone, and any mix works.
+Each part can be rolled back alone. Before rolling back the API, check that the old code works with the migrations that ran. It works with 050, which changes nothing for the API.
 
 **Frontend or API:** use the commands that `release.sh` printed. They are also at the end of its log. Vercel may ask you to confirm; `--yes` answers that.
 
