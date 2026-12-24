@@ -9,15 +9,16 @@ See also:
 ## Current model
 
 `config.CLAUDE_MODEL_NAME` (in `backend/config.py`) is the single place the model
-is set. It is currently `claude-sonnet-5`.
+is set. It is currently `claude-sonnet-5-6`, which retires no sooner than
+2027-12-21.
 
 Every LLM call goes through `utils.vocab_llm_utils.generate_gpt_from_template`,
 a thin wrapper around gjdutils' function that injects `CLAUDE_MODEL_NAME`. To
 change models, edit that one constant. To override for a single call, pass
 `model=` explicitly.
 
-Model IDs from the 4.6 generation onwards (`claude-sonnet-5`, `claude-opus-5`,
-`claude-haiku-4-5`) are pinned snapshots - they never silently roll to a
+Anthropic has no "latest" name. Model IDs from the 4.6 generation onwards
+(`claude-sonnet-5-6`, `claude-opus-5-6`) are pinned snapshots - they never silently roll to a
 different model - so it is safe to hardcode them.
 
 ## When a model gets retired
@@ -52,8 +53,8 @@ Anthropic's deprecation schedule: https://platform.claude.com/docs/en/about-clau
 
 Newer models are not always drop-in. When moving to a current model, check:
 
-- **`temperature` / `top_p` / `top_k` are rejected** on Sonnet 5, Opus 5 and the
-  4.7+ family - HTTP 400 from the API, or a `TypeError` from the SDK itself on
+- **`temperature` / `top_p` / `top_k` are rejected** on Sonnet 5 and later, Opus 5
+  and the 4.7+ family - HTTP 400 from the API, or a `TypeError` from the SDK itself on
   anthropic 1.x, which removed the parameter. gjdutils therefore omits the
   keyword entirely unless it is explicitly set, rather than passing `NOT_GIVEN`.
 - **`response.content[0]` is often a `thinking` block, not the answer.** Current
@@ -66,8 +67,13 @@ Newer models are not always drop-in. When moving to a current model, check:
   `max_tokens` is 16384 to leave headroom.
 - **`stop_reason: "refusal"` arrives as HTTP 200**, not an exception. gjdutils
   raises on it rather than reading a missing content block.
+- **Newer models take prompts more literally.** Sonnet 5.6 answered `Use "\n\n" to
+  separate paragraphs` with a typed backslash and n. Compare the old and new models
+  on real calls, and read the text itself, not just whether the JSON parses.
+- **The default effort is `medium` on Sonnet 5.6** (`high` on Sonnet 5), and gjdutils
+  can't set it. Medium did as well on our templates, and faster.
 
-The handling for all four lives in `gjdutils/src/gjdutils/llms_claude.py`
+The handling for the first four lives in `gjdutils/src/gjdutils/llms_claude.py`
 (`call_claude_gpt`), not in this repo - see DEVOPS.md for how that reaches
 production.
 
