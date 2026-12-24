@@ -39,9 +39,11 @@ from views.sourcedir_api import sourcedir_api_bp
 from views.sourcefile_api import sourcefile_api_bp
 from views.sentence_api import sentence_api_bp
 from views.learn_api import learn_api_bp
+from tests.mocks.audio_mocks import FakeElevenLabs
 from tests.mocks.search_mocks import mock_quick_search_for_wordform
 from utils.db_connection import init_db
 from views.flashcard_views import flashcard_views_bp
+from utils.migration_router import ReplaySafeRouter
 from utils.env_config import (
     DATABASE_URL,
     is_testing,
@@ -51,6 +53,8 @@ from utils.env_config import (
 # silently, and because the fixture below binds everything in this list itself,
 # the suite stays green while the app leaves the missing model unbound.
 MODELS = get_models()
+
+MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -114,9 +118,11 @@ def fixture_for_testing_db():
         # If running on an engine without schema support, ignore
         pass
 
-    # Drop tables if they exist and recreate them to ensure schema is up-to-date
-    database.drop_tables(MODELS, safe=True, cascade=True)
-    database.create_tables(MODELS)
+    # Build the tables from the migrations, as production does. Building them from the models would
+    # hide any difference between the two, which is how saving lemma audio stayed broken unnoticed.
+    for table in database.get_tables():
+        database.execute_sql(f'DROP TABLE IF EXISTS "{table}" CASCADE')
+    ReplaySafeRouter(database, migrate_dir=str(MIGRATIONS_DIR)).run()
 
     # Ensure a dummy auth user exists matching the test g.user_id used in fixtures
     try:
@@ -264,35 +270,11 @@ def bypass_api_auth(monkeypatch, client):
 
 
 @pytest.fixture(autouse=True)
-def mock_tts_autouse(monkeypatch):
-    """Mock ElevenLabs TTS globally so tests never hit the network."""
-
-    def _fake_outloud(*args, **kwargs):
-        mp3_filen = kwargs.get("mp3_filen")
-        if mp3_filen:
-            with open(mp3_filen, "wb") as f:
-                f.write(b"fake mp3 data")
-
-    monkeypatch.setattr(
-        "gjdutils.outloud_text_to_speech.outloud_elevenlabs", _fake_outloud
-    )
-
-    # Also patch the local import in utils.audio_utils
-    try:
-        from utils import audio_utils as _au  # noqa: F401
-
-        monkeypatch.setattr("utils.audio_utils.outloud_elevenlabs", _fake_outloud)
-    except Exception:
-        # If import fails during collection, skip secondary patch
-        pass
-
-    # Also patch direct import used in views.sourcefile_api
-    try:
-        from views import sourcefile_api as _sfa  # noqa: F401
-
-        monkeypatch.setattr("views.sourcefile_api.outloud_elevenlabs", _fake_outloud)
-    except Exception:
-        pass
+def elevenlabs(monkeypatch):
+    """Fake ElevenLabs' server, so that tests never use the network or our credit."""
+    fake = FakeElevenLabs()
+    monkeypatch.setattr("utils.audio_utils._elevenlabs_client", fake.client)
+    return fake
 
 
 @pytest.fixture(autouse=True)

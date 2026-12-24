@@ -1,7 +1,9 @@
 # Plan: Learn Audio Reliability Fixes
 
 **Date:** 2026-01-03
-**Status:** Draft
+**Status:** Stages 1, 1b, 2 and 3 landed in January 2026. Stage 4 (a smaller connection pool) didn't,
+though the time a request waits for a connection was cut from 30 to 5 seconds. Stage 1's code in
+`gjdutils` is no longer used: `backend/utils/audio_utils.py` calls ElevenLabs itself.
 
 ## Overview
 

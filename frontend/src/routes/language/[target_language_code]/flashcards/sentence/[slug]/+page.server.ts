@@ -31,6 +31,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
                 slug: slug,
             },
             options: { method: "GET" },
+            timeoutMs: 45000, // Longer than the API waits (30s) for a recording to be made
             searchParams: {
                 ...(sourcefile ? { sourcefile } : {}),
                 ...(sourcedir ? { sourcedir } : {}),

@@ -1,28 +1,49 @@
-import pytest
+"""Mocks for audio services."""
 
-
+import json
 from unittest.mock import Mock, patch
 
+import httpx
+import pytest
+from elevenlabs.client import ElevenLabs
 
-@pytest.fixture
-def mock_elevenlabs():
-    """Mock ElevenLabs API calls."""
-    with patch("utils.audio_utils.outloud_elevenlabs") as mock:
+from config import ELEVENLABS_VOICE_POOL
 
-        def fake_generate_audio(text, api_key, mp3_filen, bot_name=None, **kwargs):
-            # Write some fake audio data to the file
-            with open(mp3_filen, "wb") as f:
-                f.write(b"fake mp3 data")
-
-        mock.side_effect = fake_generate_audio
-        yield mock
+FAKE_MP3 = b"fake mp3 data"
 
 
-@pytest.fixture
-def mock_play_mp3():
-    """Mock MP3 playback."""
-    with patch("utils.audio_utils.play_mp3") as mock:
-        yield mock
+class FakeElevenLabs:
+    """Stands in for ElevenLabs' server, not for its SDK or our own code, so that a test fails if
+    we call the SDK in a way that the installed version doesn't accept.
+    """
+
+    def __init__(self):
+        self.requests: list[dict] = []
+        self.audio = FAKE_MP3
+        self.voices = set(ELEVENLABS_VOICE_POOL.values())
+        # Refuse every request after this many
+        self.credit: int | None = None
+
+    def client(self) -> ElevenLabs:
+        transport = httpx.MockTransport(self._respond)
+        return ElevenLabs(
+            api_key="test", httpx_client=httpx.Client(transport=transport)
+        )
+
+    def _respond(self, request: httpx.Request) -> httpx.Response:
+        prefix, _, voice_id = request.url.path.rpartition("/")
+        assert (request.method, prefix) == ("POST", "/v1/text-to-speech")
+        self.requests.append({"voice_id": voice_id, **json.loads(request.content)})
+        if voice_id not in self.voices:
+            return self._refuse(404, "voice_not_found")
+        if self.credit is not None and len(self.requests) > self.credit:
+            return self._refuse(401, "quota_exceeded")
+        return httpx.Response(200, content=self.audio)
+
+    @staticmethod
+    def _refuse(status_code: int, code: str) -> httpx.Response:
+        detail = {"status": code, "message": "private {detail} of the account"}
+        return httpx.Response(status_code, json={"detail": detail})
 
 
 @pytest.fixture
