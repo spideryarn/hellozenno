@@ -20,6 +20,7 @@ from config import (
     SPEECH_BY_LANGUAGE,
     SUPPORTED_LANGUAGES,
     Speech,
+    TRANSCRIPTION_MODEL,
 )
 from db_models import Lemma, LemmaAudio, Sentence, SentenceAudio
 from utils.env_config import ELEVENLABS_API_KEY, OPENAI_API_KEY
@@ -31,9 +32,6 @@ from utils.exceptions import (
 
 # Initialize OpenAI client
 client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
-
-# End dates: https://developers.openai.com/api/docs/deprecations
-TRANSCRIPTION_MODEL = "gpt-transcribe"
 
 
 def validate_audio_file(file_path: Path) -> tuple[bool, Optional[str]]:
