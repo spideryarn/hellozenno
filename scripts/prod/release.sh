@@ -50,18 +50,12 @@ RECORD="$OUT_DIR/live_before_$(git rev-parse --short HEAD).txt"
 
 echo "Output is also saved in $RELEASE_LOG"
 
-# Killing the command that started this may leave this part running, so never run two at once
-LOCK="$OUT_DIR/release_running.pid"
-take_lock() {
-    (set -o noclobber; echo $$ > "$LOCK") 2>/dev/null # fails if the file is there
-}
-if ! take_lock; then
-    if kill -0 "$(cat "$LOCK")" 2>/dev/null; then
-        echo_error "A release is still running, as process $(cat "$LOCK"). Follow its log in $OUT_DIR"
-        exit 1
-    fi
-    rm -f "$LOCK" # left by one that was killed
-    take_lock || { echo_error "Another release has just started"; exit 1; }
+# Killing the command that started this may leave this part running, so never run two at once. This
+# script and everything it starts keep file 9 open, and the lock lasts until all of them have ended.
+exec 9>> "$OUT_DIR/release.lock"
+if ! python -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null; then
+    echo_error "Another release is still running. Follow the newest release_....log in $OUT_DIR"
+    exit 1
 fi
 step "1 of 4: Checking this checkout, and what is live now"
 ./scripts/prod/check_ready.sh
