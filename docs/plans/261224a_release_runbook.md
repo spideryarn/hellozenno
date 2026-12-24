@@ -66,7 +66,7 @@ BACKUP_DIR=~/dev/hellozenno/backup ~/dev/hellozenno-release/scripts/prod/release
 ```
 
 1. It checks the checkout, and that Vercel is logged in, and records the two live deployments.
-2. It runs `deploy.sh`, which checks the paid services, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Before any of that, it builds the frontend and opens a text and a sentence as Vercel would. Vercel's own build does so too. Each part is built first, and only then given the live address. Then it is checked at once: the API's health, or the site's pages, including a text, a sentence and the lists. If that fails twice, the version from before is put back. It stops at the first failure.
+2. It runs `deploy.sh`, which checks the paid services, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. Before any of that, it builds the frontend and opens a text and a sentence as Vercel would. Vercel's own build does so too. Each part is built first, and only then given the live address. Then it is checked at once: the API's health, or the site's pages, including a text, a sentence and the lists. If that keeps failing, the version from before is put back. It stops at the first failure.
 3. It checks the live site. This reads only, and costs nothing.
 4. However it ends, it prints the commands to roll back, and which parts are new.
 

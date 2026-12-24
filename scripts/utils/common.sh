@@ -81,8 +81,8 @@ wait_until_live() {
 }
 
 # Gives a site's address to a deployment that was made with --skip-domain, waits until it has it, then
-# runs a check. If that fails twice, puts the version from before back. Always fails unless the new one
-# is live and passed.
+# runs a check. If that fails, puts the version from before back. Always fails unless the new one is
+# live and passed. The check should try again by itself, as one failure may mean nothing.
 #
 # Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
 #   go_live <what vercel printed> <the site's address> <command that checks it>, in the part's folder
@@ -111,11 +111,6 @@ go_live() {
     fi
     echo_success "$new is live at $address"
 
-    if "$@"; then
-        return 0
-    fi
-    echo_warning "It failed its check. Trying once more..."
-    sleep 10
     if "$@"; then
         return 0
     fi

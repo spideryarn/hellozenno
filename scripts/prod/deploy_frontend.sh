@@ -112,7 +112,13 @@ else
     DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
     
-    go_live "$DEPLOY_OUTPUT" https://www.hellozenno.com python ../scripts/prod/check_live_site.py --pages-only
+    pages_open() {
+        python ../scripts/prod/check_live_site.py --pages-only && return 0
+        echo_warning "Trying once more..."
+        sleep 10
+        python ../scripts/prod/check_live_site.py --pages-only
+    }
+    go_live "$DEPLOY_OUTPUT" https://www.hellozenno.com pages_open
 
     echo_success "Frontend production deployment completed!"
 fi 
