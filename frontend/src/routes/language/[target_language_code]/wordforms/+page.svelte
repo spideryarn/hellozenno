@@ -5,11 +5,13 @@
     import { SITE_NAME } from '$lib/config';
     import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
     import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { browser } from '$app/environment';
     import { onMount } from 'svelte';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
+    import { trackPresence } from '$lib/still-here';
 
     // Define a type for the wordform row data
     interface WordformRow {
@@ -21,6 +23,7 @@
       created_by_id: string;
     }
 
+    const ifStillHere = trackPresence();
     export let data: PageData;
     
     // Destructure data for easier access
@@ -63,10 +66,10 @@
             options: { method: 'POST' }
           });
           
-          window.location.reload();
+          ifStillHere(() => window.location.reload());
         } catch (error: any) {
           console.error('Error deleting wordform (DataGrid):', error);
-          alert(`Failed to delete wordform: ${error.message || 'Unknown error'}. Please try again.`);
+          ifStillHere(() => alert(`Failed to delete wordform: ${error.message || 'Unknown error'}. Please try again.`));
         }
       }
     }
@@ -95,6 +98,7 @@
         component: RowDeleteButton,
         componentProps: (row: WordformRow) => ({
           label: 'Delete wordform',
+          allowed: canChange(row.created_by_id, data),
           onDelete: () => handleDeleteWordform(row.wordform)
         })
       }

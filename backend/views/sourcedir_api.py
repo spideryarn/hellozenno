@@ -24,6 +24,7 @@ from config import (
 from db_models import Sourcedir, Sourcefile
 from utils.lang_utils import VALID_target_language_codeS
 from utils.sourcedir_utils import (
+    add_sourcefile,
     _get_sourcedir_entry,
     allowed_file,
     get_sourcedirs_for_language,
@@ -31,7 +32,7 @@ from utils.sourcedir_utils import (
 )
 from loguru import logger
 from utils.sourcefile_utils import process_uploaded_file
-from utils.auth_utils import api_auth_required
+from utils.auth_utils import api_auth_required, may_change, not_yours_response
 from utils.error_utils import safe_error_message
 from utils.cache_utils import cache_publicly
 
@@ -52,6 +53,11 @@ def create_sourcedir_api(target_language_code: str):
     path = data["path"].strip()
     if not path:
         return jsonify({"error": "Path cannot be empty"}), 400
+    if not slugify(path):
+        return (
+            jsonify({"error": "The name needs at least one letter or number"}),
+            400,
+        )
 
     # Check if sourcedir already exists for this language
     if (
@@ -100,20 +106,31 @@ def create_sourcedir_api(target_language_code: str):
 def delete_sourcedir_api(target_language_code: str, sourcedir_slug: str):
     """Delete a source directory if it's empty."""
     try:
-        sourcedir_entry = Sourcedir.get(
-            Sourcedir.slug == sourcedir_slug,
-            Sourcedir.target_language_code == target_language_code,
-        )
-
-        # Check if the sourcedir has any sourcefiles
-        if Sourcefile.select().where(Sourcefile.sourcedir == sourcedir_entry).exists():
-            return (
-                jsonify({"error": "Cannot delete directory that contains files"}),
-                400,
+        with Sourcedir._meta.database.atomic():  # type: ignore
+            # Locked, so that nobody can add a file between the check and the delete
+            sourcedir_entry = (
+                Sourcedir.select()
+                .where(
+                    Sourcedir.slug == sourcedir_slug,
+                    Sourcedir.target_language_code == target_language_code,
+                )
+                .for_update()
+                .get()
             )
+            if not may_change(sourcedir_entry):
+                return not_yours_response()
 
-        # Delete the sourcedir
-        sourcedir_entry.delete_instance()
+            # Check if the sourcedir has any sourcefiles
+            if (
+                Sourcefile.select()
+                .where(Sourcefile.sourcedir == sourcedir_entry)
+                .exists()
+            ):
+                message = "Cannot delete directory that contains files"
+                return jsonify({"error": message, "message": message}), 400
+
+            # Delete the sourcedir
+            sourcedir_entry.delete_instance()
         return "", 204
 
     except DoesNotExist:
@@ -142,30 +159,51 @@ def update_sourcedir_language_api(target_language_code: str, sourcedir_slug: str
         if not new_target_language_code in VALID_target_language_codeS:
             return jsonify({"error": "Invalid language code"}), 400
 
-        # Get the sourcedir entry
-        sourcedir_entry = Sourcedir.get(
-            Sourcedir.slug == sourcedir_slug,
-            Sourcedir.target_language_code == target_language_code,
-        )
-
-        # Check if a sourcedir with the same path already exists for the new language
-        if (
-            Sourcedir.select()
-            .where(
-                Sourcedir.path == sourcedir_entry.path,
-                Sourcedir.target_language_code == new_target_language_code,
-                Sourcedir.id != sourcedir_entry.id,  # type: ignore
-            )
-            .exists()
-        ):
-            return (
-                jsonify({"error": "Directory already exists for the target language"}),
-                409,
+        with Sourcedir._meta.database.atomic():  # type: ignore
+            # Locked, so that nobody can add a file between the check and the change
+            sourcedir_entry = (
+                Sourcedir.select()
+                .where(
+                    Sourcedir.slug == sourcedir_slug,
+                    Sourcedir.target_language_code == target_language_code,
+                )
+                .for_update()
+                .get()
             )
 
-        # Update the language code
-        sourcedir_entry.target_language_code = new_target_language_code
-        sourcedir_entry.save()
+            if not may_change(sourcedir_entry):
+                return not_yours_response()
+
+            # Its files go to the new language too, so they have to be ours as well
+            if not all(
+                may_change(sourcefile)
+                for sourcefile in Sourcefile.select(Sourcefile.created_by).where(
+                    Sourcefile.sourcedir == sourcedir_entry
+                )
+            ):
+                return not_yours_response(
+                    "Other people have added files to this, "
+                    "so only an admin can change its language."
+                )
+
+            # Check if a sourcedir with the same path already exists for the new language
+            if (
+                Sourcedir.select()
+                .where(
+                    Sourcedir.path == sourcedir_entry.path,
+                    Sourcedir.target_language_code == new_target_language_code,
+                    Sourcedir.id != sourcedir_entry.id,  # type: ignore
+                )
+                .exists()
+            ):
+                return (
+                    jsonify({"error": "Directory already exists for the target language"}),
+                    409,
+                )
+
+            # Update the language code
+            sourcedir_entry.target_language_code = new_target_language_code
+            sourcedir_entry.save(only=["target_language_code", "updated_at"])
 
         return "", 204
 
@@ -189,12 +227,20 @@ def rename_sourcedir_api(target_language_code: str, sourcedir_slug: str):
         new_name = data["new_name"].strip()
         if not new_name:
             return jsonify({"error": "Invalid directory name"}), 400
+        if not slugify(new_name):
+            return (
+                jsonify({"error": "The name needs at least one letter or number"}),
+                400,
+            )
 
         # Get the sourcedir entry
         sourcedir_entry = Sourcedir.get(
             Sourcedir.slug == sourcedir_slug,
             Sourcedir.target_language_code == target_language_code,
         )
+
+        if not may_change(sourcedir_entry):
+            return not_yours_response()
 
         # Check if a sourcedir with the new name already exists for this language
         if (
@@ -211,7 +257,7 @@ def rename_sourcedir_api(target_language_code: str, sourcedir_slug: str):
         # Update both path and slug
         sourcedir_entry.path = new_name
         sourcedir_entry.slug = slugify(new_name)
-        sourcedir_entry.save()
+        sourcedir_entry.save(only=["path", "slug", "updated_at"])
 
         return jsonify({"new_name": new_name, "slug": sourcedir_entry.slug}), 200
 
@@ -334,8 +380,8 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
                     audio_data = None
                     text_target = ""  # Will be populated during processing
 
-                sourcefile = Sourcefile.create(
-                    sourcedir=sourcedir_entry,
+                sourcefile = add_sourcefile(
+                    sourcedir_entry,
                     filename=filename,
                     image_data=image_data,
                     audio_data=audio_data,
@@ -400,7 +446,7 @@ def update_sourcedir_description_api(target_language_code: str, sourcedir_slug: 
 
         # Update the description
         sourcedir_entry.description = description
-        sourcedir_entry.save()
+        sourcedir_entry.save(only=["description", "updated_at"])
 
         return "", 204  # No content response on success
 
@@ -487,6 +533,7 @@ def sourcefiles_for_sourcedir_api(target_language_code: str, sourcedir_slug: str
                 "slug": sourcedir_entry.slug,
                 "description": sourcedir_entry.description,
                 "target_language_code": sourcedir_entry.target_language_code,
+                "created_by_id": sourcedir_entry.created_by_id,
                 "created_at": (
                     sourcedir_entry.created_at.isoformat()
                     if sourcedir_entry.created_at

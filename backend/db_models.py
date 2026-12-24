@@ -10,12 +10,18 @@ from peewee import (
     JOIN,
     fn,
     DoesNotExist,
+    IntegrityError,
+    OperationalError,
     ForeignKeyField,
     DeferredForeignKey,
     UUIDField,
 )
 from playhouse.postgres_ext import JSONField
+from psycopg2.errors import DeadlockDetected
+import random
+import time
 from datetime import datetime
+from functools import wraps
 from typing import Optional
 from slugify import slugify
 
@@ -39,6 +45,38 @@ class AuthUser(Model):
         database = database
         table_name = "users"
         schema = "auth"
+
+
+def retry_after_deadlock(save):
+    """Run a whole transaction again if Postgres stops it to end a deadlock, up to three times.
+
+    Not for use inside another transaction, which would keep its locks.
+    """
+
+    @wraps(save)
+    def wrapped(*args, **kwargs):
+        for _ in range(2):
+            try:
+                return save(*args, **kwargs)
+            except OperationalError as e:
+                if not isinstance(getattr(e, "orig", None), DeadlockDetected):
+                    raise
+            time.sleep(random.uniform(0.05, 0.3))
+        return save(*args, **kwargs)
+
+    return wrapped
+
+
+def is_blank(field: str, value) -> bool:
+    """Whether a field of a word, phrase or sentence says nothing."""
+    if isinstance(value, str):
+        # "unknown" is also a real translation, so it's only a placeholder in these
+        if field in ("part_of_speech", "inflection_type", "register"):
+            value = value.replace("unknown", "")
+        return not value.strip()
+    if isinstance(value, list):
+        return all(is_blank(field, item) for item in value)
+    return value is None or value == {}
 
 
 class BaseModel(Model):
@@ -115,6 +153,45 @@ class BaseModel(Model):
                 # Create new record with combined lookup and updates
                 return cls.create(**lookup, **updates), True
 
+    @classmethod
+    def create_or_fill(cls, lookup: dict, values: dict):
+        """Create the entry, or fill in only what an existing one is missing.
+
+        For entries that everybody shares, so that processing one person's text doesn't replace
+        what is already there.
+
+        Returns:
+            Tuple of (instance, created)
+        """
+        with cls._meta.database.atomic():  # type: ignore
+            # Locked, so that two people filling it in at once don't undo each other
+            existing = (
+                cls.select()
+                .where(*(getattr(cls, field) == value for field, value in lookup.items()))
+                .for_update()
+            )
+            instance = existing.first()
+            if instance is None:
+                try:
+                    with cls._meta.database.atomic():  # type: ignore
+                        return cls.create(**lookup, **values), True
+                except IntegrityError:
+                    # Somebody else has just created it
+                    instance = existing.clone().first()
+                    if instance is None:
+                        raise
+            missing = [
+                field
+                for field, value in values.items()
+                if is_blank(field, getattr(instance, field))
+                and not is_blank(field, value)
+            ]
+            if missing:
+                for field in missing:
+                    setattr(instance, field, values[field])
+                instance.save(only=[*missing, "updated_at"])
+            return instance, False
+
 
 class Lemma(BaseModel):
     lemma = CharField()  # the dictionary form
@@ -146,6 +223,93 @@ class Lemma(BaseModel):
 
     class Meta:
         indexes = ((("lemma", "target_language_code"), True),)  # Unique index
+
+    # What a model writes. Its answers can have other keys, which mustn't be saved
+    GENERATED_FIELDS = (
+        "part_of_speech",
+        "translations",
+        "etymology",
+        "synonyms",
+        "antonyms",
+        "related_words_phrases_idioms",
+        "register",
+        "commonality",
+        "guessability",
+        "cultural_context",
+        "mnemonics",
+        "easily_confused_with",
+        "example_usage",
+        "language_level",
+    )
+
+    @classmethod
+    @retry_after_deadlock  # Or an answer that we paid for would be lost
+    def save_generated(
+        cls,
+        lemma: str,
+        target_language_code: str,
+        metadata: dict,
+        lemma_id: Optional[int] = None,
+    ) -> "Lemma":
+        """Finish a lemma's entry and examples with what a model wrote, unless it is complete.
+
+        Args:
+            lemma_id: The entry being finished, if there was one. If it has been deleted since,
+                this raises DoesNotExist rather than bringing it back.
+        """
+        values = {k: metadata[k] for k in cls.GENERATED_FIELDS if k in metadata}
+        with cls._meta.database.atomic():  # type: ignore
+            # Locked, so that only one of two answers arriving together is used
+            if lemma_id is None:
+                instance, _ = cls.create_or_fill(
+                    lookup={
+                        "lemma": lemma,
+                        "target_language_code": target_language_code,
+                    },
+                    values={},
+                )
+            else:
+                instance = cls.select().where(cls.id == lemma_id).for_update().get()
+            if instance.is_complete:
+                return instance
+            for field, value in values.items():
+                if is_blank(field, getattr(instance, field)):
+                    setattr(instance, field, value)
+            instance.is_complete = True
+            instance.save(only=[*values, "is_complete", "updated_at"])
+            instance._add_examples(metadata.get("example_usage") or [])
+        return instance
+
+    def _add_examples(self, examples: list[dict]):
+        translations = {
+            example["phrase"]: example["translation"]
+            for example in examples
+            if example.get("phrase") and example.get("translation")
+        }
+        sentences = {}
+        # In the order of their addresses, which have to be unique, so that two lemmas
+        # with the same examples can't each be waiting for the other
+        for phrase in sorted(translations, key=lambda phrase: (slugify(phrase), phrase)):
+            try:
+                # Without a source, to tell them from "learn" sentences
+                sentences[phrase], _ = Sentence.create_or_fill(
+                    lookup={
+                        "target_language_code": self.target_language_code,
+                        "sentence": phrase,
+                        "sourcefile_id": None,
+                        "sourcedir_id": None,
+                    },
+                    values={"translation": translations[phrase]},
+                )
+            except IntegrityError:
+                # A sentence differing only in punctuation or accents already has its address.
+                # One example fewer is better than losing the whole entry.
+                continue
+        for phrase in translations:
+            if phrase in sentences:
+                link = {"lemma": self, "sentence": sentences[phrase]}
+                LemmaExampleSentence.create_or_fill(lookup=link, values={})
+                SentenceLemma.create_or_fill(lookup=link, values={})
 
     @staticmethod
     def check_metadata_completeness(metadata: dict) -> bool:
@@ -355,6 +519,16 @@ class Wordform(BaseModel):
         return super().save(*args, **kwargs)
 
     @classmethod
+    def create_or_fill(cls, lookup: dict, values: dict):
+        import unicodedata
+
+        # As it is saved, or an existing entry wouldn't be found
+        if lookup.get("wordform"):
+            wordform = unicodedata.normalize("NFC", lookup["wordform"])
+            lookup = {**lookup, "wordform": wordform}
+        return super().create_or_fill(lookup, values)
+
+    @classmethod
     def get_or_create_from_metadata(
         cls,
         wordform: str,
@@ -375,36 +549,33 @@ class Wordform(BaseModel):
         """
         # If no lemma provided but metadata has lemma info, get/create the lemma
         if not lemma_entry and metadata.get("lemma"):
-            # Remove fields that are in lookup from metadata
-            lemma_metadata = metadata.copy()
-            lemma_lookup = {
-                "lemma": metadata["lemma"],
-                "target_language_code": target_language_code,
-            }
-            for key in lemma_lookup:
-                if key in lemma_metadata:
-                    del lemma_metadata[key]
-
-            lemma_entry, _ = Lemma.update_or_create(
-                lookup=lemma_lookup,
-                updates=lemma_metadata,
+            lemma_entry, _ = Lemma.create_or_fill(
+                lookup={
+                    "lemma": metadata["lemma"],
+                    "target_language_code": target_language_code,
+                },
+                values={
+                    k: metadata[k]
+                    for k in ("part_of_speech", "translations")
+                    if metadata.get(k)
+                },
             )
 
-        updates = {
+        values = {
             "lemma_entry": lemma_entry,
             "part_of_speech": metadata.get("part_of_speech"),
             "translations": metadata.get("translations", []),
             "inflection_type": metadata.get("inflection_type"),
             "possible_misspellings": metadata.get("possible_misspellings"),
-            "is_lemma": metadata.get("is_lemma", False),
+            "is_lemma": metadata.get("is_lemma", wordform == metadata.get("lemma")),
         }
 
-        return cls.update_or_create(
+        return cls.create_or_fill(
             lookup={
                 "wordform": wordform,
                 "target_language_code": target_language_code,
             },
-            updates=updates,
+            values=values,
         )
 
     def to_dict(self) -> dict:
@@ -1132,9 +1303,9 @@ class UserLemma(BaseModel):
         """
         try:
             user_lemma = cls.get(
-                user_id=user_id,
-                lemma=lemma,
-                ignored_dt__is_null=False,
+                cls.user_id == user_id,
+                cls.lemma == lemma,
+                cls.ignored_dt.is_null(False),
             )
             user_lemma.ignored_dt = None
             user_lemma.save()

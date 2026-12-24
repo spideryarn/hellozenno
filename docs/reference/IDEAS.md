@@ -104,4 +104,24 @@ Suggestion from Claude. A text is translated once, and processing it again keeps
 only way to get another is to upload the text again. A button like the one in 7 could replace just the translation,
 for the person who added the text or an admin.
 
+## 9. Small fixes for the next batch
+
+From Claude, 2026-12-24. None is a new fault.
+
+- **Say when a text wasn't made, even after the reader has left the page.** Refused uploads, typed texts and YouTube
+  links already do. Generating a text with AI (on a source's page and on the Generate page) and adding a web link
+  show the error only in their form, so a reader who has left may believe that it worked. The message should name the
+  text or link, and not reload or redirect the page the reader is on.
+- **The admin's list of users.** If the database query fails, `backend/views/admin_api.py` answers with an empty list
+  or a total of 0, so the page says "No data". It should answer with an error, which the page already shows. The order
+  also needs the user's id as a second key, or users with equal values can repeat or go missing between pages. And the
+  "Target Lang" heading can be clicked, but sorts by when users joined.
+- **Saving a description.** When it fails, the reader sees two alerts, from the page's header and from the editor.
+  One is enough.
+- **Starting a second text while the first is being sent.** The reader can close the box, open it again and begin
+  another. When the first is created, its page opens and the second draft is lost. The box shouldn't open again until
+  the first is done.
+- **A text that is too large.** Vercel refuses it with a 413 that isn't JSON, so the reader is told that we couldn't
+  confirm whether it was created. Check for 413 before reading the answer, and say that the text is too large.
+
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.

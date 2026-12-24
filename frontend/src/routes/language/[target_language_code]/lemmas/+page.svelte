@@ -5,11 +5,13 @@
   import { SITE_NAME } from '$lib/config';
   import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
   import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+  import { canChange } from '$lib/user-utils';
   import { apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
   import { onMount } from 'svelte';
   import { browser } from '$app/environment';
   import { Breadcrumbs, type BreadcrumbItem } from '$lib';
+  import { trackPresence } from '$lib/still-here';
 
   // Define a type for the lemma row data
   interface LemmaRow {
@@ -25,6 +27,7 @@
     created_by_id: string;
   }
 
+  const ifStillHere = trackPresence();
   export let data: PageData;
   
   // Destructure data for easier access
@@ -59,7 +62,7 @@
         return;
     }
 
-    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete all associated wordforms.`)) {
+    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete its wordforms and recordings.`)) {
       try {
         await apiFetch({
           supabaseClient: supabaseClient,
@@ -71,10 +74,10 @@
           options: { method: 'POST' }
         });
         
-        window.location.reload();
+        ifStillHere(() => window.location.reload());
       } catch (error: any) {
         console.error('Error deleting lemma (DataGrid):', error);
-        alert(`Failed to delete lemma: ${error.message || 'Unknown error'}. Please try again.`);
+        ifStillHere(() => alert(`Failed to delete lemma: ${error.message || 'Unknown error'}. Please try again.`));
       }
     }
   }
@@ -119,6 +122,7 @@
       component: RowDeleteButton,
       componentProps: (row: LemmaRow) => ({
         label: 'Delete lemma',
+        allowed: canChange(row.created_by_id, data),
         onDelete: () => handleDeleteLemma(row.lemma)
       })
     }

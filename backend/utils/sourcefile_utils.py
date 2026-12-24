@@ -32,7 +32,11 @@ from utils.misc_utils import pop_multi
 
 # Removed - no longer using asynchronous processing
 # from utils.parallelisation_utils import run_async
-from utils.sourcedir_utils import _get_sourcedir_entry, _get_navigation_info
+from utils.sourcedir_utils import (
+    _get_sourcedir_entry,
+    _get_navigation_info,
+    add_sourcefile,
+)
 from utils.lang_utils import get_language_name
 from utils.store_utils import load_or_generate_lemma_metadata
 from utils.types import LanguageLevel
@@ -288,6 +292,27 @@ def _has_blob(sourcefile_entry, kind: str) -> bool:
     return bool(flag)
 
 
+def _save_unless_present(sourcefile_entry, field: str, value: str, metadata: dict):
+    """Save generated text, unless somebody else's arrived while we were waiting for it.
+
+    Saves nothing else, or it would undo a rename or move made meanwhile.
+    """
+    with Sourcefile._meta.database.atomic():  # type: ignore
+        saved = (
+            Sourcefile.select(getattr(Sourcefile, field), Sourcefile.metadata)
+            .where(Sourcefile.id == sourcefile_entry.id)
+            .for_update()
+            .get()
+        )
+        sourcefile_entry.metadata = saved.metadata or {}
+        if getattr(saved, field):
+            setattr(sourcefile_entry, field, getattr(saved, field))
+            return
+        sourcefile_entry.metadata.update(metadata)
+        setattr(sourcefile_entry, field, value)
+        sourcefile_entry.save(only=[field, "metadata", "updated_at"])
+
+
 def ensure_text_extracted(sourcefile_entry):
     """Extract text if not already present based on sourcefile type."""
     if sourcefile_entry.text_target:
@@ -299,11 +324,9 @@ def ensure_text_extracted(sourcefile_entry):
         sourcefile_entry, target_language_name
     )
     pop_multi(extra_metadata, ["extract_json_from_markdown"])
-    if sourcefile_entry.metadata is None:
-        sourcefile_entry.metadata = {}
-    sourcefile_entry.metadata.update(extra_metadata)
-    sourcefile_entry.text_target = extracted_text
-    sourcefile_entry.save()
+    _save_unless_present(
+        sourcefile_entry, "text_target", extracted_text, extra_metadata
+    )
     return sourcefile_entry
 
 
@@ -323,11 +346,12 @@ def ensure_translation(sourcefile_entry):
         translation_metadata,
         ["response", "extract_json_from_markdown", "client", "extra"],
     )
-    sourcefile_entry.text_english = translated_text
-    if sourcefile_entry.metadata is None:
-        sourcefile_entry.metadata = {}
-    sourcefile_entry.metadata["translation"] = translation_metadata
-    sourcefile_entry.save()
+    _save_unless_present(
+        sourcefile_entry,
+        "text_english",
+        translated_text,
+        {"translation": translation_metadata},
+    )
     return sourcefile_entry
 
 
@@ -338,23 +362,22 @@ def _store_word_in_database(
     target_language_code: str,
 ):
     """Store a single wordform and its lemma in the database."""
-    lemma, _ = Lemma.update_or_create(
+    lemma, _ = Lemma.create_or_fill(
         lookup={
             "lemma": word_d["lemma"],
             "target_language_code": target_language_code,
         },
-        updates={
+        values={
             "part_of_speech": word_d["part_of_speech"],
             "translations": word_d["translations"],
-            "is_complete": False,
         },
     )
-    wordform, _ = Wordform.update_or_create(
+    wordform, _ = Wordform.create_or_fill(
         lookup={
             "wordform": word_d["wordform"],
             "target_language_code": target_language_code,
         },
-        updates={
+        values={
             "lemma_entry": lemma,
             "part_of_speech": word_d["part_of_speech"],
             "translations": word_d["translations"],
@@ -362,12 +385,12 @@ def _store_word_in_database(
             "is_lemma": word_d["wordform"] == word_d["lemma"],
         },
     )
-    sourcefilewordform, _ = SourcefileWordform.update_or_create(
+    sourcefilewordform, _ = SourcefileWordform.create_or_fill(
         lookup={
             "sourcefile": sourcefile_entry,
             "wordform": wordform,
         },
-        updates={
+        values={
             "centrality": word_d["centrality"],
             "ordering": ordering,
         },
@@ -725,19 +748,12 @@ def complete_lemma_metadata(lemma):
     target_language_name = get_language_name(lemma.target_language_code)
 
     # Generate full metadata
-    metadata, _ = metadata_for_lemma_full(
-        lemma=lemma.lemma, target_language_name=target_language_name
+    metadata_for_lemma_full(
+        lemma=lemma.lemma,
+        target_language_name=target_language_name,
+        lemma_id=lemma.id,
     )
-
-    # Update lemma with new metadata
-    for key, value in metadata.items():
-        setattr(lemma, key, value)
-
-    # Mark as complete
-    lemma.is_complete = True
-    lemma.save()
-
-    return lemma
+    return Lemma.get_by_id(lemma.id)
 
 
 def _create_text_sourcefile(
@@ -779,8 +795,8 @@ def _create_text_sourcefile(
     num_words = count_words(text_target, sourcedir_entry.target_language_code)
 
     # Create sourcefile entry
-    sourcefile = Sourcefile.create(
-        sourcedir=sourcedir_entry,
+    sourcefile = add_sourcefile(
+        sourcedir_entry,
         filename=filename,
         text_target=text_target,
         text_english="",  # Always initialize empty, populated during processing

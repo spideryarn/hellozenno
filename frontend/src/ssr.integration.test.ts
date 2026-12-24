@@ -31,6 +31,7 @@ let stub: Server;
 let vite: ViteDevServer;
 let origin: string;
 let requests: StubRequest[] = [];
+let lastQuery: Record<string, string> = {};
 let answers: Record<string, StubResponse> = {};
 
 function jwt(expiresAt: number, label: string): string {
@@ -58,7 +59,8 @@ const get = (path: string, headers: Record<string, string> = {}) =>
 
 beforeAll(async () => {
 	stub = createHttpServer((req, res) => {
-		const path = new URL(req.url!, 'http://stub').pathname;
+		const { pathname: path, searchParams } = new URL(req.url!, 'http://stub');
+		if (path.startsWith('/rest/')) lastQuery = Object.fromEntries(searchParams);
 		requests.push({ method: req.method!, path, authorization: req.headers.authorization });
 		const answer = answers[`${req.method} ${path}`] ?? { status: 404, body: {} };
 		res.writeHead(answer.status, {
@@ -540,9 +542,15 @@ describe('redirects', { timeout: 60_000 }, () => {
 	});
 });
 
-it.each(['lemmas', 'wordforms', 'sentences', 'phrases', 'sources'])(
+it.each([
+	['lemmas', 'lemma.asc'],
+	['wordforms', 'wordform.asc'],
+	['sentences', 'updated_at.desc'],
+	['phrases', 'updated_at.desc'],
+	['sources', 'updated_at.desc']
+])(
 	'sends the list of %s with its rows and its language',
-	async (list) => {
+	async (list, order) => {
 		const text = { lemma: 'άλφα', wordform: 'άλφα', sentence: 'άλφα', canonical_form: 'άλφα' };
 		const row = {
 			id: 1,
@@ -570,6 +578,13 @@ it.each(['lemmas', 'wordforms', 'sentences', 'phrases', 'sources'])(
 		expect(document.querySelector('.alert-danger')).toBeNull();
 		expect(document.querySelector('tbody')!.textContent).toContain('άλφα');
 		expect(document.querySelector('.page-total')!.textContent).toBe('/2');
+		expect(document.querySelector('.page-input')!.getAttribute('value')).toBe('1');
+		expect(lastQuery).toMatchObject({
+			target_language_code: 'eq.el',
+			order: `${order},id.asc`,
+			offset: '0',
+			limit: '100'
+		});
 
 		for (const path in answers)
 			if (path.includes('/rest/')) answers[path] = { status: 500, body: {} };

@@ -99,7 +99,7 @@ def test_get_new_wordform(mock_search, client):
     assert wordform is not None
 
 
-def test_delete_wordform(client, fixture_for_testing_db):
+def test_delete_wordform(as_admin, client, fixture_for_testing_db):
     """Test deleting a wordform."""
     # Create test data
     lemma = create_test_lemma(fixture_for_testing_db)

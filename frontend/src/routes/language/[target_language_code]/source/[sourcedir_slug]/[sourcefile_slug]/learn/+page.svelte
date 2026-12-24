@@ -13,6 +13,9 @@
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import { truncate } from '$lib/utils';
   import type { LearnSummaryLemma, LearnSummaryMeta, LearnGenerateMeta, WarmingQueue } from '$lib/types';
+  import { trackPresence } from '$lib/still-here';
+
+  const ifStillHere = trackPresence();
   // Use dynamic import for p-queue to avoid build-time type resolution issues
 
   // Parallelism settings - tuned for DB pool pressure
@@ -1017,7 +1020,7 @@
       }
     } catch (e: unknown) {
       const err = e as Error | null;
-      alert(err?.message || 'Failed to ignore lemma');
+      ifStillHere(() => alert(err?.message || 'Failed to ignore lemma'));
     }
   }
 

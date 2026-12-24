@@ -10,7 +10,10 @@
   import { page } from '$app/stores'; // To access auth session
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
+  import { trackPresence } from '$lib/still-here';
+  import { canChange } from '$lib/user-utils';
   
+  const ifStillHere = trackPresence();
   export let data: PageData;
 
   $: wordformData = data.wordformData;
@@ -92,10 +95,10 @@
 
       // After successful deletion, navigate to the lemmas list page
       // (or wordforms list page, lemmas might be more appropriate if wordform belongs to one)
-      goto(`/language/${target_language_code}/wordforms`);
+      ifStillHere(() => goto(`/language/${target_language_code}/wordforms`));
     } catch (err: any) {
       console.error('Error deleting wordform:', err);
-      alert(`An error occurred while deleting the wordform: ${err.message || 'Unknown error'}`);
+      ifStillHere(() => alert(`An error occurred while deleting the wordform: ${err.message || 'Unknown error'}`));
     }
   }
 </script>
@@ -156,6 +159,7 @@
       </div>
     </div>
 
+    {#if canChange(wordformData.created_by_id, data)}
     <div class="row mb-4">
       <div class="col">
         <form method="POST" 
@@ -164,6 +168,7 @@
         </form>
       </div>
     </div>
+    {/if}
     
     <div class="row">
       <div class="col-md-6">

@@ -11,6 +11,7 @@
   import Info from 'phosphor-svelte/lib/Info';
   import { goto } from '$app/navigation';
   import { getLoginUrl, getPageUrl } from '$lib/navigation';
+  import { canChange } from '$lib/user-utils';
   import { onMount, onDestroy } from 'svelte';
   import Trash from 'phosphor-svelte/lib/Trash';
   import Image from 'phosphor-svelte/lib/Image';
@@ -23,6 +24,7 @@
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
   import FailedWords from '$lib/components/FailedWords.svelte';
   import { LOGIN_NEEDED, SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
+  import { trackPresence } from '$lib/still-here';
   import { derived, writable } from 'svelte/store';
   import { page } from '$app/stores';
   import type { SupabaseClient } from '@supabase/supabase-js';
@@ -43,6 +45,9 @@
     [key: string]: any;
   }; // Add data prop to receive layout data including supabase client
   
+  const ifStillHere = trackPresence();
+  let hasLeft = false;
+
   // Variables for sourcedir dropdown
   let moveError = '';
   
@@ -186,6 +191,7 @@
   
   // Cleanup timeouts and abort in-flight requests on component destroy
   onDestroy(() => {
+    hasLeft = true;
     pendingRuns = 0;
     if (autoProcessTimeout) {
       clearTimeout(autoProcessTimeout);
@@ -244,7 +250,8 @@
       });
       
       // After successful move, navigate to the file in its new location
-      window.location.href = `/language/${target_language_code}/source/${newSourcedirSlug}/${result.new_sourcefile_slug}/text`;
+      const newUrl = `/language/${target_language_code}/source/${newSourcedirSlug}/${result.new_sourcefile_slug}/text`;
+      ifStillHere(() => (window.location.href = newUrl));
       
     } catch (error) {
       console.error('Error moving file:', error);
@@ -316,6 +323,8 @@
         // The processAll method now handles initialization internally
         showSuccessNotification = false;
         const success = await processingQueue.processAll(iterations);
+        // The shared state may be about another text by now
+        if (hasLeft) return;
         // Trying again won't help until the reader has seen the error
         if ($myProcessingState.error) pendingRuns = 0;
         
@@ -358,6 +367,7 @@
       }
     } catch (error) {
       console.error('Error processing file:', error);
+      if (hasLeft) return;
       processingState.update(state => ({ 
         ...state, 
         error: error instanceof Error ? error.message : 'Unknown error processing file',
@@ -424,10 +434,10 @@
         target_language_code,
         sourcedir_slug
       });
-      window.location.href = sourcedirUrl;
+      ifStillHere(() => (window.location.href = sourcedirUrl));
     } catch (error) {
       console.error('Error deleting file:', error);
-      alert('Failed to delete file. Please try again.');
+      ifStillHere(() => alert('Failed to delete file: ' + (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
   
@@ -461,9 +471,6 @@
         }
       });
       
-      // Update the local state to reflect the filename change
-      sourcefile.filename = newName;
-      
       // Get the new URL with the updated slug
       const sourcefileTextUrl = getPageUrl('sourcefile_text', {
         target_language_code,
@@ -473,10 +480,13 @@
       
       // Use window.location.href instead of SvelteKit navigation
       // This forces a full page reload to ensure all components are fresh
-      window.location.href = sourcefileTextUrl;
+      ifStillHere(() => {
+        sourcefile.filename = newName;
+        window.location.href = sourcefileTextUrl;
+      });
     } catch (error) {
       console.error('Error renaming file:', error);
-      alert('Failed to rename file: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      ifStillHere(() => alert('Failed to rename file: ' + (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
   
@@ -522,7 +532,7 @@
       sourcefile.description = text;
     } catch (error) {
       console.error('Error updating description:', error);
-      alert('Failed to update description. Please try again.');
+      ifStillHere(() => alert('Failed to update description. Please try again.'));
       throw error; // Propagate error to component
     }
   }
@@ -600,12 +610,14 @@
   <div class="collapsible-sections">
     <MetadataSection {metadata} />
     
+    {#if canChange(metadata.created_by_id, data)}
     <FileOperationsSection
       onRename={renameSourcefile}
       onDelete={deleteSourcefile}
       onMove={moveSourcefile}
       {available_sourcedirs}
     />
+    {/if}
     
     <DescriptionSection 
       description={sourcefile.description ?? undefined}
