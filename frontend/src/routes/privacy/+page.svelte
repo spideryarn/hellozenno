@@ -131,9 +131,9 @@
           answer: `
             Hello Zenno uses several AI services to enhance language learning:
             <ul>
-              <li>Anthropic Claude: For generating dictionary entries and processing text</li>
+              <li>Anthropic Claude: For generating dictionary entries and processing text, including reading the text in images and web pages you add</li>
               <li>Eleven Labs: For generating audio from text</li>
-              <li>Potentially other AI providers for specific language tasks</li>
+              <li>OpenAI: For turning audio recordings you upload into text</li>
             </ul>
             Content you upload or create may be sent to these services for processing. This is solely for 
             providing our core functionality - data is not shared for marketing or other secondary purposes.
@@ -154,7 +154,7 @@
               <li>Supabase for authentication and database services</li>
               <li>Vercel for hosting</li>
               <li>Google Analytics for usage data</li>
-              <li>AI model providers (Anthropic, Eleven Labs, etc.)</li>
+              <li>AI model providers (Anthropic, Eleven Labs and OpenAI)</li>
             </ul>
             These providers are bound by contractual obligations to keep personal information confidential 
             and use it only for the purposes for which we disclose it to them.

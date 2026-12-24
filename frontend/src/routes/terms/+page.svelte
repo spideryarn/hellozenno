@@ -143,9 +143,9 @@
           answer: `
             Our services integrate with third-party AI services including:
             <ul>
-              <li>Anthropic Claude for dictionary entries and text processing</li>
+              <li>Anthropic Claude for dictionary entries and text processing, including reading the text in images and web pages you add</li>
               <li>Eleven Labs for generating audio from text</li>
-              <li>Potentially other AI providers for specific language tasks</li>
+              <li>OpenAI for turning audio recordings you upload into text</li>
             </ul>
             Your content may be sent to these services for processing. All data shared with these services is solely 
             for providing Hello Zenno's core functionality.
