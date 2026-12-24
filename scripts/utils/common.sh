@@ -56,7 +56,13 @@ vercel_link() {
 # each part would be deployed to the other one's.
 #   check_project <folder of the part> <address>
 check_project() {
-    local details linked serving
+    local details linked serving file
+    for file in "$1/.vercel/repo.json" "$1/../.vercel/repo.json"; do
+        if [ -e "$file" ]; then
+            echo_error "Remove $file: the Vercel CLI would use it instead of project.json"
+            return 1
+        fi
+    done
     details=$(vercel project inspect "$(vercel_link "$1" projectId)" --scope "$(vercel_team "$1")" 2>&1 < /dev/null) ||
         { echo "$details" >&2; return 1; }
     details=$(echo "$details" | sed $'s/\x1b\\[[0-9;]*m//g') # colours

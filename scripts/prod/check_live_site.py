@@ -4,7 +4,7 @@
     python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api] [--pages-only]
 
 Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails, or with
---pages-only 3 if every failure was the API not saying which pages to open.
+--pages-only 3 if every failure was because of the API.
 For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 
 API = "https://api.hellozenno.com"
 SITE = "https://www.hellozenno.com"
@@ -45,14 +46,27 @@ def fetch(url, method="GET", body=None, headers=None):
         return error.code, error.headers, error.read()
 
 
-def ask_api(path, key):
-    """One part of the API's answer, for checks that need it to know which page to open."""
+def ask_api(path, pick=lambda answer: answer):
+    """What `pick` takes from the API's answer, for checks that need it to know which page to open."""
     try:
         status, _, content = fetch(f"{API}{path}")
         expect(status == 200, f"status {status}")
-        return json.loads(content)[key]
+        return pick(json.loads(content))
     except Exception as error:
         raise ApiProblem(f"{path}: {type(error).__name__}: {error}")
+
+
+@contextmanager
+def needs_api(*paths):
+    """If a page fails, see whether that is because the API doesn't answer what the page asks it."""
+    try:
+        yield
+    except ApiProblem:
+        raise
+    except Exception:
+        for path in paths:
+            ask_api(path)
+        raise
 
 
 def check(name, page=False):
@@ -163,9 +177,11 @@ for path, pattern in {
     @check(f"Page {path}", page=True)
     def _():
         joiner = "&" if "?" in path else "?"
-        status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
-        expect(status == 200, f"status {status}")
-        expect(re.search(pattern, content.decode()), f"'{pattern}' is not on it")
+        needs = ["/api/lang/el/flashcards/landing"] if "flashcards" in path else []
+        with needs_api(*needs):
+            status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
+            expect(status == 200, f"status {status}")
+            expect(re.search(pattern, content.decode()), f"'{pattern}' is not on it")
         return f"{len(content) // 1024} KB"
 
 
@@ -175,13 +191,13 @@ def list_rows(page_data, name):
         data = (node or {}).get("data")
         if data and isinstance(data[0], dict) and name in data[0]:
             index = data[0][name]
-            # Negative ones stand for undefined and such
-            expect(type(index) is int and 0 <= index < len(data), f"{name}: no value")
+            # Negative ones stand for undefined and such, and 0 is the page's data itself
+            expect(type(index) is int and 0 < index < len(data), f"{name}: no value")
             rows = data[index]
             expect(isinstance(rows, list) and rows, f"{name}: no rows")
             expect(
-                all(type(i) is int and 0 <= i < len(data) for i in rows)
-                and all(isinstance(data[i], dict) for i in rows),
+                all(type(i) is int and 0 < i < len(data) for i in rows)
+                and all(isinstance(data[i], dict) and "id" in data[i] for i in rows),
                 f"{name}: these aren't rows",
             )
             return rows
@@ -191,52 +207,78 @@ def list_rows(page_data, name):
 @check("The lists have rows", page=True)
 def _():
     found = []
+    # The other three come straight from the database
+    needs = {
+        "sources": ["/api/lang/language_name/el"],
+        "phrases": ["/api/lang/phrase/el/phrases"],
+    }
     for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
-        status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
-        expect(status == 200, f"{name}: status {status}")
-        rows = list_rows(content, name)
+        with needs_api(*needs.get(name, [])):
+            status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
+            expect(status == 200, f"{name}: status {status}")
+            rows = list_rows(content, name)
         found.append(f"{name} {len(rows)}")
     return ", ".join(found)
 
 
 @check("Search leads to the word's page", page=True)
 def _():
-    path = ask_api(f"/api/lang/el/search/{urllib.parse.quote('καλός')}", "redirect_url")
-    status, _, content = fetch(f"{SITE}{path}?{fresh}")
-    page = content.decode()
-    expect(status == 200, f"status {status}")
-    expect("καλός" in page and "good" in page, "the word or its meaning is missing")
+    word = urllib.parse.quote("καλός")
+    page_path = f"/language/el/wordform/{word}"
+
+    def leads_there(answer):
+        expect(answer["redirect_url"] == page_path, f"it leads to {answer}")
+
+    ask_api(f"/api/lang/el/search/{word}", leads_there)
+    with needs_api(f"/api/lang/word/el/wordform/{word}"):
+        status, _, content = fetch(f"{SITE}{page_path}?{fresh}")
+        page = content.decode()
+        expect(status == 200, f"status {status}")
+        expect("καλός" in page and "good" in page, "the word or its meaning is missing")
     return "καλός"
 
 
 @check("A text opens, with words to click on", page=True)
 def _():
-    for folder in ask_api("/api/lang/sourcedir/el/sources", "sources"):
-        for file in ask_api(f"/api/lang/sourcedir/el/{folder['slug']}", "sourcefiles"):
-            if not file["metadata"]["wordform_count"]:
-                continue
-            path = f"/language/el/source/{folder['slug']}/{file['slug']}/text"
-            status, _, content = fetch(f"{SITE}{path}?{fresh}")
-            expect(status == 200, f"{path}: status {status}")
-            words = len(re.findall(r'class="[^"]*word-link', content.decode()))
-            expect(words > 0, f"{path}: no words to click on")
+    folders = ask_api(
+        "/api/lang/sourcedir/el/sources",
+        lambda answer: [folder["slug"] for folder in answer["sources"]],
+    )
+    for folder in folders:
+        files = ask_api(
+            f"/api/lang/sourcedir/el/{folder}",
+            lambda answer: [
+                file["slug"]
+                for file in answer["sourcefiles"]
+                if file["metadata"]["wordform_count"]
+            ],
+        )
+        for file in files:
+            path = f"/language/el/source/{folder}/{file}/text"
+            api_path = f"/api/lang/sourcefile/el/{folder}/{file}"
+            with needs_api(f"{api_path}/text", f"{api_path}/status"):
+                status, _, content = fetch(f"{SITE}{path}?{fresh}")
+                expect(status == 200, f"{path}: status {status}")
+                words = len(re.findall(r'class="[^"]*word-link', content.decode()))
+                expect(words > 0, f"{path}: no words to click on")
             return f"{words} words"
     raise ApiProblem("no text has any words")
 
 
 @check("A sentence opens", page=True)
 def _():
-    sentence = ask_api("/api/lang/sentence/el/sentences", 0)
-    path = f"/language/el/sentence/{sentence['slug']}"
-    status, _, content = fetch(f"{SITE}{path}?{fresh}")
-    expect(status == 200, f"{path}: status {status}")
-    # Only what a reader sees, as text, because its words may be links
-    page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
-    page = html.unescape(page)
-    expect(
-        "".join(sentence["text"].split()) in "".join(page.split()),
-        f"{path}: the sentence is not on it",
+    slug, text = ask_api(
+        "/api/lang/sentence/el/sentences",
+        lambda answer: (answer[0]["slug"], "".join(answer[0]["text"].split())),
     )
+    path = f"/language/el/sentence/{slug}"
+    with needs_api(f"/api/lang/sentence/el/{slug}"):
+        status, _, content = fetch(f"{SITE}{path}?{fresh}")
+        expect(status == 200, f"{path}: status {status}")
+        # Only what a reader sees, as text, because its words may be links
+        page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
+        page = html.unescape(page)
+        expect(text in "".join(page.split()), f"{path}: the sentence is not on it")
     return path
 
 
