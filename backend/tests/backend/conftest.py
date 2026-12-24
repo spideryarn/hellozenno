@@ -46,6 +46,7 @@ from views.phrase_api import phrase_api_bp
 from views.sourcedir_api import sourcedir_api_bp
 from views.sourcefile_api import sourcefile_api_bp
 from views.sentence_api import sentence_api_bp
+from views.flashcard_api import flashcard_api_bp
 from views.learn_api import learn_api_bp
 from tests.mocks.audio_mocks import FakeElevenLabs
 from tests.mocks.search_mocks import mock_quick_search_for_wordform
@@ -203,6 +204,7 @@ def client(fixture_for_testing_db):
     app.register_blueprint(sourcefile_api_bp)
     app.register_blueprint(sentence_api_bp)
     app.register_blueprint(learn_api_bp)
+    app.register_blueprint(flashcard_api_bp)
 
     # Register custom context processors for testing
     from utils.url_registry import endpoint_for, generate_route_registry
