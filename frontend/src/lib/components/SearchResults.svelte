@@ -17,34 +17,20 @@
       goto(`/language/${results.target_language_code}/wordform/${encodeURIComponent(match.target_language_wordform)}`);
     }
   }
-  
-  /**
-   * Helper to format a search match item
-   */
-  function formatMatch(match: SearchMatch): string {
-    const parts = [];
-    
-    // Add the wordform
-    parts.push(`<span class="hz-foreign-text">${match.target_language_wordform}</span>`);
-    
-    // Add the lemma if different from wordform
-    if (match.target_language_lemma && match.target_language_lemma !== match.target_language_wordform) {
-      parts.push(`(form of <span class="hz-foreign-text">${match.target_language_lemma}</span>)`);
-    }
-    
-    // Add translations if available
-    if (match.english && match.english.length > 0) {
-      parts.push(`"${match.english.join(', ')}"`);
-    }
-    
-    // Add part of speech if available
-    if (match.part_of_speech) {
-      parts.push(`[${match.part_of_speech}]`);
-    }
-    
-    return parts.join(' ');
-  }
 </script>
+
+{#snippet matchText(match: SearchMatch)}
+  <span class="hz-foreign-text">{match.target_language_wordform}</span>
+  {#if match.target_language_lemma && match.target_language_lemma !== match.target_language_wordform}
+    (form of <span class="hz-foreign-text">{match.target_language_lemma}</span>)
+  {/if}
+  {#if match.english && match.english.length > 0}
+    "{match.english.join(', ')}"
+  {/if}
+  {#if match.part_of_speech}
+    [{match.part_of_speech}]
+  {/if}
+{/snippet}
 
 <div class="search-results">
   {#if results}
@@ -87,7 +73,7 @@
                     class="btn btn-link text-start w-100 text-decoration-none result-link" 
                     on:click={() => handleResultClick(match)}
                   >
-                    {@html formatMatch(match)}
+                    {@render matchText(match)}
                   </button>
                 </li>
               {/each}
@@ -133,7 +119,7 @@
                     class="btn btn-link text-start w-100 text-decoration-none result-link" 
                     on:click={() => handleResultClick(match)}
                   >
-                    {@html formatMatch(match)}
+                    {@render matchText(match)}
                   </button>
                 </li>
               {/each}

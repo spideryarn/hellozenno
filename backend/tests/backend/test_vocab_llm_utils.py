@@ -1,4 +1,5 @@
 import pytest
+from bs4 import BeautifulSoup
 from pathlib import Path
 import unicodedata
 from utils.vocab_llm_utils import (
@@ -362,3 +363,13 @@ def test_create_interactive_word_links_with_unicode_normalization(monkeypatch):
     # rather than preserving the original NFD form
     assert ">τροφή<" in enhanced_text_nfd
     assert ">θυμός<" in enhanced_text_nfd
+
+    # The rest of the text is shown as it is, not read as HTML
+    enhanced_text, _ = create_interactive_word_links(
+        "<b>Ο Ν'Άλφα</b> & \"η τροφή\" &amp; <θυμός>", wordforms, "el"
+    )
+    paragraph = BeautifulSoup(enhanced_text, "html.parser").p
+    assert paragraph.get_text().strip() == (
+        "<b>Ο Ν'Άλφα</b> & \"η τροφή\" &amp; <θυμός>"
+    )
+    assert [tag.name for tag in paragraph.find_all()] == ["a", "a"]

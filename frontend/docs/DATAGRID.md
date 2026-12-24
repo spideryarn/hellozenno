@@ -82,7 +82,7 @@ DataGrid supports server-side data loading via a data provider function:
   });
   
   function getWordformUrl(row) {
-    return `/language/el/wordform/${row.wordform}`;
+    return `/language/el/wordform/${encodeURIComponent(row.wordform)}`;
   }
 </script>
 
@@ -182,8 +182,12 @@ interface ColumnDef<T = any> {
   width?: number | string;
   /** Extra CSS classes for <td>/<th> */
   class?: string;
-  /** If true, accessor result is treated as raw HTML */
-  isHtml?: boolean;
+  /** CSS class for a <span> around the text, for styling that should not cover the whole cell */
+  textClass?: string;
+  /** Component to show in place of the text, for anything that needs markup */
+  component?: Component<any>;
+  /** Props for `component` */
+  componentProps?: (row: T) => Record<string, unknown>;
   /** Disable sorting for this column (defaults to true) */
   sortable?: boolean;
   /** Disable filtering for this column (defaults to true) */
@@ -192,6 +196,8 @@ interface ColumnDef<T = any> {
   filterType?: 'json_array' | string;
 }
 ```
+
+Cells always show text as text. There is no option for a string of HTML: a cell that needs markup, such as a button or an icon, names a `component`.
 
 ## Best Practices
 

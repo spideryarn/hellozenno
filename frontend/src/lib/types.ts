@@ -24,7 +24,7 @@ export interface Language {
 export interface Sentence {
     id: number;
     target_language_code: string;
-    text: string;
+    sentence: string;
     translation: string;
     slug: string;
     has_audio: boolean;
