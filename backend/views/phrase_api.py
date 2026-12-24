@@ -12,6 +12,7 @@ from db_models import Phrase
 import urllib.parse
 from utils.phrase_utils import get_phrases_query, get_phrase_by_slug
 from utils.cache_utils import cache_publicly
+from utils.error_utils import safe_error_message
 
 
 # Create a blueprint with standardized prefix
@@ -92,7 +93,7 @@ def phrase_preview_api(target_language_code: str, phrase: str):
         # Pure DB read with no auth branch, so the hit is safe to share via the CDN
         return cache_publicly(jsonify(preview))
     except Exception as e:
-        response = jsonify({"error": "Internal Server Error", "description": str(e)})
+        response = jsonify({"error": "Internal Server Error", "description": safe_error_message(e, "preview phrase")})
         response.status_code = 500
         return response
 

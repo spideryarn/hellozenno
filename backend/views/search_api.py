@@ -3,7 +3,6 @@ from flask import (
     request,
     jsonify,
 )
-import logging
 import urllib.parse
 
 from utils.search_utils import prepare_search_landing_data, get_wordform_redirect_url
@@ -13,14 +12,12 @@ from utils.lang_utils import get_language_name
 # Import auth decorator and exception
 from utils.auth_utils import api_auth_optional, api_auth_required
 from utils.exceptions import AuthenticationRequiredForGenerationError
+from utils.error_utils import safe_error_message
 from utils.cache_utils import (
     cache_publicly,
     S_MAXAGE_LONG,
     STALE_WHILE_REVALIDATE_LONG,
 )
-
-# Configure logging
-logger = logging.getLogger(__name__)
 
 search_api_bp = Blueprint("search_api", __name__, url_prefix="/api/lang")
 
@@ -132,16 +129,13 @@ def unified_search_api(target_language_code: str):
         }
         return jsonify(error_response), 401
     except Exception as e:
-        # Log and return a clear error message
-        logger.exception(f"Error in unified search: {e}")
-
         # Return error with status code 500
         error_response = {
             "status": "error",
             "query": query,
             "target_language_code": target_language_code,
             "target_language_name": get_language_name(target_language_code),
-            "error": str(e),
+            "error": safe_error_message(e, "unified search"),
             "data": {},
         }
         return jsonify(error_response), 500

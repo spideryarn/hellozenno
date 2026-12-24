@@ -12,8 +12,8 @@ from peewee import DoesNotExist
 from utils.auth_utils import (
     page_auth_required,
     get_current_user,
-    is_safe_redirect_url,
 )
+from utils.url_utils import safe_redirect_target
 from utils.url_registry import endpoint_for
 from db_models import Profile
 from config import SUPPORTED_LANGUAGES
@@ -37,9 +37,7 @@ def auth_page_vw(target_language_code=None):
         return redirect("/auth/")
 
     # Check if a redirect URL was provided (validate to prevent open redirect)
-    redirect_url = request.args.get("next", "/")
-    if not is_safe_redirect_url(redirect_url):
-        redirect_url = "/"
+    redirect_url = safe_redirect_target(request.args.get("next"))
     show_signup = request.args.get("signup", "false").lower() == "true"
 
     # If the user is already authenticated, redirect to the home page
