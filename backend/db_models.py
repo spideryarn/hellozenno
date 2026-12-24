@@ -189,6 +189,11 @@ class BaseModel(Model):
             if missing:
                 for field in missing:
                     setattr(instance, field, values[field])
+                if "translations" in missing and getattr(instance, "is_complete", False):
+                    # A complete lemma can only lack them because an answer went wrong. These may be
+                    # those of another form of the word, so have it finished again.
+                    instance.is_complete = False
+                    missing.append("is_complete")
                 instance.save(only=[*missing, "updated_at"])
             return instance, False
 
