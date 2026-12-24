@@ -1,6 +1,8 @@
 """Only the person who added something, or an admin, may delete, rename or move it."""
 
+import io
 import threading
+import unicodedata
 from datetime import datetime
 from uuid import uuid4
 
@@ -11,9 +13,11 @@ from db_models import (
     AuthUser,
     Lemma,
     LemmaAudio,
+    LemmaExampleSentence,
     Phrase,
     Profile,
     Sentence,
+    SentenceLemma,
     Sourcefile,
     SourcefilePhrase,
     UserLemma,
@@ -504,7 +508,7 @@ def test_a_finished_lemma_is_not_rewritten(client, items, sign_in, monkeypatch):
     assert response.status_code == 500
     assert not Lemma.select().where(Lemma.target_language_code == "EL").exists()
     vocab_llm_utils.metadata_for_lemma_full(lemma.lemma, get_language_name("el"))
-    Lemma.save_generated(lemma.lemma, "el", generated, is_complete=True)
+    Lemma.save_generated(lemma.lemma, "el", generated)
     assert row(lemma) == before
 
 
@@ -541,7 +545,7 @@ def test_a_blank_answer_does_not_replace_what_is_there(fixture_for_testing_db, b
         "etymology": "",
         "cultural_context": "formal",
     }
-    saved = Lemma.save_generated(lemma.lemma, "el", answer, is_complete=True)
+    saved = Lemma.save_generated(lemma.lemma, "el", answer)
     assert (saved.translations, saved.part_of_speech) == (["good"], "adjective")
     assert (saved.etymology, saved.cultural_context) == ("", "formal")
 
@@ -551,7 +555,7 @@ def test_finishing_a_lemma_keeps_what_it_has(fixture_for_testing_db):
         fixture_for_testing_db, translations=["good"], part_of_speech="unknown"
     )
     answer = {"translations": ["nice"], "part_of_speech": "verb"}
-    saved = Lemma.save_generated(lemma.lemma, "el", answer, is_complete=True)
+    saved = Lemma.save_generated(lemma.lemma, "el", answer)
     assert (saved.translations, saved.part_of_speech) == (["good"], "verb")
     assert saved.is_complete
 
@@ -640,3 +644,207 @@ def test_filling_in_the_same_entry_at_once(fixture_for_testing_db):
     second.join(timeout=10)
     saved = row(phrase)
     assert (saved["etymology"], saved["usage_notes"]) == ("first", "second")
+
+
+def an_answer(name, *phrases):
+    examples = [{"phrase": phrase, "translation": name} for phrase in phrases]
+    return {"etymology": name, "example_usage": examples}
+
+
+def examples_of(lemma):
+    links = LemmaExampleSentence.select().where(LemmaExampleSentence.lemma == lemma)
+    return [link.sentence.sentence for link in links.order_by(LemmaExampleSentence.id)]
+
+
+def test_only_one_of_two_answers_for_a_lemma_is_used(items):
+    lemma = items["lemma"]
+    db = Lemma._meta.database
+
+    def finish():
+        with db.connection_context():
+            Lemma.save_generated(lemma.lemma, "el", an_answer("second", "Ένα", "Δύο"))
+
+    second = threading.Thread(target=finish)
+    with db.atomic():
+        Lemma.save_generated(lemma.lemma, "el", an_answer("first", "Τρία", "Ένα"))
+        second.start()
+        second.join(timeout=0.5)
+        assert second.is_alive()
+    second.join(timeout=10)
+    assert row(lemma)["etymology"] == "first"
+    assert examples_of(lemma) == ["Τρία", "Ένα"]
+
+
+def test_an_answer_that_arrives_second_adds_no_examples(items, monkeypatch):
+    lemma = items["lemma"]
+
+    def slow_answer(**kwargs):
+        Lemma.update(is_complete=True, etymology="first").execute()
+        return an_answer("second", "Ένα"), {}
+
+    monkeypatch.setattr(vocab_llm_utils, "generate_gpt_from_template", slow_answer)
+    finished = sourcefile_utils.complete_lemma_metadata(lemma)
+    assert finished.etymology == "first"
+    assert examples_of(lemma) == []
+
+
+def test_an_example_whose_address_is_taken_is_left_out(items):
+    lemma = items["lemma"]
+    Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Γεια σου", "Γεια σου!", "Ένα"))
+    assert row(lemma)["is_complete"]
+    assert examples_of(lemma) == ["Γεια σου", "Ένα"]
+
+
+@pytest.mark.parametrize("finish", ["lemma/{}/metadata", "{}/complete_metadata"])
+def test_a_lemma_deleted_meanwhile_stays_deleted(
+    client, items, sign_in, monkeypatch, finish
+):
+    sign_in()
+    lemma = items["lemma"]
+
+    def slow_answer(**kwargs):
+        Lemma.delete().where(Lemma.id == lemma.id).execute()
+        return an_answer("x", "Ένα"), {}
+
+    monkeypatch.setattr(vocab_llm_utils, "generate_gpt_from_template", slow_answer)
+    method = "GET" if finish.startswith("lemma") else "POST"
+    url = f"/api/lang/lemma/el/{finish.format(lemma.lemma)}"
+    assert client.open(url, method=method).status_code == 404
+    assert not Lemma.select().where(Lemma.lemma == lemma.lemma).exists()
+
+
+@pytest.mark.parametrize("change", ["language", "delete"])
+@pytest.mark.parametrize(
+    "path, method, request_args",
+    [
+        (
+            "sourcefile/el/{folder}/{file}/move",
+            "PUT",
+            {"json": {"new_sourcedir_slug": "empty-dir"}},
+        ),
+        (
+            "sourcefile/el/empty-dir/create_from_text",
+            "POST",
+            {"json": {"title": "new", "text_target": "Γεια"}},
+        ),
+        (
+            "sourcefile/el/empty-dir/youtube",
+            "POST",
+            {"json": {"youtube_url": "https://example.com"}},
+        ),
+        ("sourcedir/el/empty-dir/upload", "POST", {}),
+    ],
+    ids=["move", "text", "youtube", "upload"],
+)
+def test_no_file_goes_into_a_folder_that_has_just_changed(
+    client, items, sign_in, monkeypatch, path, method, request_args, change
+):
+    sign_in()
+    folder = items["empty_dir"]
+    set_creator(items["sourcefile"], ME)
+    monkeypatch.setattr(
+        sourcefile_api, "download_audio", lambda url: (b"x", {"video_title": "new"})
+    )
+    if not request_args:
+        file = (io.BytesIO("Γεια".encode()), "new.txt")
+        request_args = {"data": {"files[]": file}}
+    path = path.format(folder=items["sourcedir"].slug, file=items["sourcefile"].slug)
+
+    # Somebody else's change, saved only once our request is under way
+    other = psycopg2.connect(DATABASE_URL.get_secret_value())
+    with other.cursor() as cursor:
+        if change == "language":
+            cursor.execute(
+                "UPDATE sourcedir SET target_language_code = 'fr' WHERE id = %s",
+                (folder.id,),
+            )
+        else:
+            cursor.execute("DELETE FROM sourcedir WHERE id = %s", (folder.id,))
+    commit = threading.Timer(0.5, other.commit)
+    commit.start()
+    try:
+        response = client.open(f"/api/lang/{path}", method=method, **request_args)
+    finally:
+        commit.join()
+        other.close()
+    assert response.status_code == 404, response.data
+    assert not Sourcefile.select().where(Sourcefile.sourcedir == folder.id).exists()
+
+
+@pytest.fixture
+def without_old_sentence_indexes(items):
+    """Migration 048 meant to drop these, so that different texts can share a sentence."""
+    db = Sentence._meta.database
+    old = db.execute_sql(
+        "SELECT indexname, indexdef FROM pg_indexes WHERE indexname IN "
+        "('sentence_sentence_language_code', 'sentence_slug_language_code_idx')"
+    ).fetchall()
+    for name, _ in old:
+        db.execute_sql(f"DROP INDEX {name}")
+    yield
+    Sentence.delete().execute()
+    for _, definition in old:
+        db.execute_sql(definition)
+
+
+@pytest.mark.usefixtures("without_old_sentence_indexes")
+@pytest.mark.parametrize("action", ["delete", "rename"])
+def test_sentences_with_the_same_address(client, items, sign_in, action):
+    sign_in()
+    theirs, mine = (
+        Sentence.create(
+            target_language_code="el",
+            sentence="Ίδια",
+            translation="Same",
+            created_by=creator,
+            **source,
+        )
+        for creator, source in (
+            (SOMEONE_ELSE, {"sourcefile": items["sourcefile"]}),
+            (ME, {"sourcedir": items["sourcedir"]}),
+        )
+    )
+    assert theirs.slug == mine.slug
+    url, method, body = f"/api/lang/sentence/el/{mine.slug}", "DELETE", None
+    if action == "rename":
+        url, method, body = f"{url}/rename", "PUT", {"new_text": "Νέα"}
+    before = row(theirs), row(mine)
+
+    def send(**query):
+        return client.open(url, method=method, json=body, query_string=query).status_code
+
+    assert send() == 409
+    assert send(id=theirs.id) == 403
+    assert send(id=items["sentence"].id) == send(id="x") == 404
+    assert (row(theirs), row(mine)) == before
+    assert send(id=mine.id) in (200, 204)
+    assert row(theirs) == before[0]
+    assert row(mine) != before[1]
+
+
+def test_a_word_form_with_separate_accents_is_found(fixture_for_testing_db):
+    wordform = Wordform.create(wordform="καλή", target_language_code="el")
+    separate = unicodedata.normalize("NFD", "καλή")
+    assert separate != wordform.wordform
+    found, created = Wordform.get_or_create_from_metadata(separate, "el", {})
+    assert not created and found == wordform
+
+
+def test_recording_a_words_examples_leaves_other_languages_alone(items, monkeypatch):
+    lemma = items["lemma"]
+    french = Lemma.create(lemma=lemma.lemma, target_language_code="fr")
+    Lemma.update(is_complete=True).execute()
+    sentences = {
+        code: Sentence.create(
+            target_language_code=code, sentence=f"Test {code}", translation="x"
+        )
+        for code in ("el", "fr")
+    }
+    SentenceLemma.delete().execute()
+    SentenceLemma.create(lemma=lemma, sentence=sentences["el"])
+    SentenceLemma.create(lemma=french, sentence=sentences["fr"])
+    recorded = []
+    monkeypatch.setattr(sourcefile_api, "ensure_sentence_audio_variants", recorded.append)
+    monkeypatch.setattr(sourcefile_api.time, "sleep", lambda seconds: None)
+    sourcefile_api._process_individual_lemma(lemma.lemma, "el")
+    assert recorded == [sentences["el"]]

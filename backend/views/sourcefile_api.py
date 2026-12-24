@@ -41,6 +41,8 @@ from utils.sourcedir_utils import (
     _get_sourcedir_entry,
     get_sourcedir_or_404,
     get_sourcedirs_for_language,
+    add_sourcefile,
+    lock_sourcedir,
 )
 from utils.sourcefile_utils import (
     _get_sourcefile_entry,
@@ -350,7 +352,10 @@ def _process_individual_lemma(lemma: str, target_language_code: str):
         Sentence.select()
         .join(SentenceLemma)
         .join(Lemma)
-        .where(Lemma.lemma == lemma)
+        .where(
+            Lemma.lemma == lemma,
+            Lemma.target_language_code == target_language_code,
+        )
     )
 
     # Generate audio for each sentence
@@ -474,27 +479,33 @@ def move_sourcefile_api(
         if sourcefile_entry.sourcedir.id == new_sourcedir_entry.id:
             return jsonify({"message": "File is already in this directory"}), 200
 
-        # Check if a file with the same filename already exists in the new sourcedir
-        if (
-            Sourcefile.select()
-            .where(
-                (Sourcefile.sourcedir == new_sourcedir_entry)
-                & (Sourcefile.filename == sourcefile_entry.filename)
-            )
-            .exists()
-        ):
-            return (
-                jsonify(
-                    {
-                        "error": "A file with this name already exists in the target directory"
-                    }
-                ),
-                409,
-            )
+        with Sourcedir._meta.database.atomic():  # type: ignore
+            try:
+                new_sourcedir_entry = lock_sourcedir(new_sourcedir_entry)
+            except DoesNotExist:
+                return jsonify({"error": "Target directory not found"}), 404
 
-        # Update the sourcedir
-        sourcefile_entry.sourcedir = new_sourcedir_entry
-        sourcefile_entry.save(only=["sourcedir", "updated_at"])
+            # Check if a file with the same filename already exists in the new sourcedir
+            if (
+                Sourcefile.select()
+                .where(
+                    (Sourcefile.sourcedir == new_sourcedir_entry)
+                    & (Sourcefile.filename == sourcefile_entry.filename)
+                )
+                .exists()
+            ):
+                return (
+                    jsonify(
+                        {
+                            "error": "A file with this name already exists in the target directory"
+                        }
+                    ),
+                    409,
+                )
+
+            # Update the sourcedir
+            sourcefile_entry.sourcedir = new_sourcedir_entry
+            sourcefile_entry.save(only=["sourcedir", "updated_at"])
 
         return (
             jsonify(
@@ -755,8 +766,8 @@ def add_sourcefile_from_youtube_api(target_language_code, sourcedir_slug):
             return jsonify({"error": f"File {filename} already exists"}), 409
 
         # Create new sourcefile
-        sourcefile = Sourcefile.create(
-            sourcedir=sourcedir,
+        sourcefile = add_sourcefile(
+            sourcedir,
             filename=filename,
             sourcefile_type="youtube_audio",
             audio_data=audio_data,
@@ -775,6 +786,9 @@ def add_sourcefile_from_youtube_api(target_language_code, sourcedir_slug):
 
     except YouTubeDownloadError as e:
         return jsonify({"error": e.user_message}), 400
+
+    except DoesNotExist:
+        return jsonify({"error": "Target directory not found"}), 404
 
     except Exception as e:
         current_app.logger.error(f"Error downloading YouTube audio: {e}")
@@ -927,6 +941,8 @@ def generate_sourcefile_api(target_language_code: str):
             ),
             200,
         )
+    except DoesNotExist:
+        return jsonify({"error": "Target directory not found"}), 404
     except Exception as e:
         current_app.logger.error(f"Error in generate_sourcefile_api: {str(e)}")
         return jsonify({"error": safe_error_message(e, "generate sourcefile")}), 500

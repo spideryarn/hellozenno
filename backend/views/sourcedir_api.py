@@ -24,6 +24,7 @@ from config import (
 from db_models import Sourcedir, Sourcefile
 from utils.lang_utils import VALID_target_language_codeS
 from utils.sourcedir_utils import (
+    add_sourcefile,
     _get_sourcedir_entry,
     allowed_file,
     get_sourcedirs_for_language,
@@ -379,8 +380,8 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
                     audio_data = None
                     text_target = ""  # Will be populated during processing
 
-                sourcefile = Sourcefile.create(
-                    sourcedir=sourcedir_entry,
+                sourcefile = add_sourcefile(
+                    sourcedir_entry,
                     filename=filename,
                     image_data=image_data,
                     audio_data=audio_data,

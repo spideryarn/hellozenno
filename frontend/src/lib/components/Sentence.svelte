@@ -52,6 +52,8 @@
           target_language_code: sentence.target_language_code,
           slug: sentence.slug
         },
+        // Several sentences can share a slug
+        searchParams: { id: sentence.id },
         options: { method: 'DELETE' }
       });
       

@@ -223,22 +223,66 @@ class Lemma(BaseModel):
         lemma: str,
         target_language_code: str,
         metadata: dict,
-        is_complete: bool = False,
+        lemma_id: Optional[int] = None,
     ) -> "Lemma":
-        """Fill in a lemma's entry with what a model wrote, unless it is already complete."""
+        """Finish a lemma's entry and examples with what a model wrote, unless it is complete.
+
+        Args:
+            lemma_id: The entry being finished, if there was one. If it has been deleted since,
+                this raises DoesNotExist rather than bringing it back.
+        """
         values = {k: metadata[k] for k in cls.GENERATED_FIELDS if k in metadata}
         with cls._meta.database.atomic():  # type: ignore
-            instance, _ = cls.create_or_fill(
-                lookup={"lemma": lemma, "target_language_code": target_language_code},
-                values={},
-            )
-            if not instance.is_complete:
-                for field, value in values.items():
-                    if is_blank(field, getattr(instance, field)):
-                        setattr(instance, field, value)
-                instance.is_complete = is_complete
-                instance.save(only=[*values, "is_complete", "updated_at"])
+            # Locked, so that only one of two answers arriving together is used
+            if lemma_id is None:
+                instance, _ = cls.create_or_fill(
+                    lookup={
+                        "lemma": lemma,
+                        "target_language_code": target_language_code,
+                    },
+                    values={},
+                )
+            else:
+                instance = cls.select().where(cls.id == lemma_id).for_update().get()
+            if instance.is_complete:
+                return instance
+            for field, value in values.items():
+                if is_blank(field, getattr(instance, field)):
+                    setattr(instance, field, value)
+            instance.is_complete = True
+            instance.save(only=[*values, "is_complete", "updated_at"])
+            instance._add_examples(metadata.get("example_usage") or [])
         return instance
+
+    def _add_examples(self, examples: list[dict]):
+        translations = {
+            example["phrase"]: example["translation"]
+            for example in examples
+            if example.get("phrase") and example.get("translation")
+        }
+        sentences = {}
+        # Always in the same order, so that two lemmas sharing sentences can't block each other
+        for phrase in sorted(translations):
+            try:
+                # Without a source, to tell them from "learn" sentences
+                sentences[phrase], _ = Sentence.create_or_fill(
+                    lookup={
+                        "target_language_code": self.target_language_code,
+                        "sentence": phrase,
+                        "sourcefile_id": None,
+                        "sourcedir_id": None,
+                    },
+                    values={"translation": translations[phrase]},
+                )
+            except IntegrityError:
+                # A sentence differing only in punctuation or accents already has its address.
+                # One example fewer is better than losing the whole entry.
+                continue
+        for phrase in translations:
+            if phrase in sentences:
+                link = {"lemma": self, "sentence": sentences[phrase]}
+                LemmaExampleSentence.create_or_fill(lookup=link, values={})
+                SentenceLemma.create_or_fill(lookup=link, values={})
 
     @staticmethod
     def check_metadata_completeness(metadata: dict) -> bool:
@@ -446,6 +490,16 @@ class Wordform(BaseModel):
 
         # Call parent save method
         return super().save(*args, **kwargs)
+
+    @classmethod
+    def create_or_fill(cls, lookup: dict, values: dict):
+        import unicodedata
+
+        # As it is saved, or an existing entry wouldn't be found
+        if lookup.get("wordform"):
+            wordform = unicodedata.normalize("NFC", lookup["wordform"])
+            lookup = {**lookup, "wordform": wordform}
+        return super().create_or_fill(lookup, values)
 
     @classmethod
     def get_or_create_from_metadata(

@@ -43,7 +43,7 @@
     }
 
     // Function to handle sentence deletion
-    async function handleDeleteSentence(sentenceSlug: string, sentenceText: string) {
+    async function handleDeleteSentence(sentenceId: number, sentenceSlug: string, sentenceText: string) {
       if (!supabaseClient) {
         console.error('Supabase client is not available on the DataGrid page for API call.');
         alert('Authentication context not available. Please try refreshing the page.');
@@ -63,6 +63,8 @@
               target_language_code: target_language_code,
               slug: sentenceSlug
             },
+            // Several sentences can share a slug
+            searchParams: { id: sentenceId },
             options: { method: 'DELETE' }
           });
           
@@ -101,7 +103,7 @@
         componentProps: (row: SentenceRow) => ({
           label: 'Delete sentence',
           allowed: canChange(row.created_by_id, data),
-          onDelete: () => handleDeleteSentence(row.slug, row.sentence)
+          onDelete: () => handleDeleteSentence(row.id, row.slug, row.sentence)
         })
       }
     ];

@@ -32,7 +32,11 @@ from utils.misc_utils import pop_multi
 
 # Removed - no longer using asynchronous processing
 # from utils.parallelisation_utils import run_async
-from utils.sourcedir_utils import _get_sourcedir_entry, _get_navigation_info
+from utils.sourcedir_utils import (
+    _get_sourcedir_entry,
+    _get_navigation_info,
+    add_sourcefile,
+)
 from utils.lang_utils import get_language_name
 from utils.store_utils import load_or_generate_lemma_metadata
 from utils.types import LanguageLevel
@@ -744,13 +748,12 @@ def complete_lemma_metadata(lemma):
     target_language_name = get_language_name(lemma.target_language_code)
 
     # Generate full metadata
-    metadata, _ = metadata_for_lemma_full(
-        lemma=lemma.lemma, target_language_name=target_language_name
+    metadata_for_lemma_full(
+        lemma=lemma.lemma,
+        target_language_name=target_language_name,
+        lemma_id=lemma.id,
     )
-
-    return Lemma.save_generated(
-        lemma.lemma, lemma.target_language_code, metadata, is_complete=True
-    )
+    return Lemma.get_by_id(lemma.id)
 
 
 def _create_text_sourcefile(
@@ -792,8 +795,8 @@ def _create_text_sourcefile(
     num_words = count_words(text_target, sourcedir_entry.target_language_code)
 
     # Create sourcefile entry
-    sourcefile = Sourcefile.create(
-        sourcedir=sourcedir_entry,
+    sourcefile = add_sourcefile(
+        sourcedir_entry,
         filename=filename,
         text_target=text_target,
         text_english="",  # Always initialize empty, populated during processing

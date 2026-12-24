@@ -24,9 +24,6 @@ from db_models import (
     Lemma,
     Phrase,
     SourcefilePhrase,
-    Sentence,
-    LemmaExampleSentence,
-    SentenceLemma,
 )
 
 
@@ -231,19 +228,22 @@ def metadata_for_lemma_full(
     lemma: str,
     target_language_name: str,
     *,
+    lemma_id: Optional[int] = None,
     verbose: int = 0,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Get full metadata for a lemma, including translations, etymology, etc.
+    """Get full metadata for a lemma, including translations, etymology, etc, and save it.
 
     Args:
         lemma: The dictionary form of the word
         target_language_name: The full name of the target language (e.g. "Greek")
+        lemma_id: The entry to finish, if the lemma already has one
         verbose: Verbosity level
 
     Returns:
         Tuple of (metadata, extra_info)
 
     Raises:
+        DoesNotExist: If the entry to finish was deleted in the meantime
         Exception: If there's an error generating the metadata or processing the API response
     """
     # Call Claude API to generate metadata
@@ -297,37 +297,8 @@ def metadata_for_lemma_full(
         if key not in out or out[key] is None:
             out[key] = default_value
 
-    # Create sentence records for example usage
     target_language_code = get_target_language_code(target_language_name)
-    example_usage = out.get("example_usage", [])
-
-    # Get or create the lemma record first
-    lemma_model = Lemma.save_generated(lemma, target_language_code, out)
-
-    # Process each example sentence
-    for example in example_usage:
-        if not example.get("phrase") or not example.get("translation"):
-            continue
-
-        # Create sentence if it doesn't exist, or add its translation if that's missing
-        # Use sourcefile_id=None, sourcedir_id=None to distinguish from "learn" sentences
-        sentence, _ = Sentence.create_or_fill(
-            lookup={
-                "target_language_code": target_language_code,
-                "sentence": example["phrase"],
-                "sourcefile_id": None,
-                "sourcedir_id": None,
-            },
-            values={"translation": example["translation"]},
-        )
-
-        # Create both the example sentence link and the lemma-sentence relationship
-        LemmaExampleSentence.update_or_create(
-            lookup={"lemma": lemma_model, "sentence": sentence}, updates={}
-        )
-        SentenceLemma.update_or_create(
-            lookup={"lemma": lemma_model, "sentence": sentence}, updates={}
-        )
+    Lemma.save_generated(lemma, target_language_code, out, lemma_id=lemma_id)
 
     return out, extra
 
@@ -926,7 +897,6 @@ def get_or_create_wordform_metadata(
         load_wordform_metadata,
         save_wordform_metadata,
         load_or_generate_lemma_metadata,
-        save_lemma_metadata,
         get_lemma_for_wordform,
     )
 
@@ -1000,8 +970,6 @@ def get_or_create_wordform_metadata(
         lemma_metadata, _ = metadata_for_lemma_full(
             lemma=lemma, target_language_name=target_language_name
         )
-        # Use language code for saving to DB, not language name
-        save_lemma_metadata(lemma, lemma_metadata, target_language_code)
 
     # Update wordform metadata with additional info from lemma if needed
     field_fallbacks = {
