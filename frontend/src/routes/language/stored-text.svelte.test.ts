@@ -132,7 +132,8 @@ describe('list pages', () => {
 			target_language_code: 'el',
 			[list.rows]: [row],
 			supabase: database(row),
-			session: { access_token: 'token' }
+			session: { access_token: 'token' },
+			user: { id: row.created_by_id }
 		};
 		render(list.page as never, { data } as never);
 
@@ -181,6 +182,26 @@ describe('list pages', () => {
 			expect(path.split('/')).toContain(encodeURIComponent(text(key)));
 		}
 	});
+
+	it.each(lists.filter((list) => 'asksToDelete' in list))(
+		"$name: no delete button for somebody else's",
+		async (list) => {
+			const row = { id: 1, ...list.row, ...dates };
+			const data = {
+				...common,
+				target_language_code: 'el',
+				[list.rows]: [row],
+				supabase: database(row),
+				session: { access_token: 'token' },
+				user: { id: 'me' }
+			};
+			render(list.page as never, { data } as never);
+			await waitFor(() =>
+				expect(document.querySelector('tbody')?.textContent).toContain(text(list.shown[0]))
+			);
+			expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
+		}
+	);
 
 	it('files in a folder', () => {
 		const file = {
@@ -347,7 +368,12 @@ describe('source text', () => {
 			available_sourcedirs: [
 				{ slug: text('other'), path: text('other'), display_name: text('other') }
 			],
-			data: { session: { access_token: 'token' }, supabase: database({}) }
+			data: {
+				session: { access_token: 'token' },
+				supabase: database({}),
+				user: { id: 'me' },
+				is_admin: true
+			}
 		} as never);
 		processingState.update((state) => ({ ...state, error: text('error') }));
 		await waitFor(() =>

@@ -6,6 +6,7 @@
   import type { BreadcrumbItem } from '$lib';
   import { SITE_NAME } from '$lib/config';
   import { truncate } from '$lib/utils';
+  import { canChange } from '$lib/user-utils';
   import WordformCard from '$lib/components/WordformCard.svelte';
   import PhraseCard from '$lib/components/PhraseCard.svelte';
   import { goto } from '$app/navigation';
@@ -270,6 +271,7 @@
     </div>
     
     <div class="col-lg-4">
+      {#if canChange(phrase.created_by_id, data)}
       <!-- Actions Card -->
       <Card title="Actions" className="mb-4">
         <div class="card-body">
@@ -281,6 +283,7 @@
           </button>
         </div>
       </Card>
+      {/if}
     </div>
   </div>
 </div>

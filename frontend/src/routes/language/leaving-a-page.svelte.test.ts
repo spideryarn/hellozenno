@@ -122,13 +122,16 @@ it.each(
 });
 
 const header = {
-	metadata: {},
+	metadata: { created_by_id: 'me' },
 	target_language_code: 'el',
 	sourcedir_slug: 'dir',
-	data: { session: null, supabase: { auth: { getSession: async () => ({ data: {} }) } } }
+	data: {
+		...{ session: null, user: { id: 'me' } },
+		supabase: { auth: { getSession: async () => ({ data: {} }) } }
+	}
 };
 const text = { sourcefile: { filename: 'x', sourcefile_type: 'text' }, sourcefile_slug: 'file' };
-const folder = { sourcedir: { path: 'x', slug: 'dir' }, supported_languages: [] };
+const folder = { sourcedir: { path: 'x', slug: 'dir' }, supported_languages: [], canEdit: true };
 it.each(
 	['before the answer', 'never'].flatMap((leaves) => [
 		['text', leaves, 200],

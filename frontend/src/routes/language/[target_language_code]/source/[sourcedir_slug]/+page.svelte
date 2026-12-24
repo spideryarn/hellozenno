@@ -17,6 +17,7 @@
   import DataGrid from '$lib/components/DataGrid.svelte';
   import AiGeneratedIcon from '$lib/components/AiGeneratedIcon.svelte';
   import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+  import { canChange } from '$lib/user-utils';
   // PDF rendering library (browser-side)
   // We use a worker distributed with pdfjs-dist via Vite's ?url import to produce a URL string
   // @ts-ignore - types for GlobalWorkerOptions are not available in our env
@@ -221,7 +222,8 @@
       if (response.ok) {
         ifStillHere(() => (window.location.href = `/language/${newLanguage}/source/${sourcedir.slug}`));
       } else {
-        throw new Error('Failed to update language');
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.message || body?.error || 'Failed to update language');
       }
     } catch (error) {
       ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
@@ -630,6 +632,7 @@
     {supported_languages} 
     metadata={data.metadata} 
     data={{ supabase: data.supabase ?? undefined }}
+    canEdit={canChange(sourcedir.created_by_id, data)}
     on:languageChange={handleHeaderLanguageChange} 
   />
 

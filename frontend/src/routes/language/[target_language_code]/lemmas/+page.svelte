@@ -5,6 +5,7 @@
   import { SITE_NAME } from '$lib/config';
   import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
   import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+  import { canChange } from '$lib/user-utils';
   import { apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
   import { onMount } from 'svelte';
@@ -61,7 +62,7 @@
         return;
     }
 
-    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete all associated wordforms.`)) {
+    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete its wordforms and recordings.`)) {
       try {
         await apiFetch({
           supabaseClient: supabaseClient,
@@ -121,6 +122,7 @@
       component: RowDeleteButton,
       componentProps: (row: LemmaRow) => ({
         label: 'Delete lemma',
+        allowed: canChange(row.created_by_id, data),
         onDelete: () => handleDeleteLemma(row.lemma)
       })
     }

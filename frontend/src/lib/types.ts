@@ -29,6 +29,7 @@ export interface Sentence {
     slug: string;
     has_audio: boolean;
     lemma_words?: string[];
+    created_by_id?: string | null;
 }
 
 export interface SentenceMetadata {

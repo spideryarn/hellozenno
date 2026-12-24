@@ -17,6 +17,7 @@
   export let enhanced_sentence_text: string = '';
   export let supabase: SupabaseClient | null = null;
   export let session: Session | null = null;
+  export let canDelete: boolean = false;
   
   // State for audio player
   let audioPlayer;
@@ -30,7 +31,7 @@
   
   // Function to handle sentence deletion
   async function deleteSentence() {
-    if (!confirm('Are you sure you want to delete this sentence?')) {
+    if (!confirm('Are you sure you want to delete this sentence? Its recordings will also be deleted.')) {
       return;
     }
     
@@ -53,6 +54,8 @@
           target_language_code: sentence.target_language_code,
           slug: sentence.slug
         },
+        // Several sentences can share a slug
+        searchParams: { id: sentence.id },
         options: { method: 'DELETE' }
       });
       
@@ -72,6 +75,7 @@
       <div class="d-flex justify-content-between align-items-start mb-3">
         <!-- Delete Button for individual sentence -->
         <div>
+          {#if canDelete}
           <button 
             type="button" 
             class="btn btn-outline-warning btn-sm"
@@ -86,6 +90,7 @@
               Delete sentence
             {/if}
           </button>
+          {/if}
         </div>
         
         <!-- Metadata -->

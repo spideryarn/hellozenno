@@ -7,6 +7,7 @@
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { onMount } from 'svelte';
     import { browser } from '$app/environment';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
@@ -44,7 +45,7 @@
     }
 
     // Function to handle sentence deletion
-    async function handleDeleteSentence(sentenceSlug: string, sentenceText: string) {
+    async function handleDeleteSentence(sentenceId: number, sentenceSlug: string, sentenceText: string) {
       if (!supabaseClient) {
         console.error('Supabase client is not available on the DataGrid page for API call.');
         alert('Authentication context not available. Please try refreshing the page.');
@@ -55,7 +56,7 @@
         return;
       }
 
-      if (confirm(`Are you sure you want to delete the sentence "${sentenceText}"?`)) {
+      if (confirm(`Are you sure you want to delete the sentence "${sentenceText}"?\nThis will also delete its recordings.`)) {
         try {
           await apiFetch({
             supabaseClient: supabaseClient,
@@ -64,6 +65,8 @@
               target_language_code: target_language_code,
               slug: sentenceSlug
             },
+            // Several sentences can share a slug
+            searchParams: { id: sentenceId },
             options: { method: 'DELETE' }
           });
           
@@ -101,7 +104,8 @@
         component: RowDeleteButton,
         componentProps: (row: SentenceRow) => ({
           label: 'Delete sentence',
-          onDelete: () => handleDeleteSentence(row.slug, row.sentence)
+          allowed: canChange(row.created_by_id, data),
+          onDelete: () => handleDeleteSentence(row.id, row.slug, row.sentence)
         })
       }
     ];

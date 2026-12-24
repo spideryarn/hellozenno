@@ -172,7 +172,7 @@
   }
 
   // A list has no loadData on the server, which sends the initial rows
-  $: visibleRows = loadData ? serverRows : (rows.length > 0 ? rows : initialRows).slice(0, pageSize);
+  $: visibleRows = loadData ? serverRows : (rows.length > 0 ? rows : initialRows).slice((page - 1) * pageSize, page * pageSize);
 
   $: totalPagesValue = Math.max(1, Math.ceil((rows.length || total) / pageSize));
 

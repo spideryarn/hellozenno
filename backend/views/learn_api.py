@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from flask import Blueprint, jsonify, request, g
 
 from loguru import logger
+from peewee import DoesNotExist
 
 from utils.error_utils import safe_error_message
 
@@ -100,10 +101,12 @@ def learn_sourcefile_summary_api(
         # Bulk-prefetch existing lemma metadata in one query to avoid N queries
         bulk_t0 = time.time()
         existing_map: Dict[str, Dict[str, Any]] = {}
+        prefetched = False
         try:
             if lemmas:
                 # Peewee will expand the IN (...) safely
                 q = Lemma.select(
+                    Lemma.id,
                     Lemma.lemma,
                     Lemma.translations,
                     Lemma.etymology,
@@ -119,6 +122,7 @@ def learn_sourcefile_summary_api(
                 )
                 for row in q:
                     existing_map[row.lemma] = {
+                        "id": row.id,
                         "lemma": row.lemma,
                         "translations": list(row.translations or []),
                         "etymology": row.etymology or "",
@@ -129,6 +133,7 @@ def learn_sourcefile_summary_api(
                         "mnemonics": list(row.mnemonics or []),
                         "is_complete": bool(row.is_complete),
                     }
+            prefetched = True
         except Exception as e:
             logger.warning(
                 f"Bulk lemma prefetch failed; falling back to per-item loads. Reason: {e}"
@@ -151,6 +156,9 @@ def learn_sourcefile_summary_api(
             now = time.time()
             elapsed = now - started_at
             have = existing_map.get(lemma)
+            if prefetched and not have:
+                # Somebody has deleted it since we listed them
+                continue
             md: Dict[str, Any]
             if have and have.get("is_complete"):
                 md = have
@@ -163,8 +171,12 @@ def learn_sourcefile_summary_api(
                             lemma=lemma,
                             target_language_code=target_language_code,
                             generate_if_incomplete=True,
+                            lemma_id=have["id"] if have else None,
                         )
                         counts["generated"] += 1
+                    except DoesNotExist:
+                        # Somebody has deleted it since we started
+                        continue
                     except AuthenticationRequiredForGenerationError:
                         md = {
                             "lemma": lemma,
@@ -574,9 +586,10 @@ def learn_sourcefile_generate_api(
 
                 item = {
                     "sentence": sentence_text,
-                    "translation": translation_text,
-                    "used_lemmas": used_lemmas,
-                    "language_level": cefr,
+                    "translation": db_sentence.translation,
+                    "used_lemmas": db_sentence.generation_metadata.get("used_lemmas")
+                    or [],
+                    "language_level": db_sentence.language_level,
                     "audio_data_url": (
                         f"/api/lang/sentence/{target_language_code}/{sent_id}/audio?variant_id={selected_variant_id}"
                         if selected_variant_id is not None

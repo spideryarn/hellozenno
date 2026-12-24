@@ -4,6 +4,7 @@ export interface Sourcedir {
     slug: string;
     target_language_code: string; // This is kept as target_language_code for backward compatibility
     description: string | null;
+    created_by_id?: string | null;
 }
 
 export interface Sourcefile {

@@ -23,6 +23,28 @@ def _get_sourcedir_entry(target_language_code: str, sourcedir_slug: str) -> Sour
     )
 
 
+def lock_sourcedir(sourcedir: Sourcedir) -> Sourcedir:
+    """Lock a folder that a file is about to go into, for the rest of the transaction.
+
+    Raises DoesNotExist if it has been deleted, or given another language, since it was looked up.
+    """
+    return (
+        Sourcedir.select()
+        .where(
+            Sourcedir.id == sourcedir.id,  # type: ignore
+            Sourcedir.target_language_code == sourcedir.target_language_code,
+        )
+        .for_update()
+        .get()
+    )
+
+
+def add_sourcefile(sourcedir: Sourcedir, **values) -> Sourcefile:
+    """Create a file in a folder that is still there, and still in the same language."""
+    with Sourcedir._meta.database.atomic():  # type: ignore
+        return Sourcefile.create(sourcedir=lock_sourcedir(sourcedir), **values)
+
+
 def _navigate_sourcefile(
     target_language_code: str,
     sourcedir_slug: str,
