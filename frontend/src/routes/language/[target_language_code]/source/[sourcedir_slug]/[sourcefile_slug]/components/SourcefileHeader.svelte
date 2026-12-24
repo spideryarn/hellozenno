@@ -316,12 +316,16 @@
         await processingQueue.processAll(iterations);
         
         // Check if we have processed data
-        if ($myProcessingState.processedSourcefileData && !$myProcessingState.error) {
-          // Dispatch the event with the updated data
+        if ($myProcessingState.processedSourcefileData) {
+          // Show what was processed, even if something failed later
           dispatchProcessingComplete($myProcessingState.processedSourcefileData);
           
           // Show success notification briefly (only for the last batch)
-          if (pendingRuns === 0 && $myProcessingState.failedWords.length === 0) {
+          if (
+            pendingRuns === 0 &&
+            !$myProcessingState.error &&
+            $myProcessingState.failedWords.length === 0
+          ) {
             // Clear any existing timeout
             if (successNotificationTimeout) {
               clearTimeout(successNotificationTimeout);

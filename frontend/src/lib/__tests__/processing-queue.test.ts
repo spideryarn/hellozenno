@@ -101,7 +101,32 @@ describe('SourcefileProcessingQueue', () => {
     });
     await queue.processAll(1);
     expect(tried).toEqual(['uno']);
-    expect(get(processingState).failedWords).toEqual([]);
+    expect(get(processingState)).toMatchObject({
+      failedWords: [],
+      error: null,
+      isProcessing: false,
+      processedSourcefileData: null
+    });
+  });
+
+  it("doesn't send a word if the reader leaves while we check their login", async () => {
+    let checks = 0;
+    const supabase = { auth: { getSession: async () => {
+      // Two steps come before the word
+      if (++checks === 3) queue.abort();
+      return { data: { session: null } };
+    } } };
+    const queue = new SourcefileProcessingQueue(supabase as never, 'es', 'dir', 'file', 'text');
+    const tried = fakeServer({ uno: works });
+    expect(await queue.processAll(1)).toBe(false);
+    expect(checks).toBe(3);
+    expect(tried).toEqual([]);
+  });
+
+  it("doesn't show the reader technical detail", async () => {
+    fakeServer({ uno: () => ({ ok: true, json: async () => JSON.parse('<html>proxy') }) });
+    await newQueue().processAll(1);
+    expect(get(processingState).failedWords[0].reason).toContain("couldn't be read");
   });
 });
 

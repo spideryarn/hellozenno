@@ -1,5 +1,5 @@
 import PQueue from 'p-queue';
-import { get, writable } from 'svelte/store';
+import { writable } from 'svelte/store';
 import { getApiUrl } from './api';
 import { RouteName } from './generated/routes';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -39,6 +39,12 @@ export interface FailedWord {
   word: string;
   reason: string;
 }
+
+// `stop` means that going on to the next word is pointless: logged out, or the page has gone
+type StepResult = { ok: true } | { ok: false; reason: string; stop: boolean };
+
+// An error whose message was written for the reader
+class StepError extends Error {}
 
 // Stop after this many words in a row have failed: the rest would probably fail too
 const MAX_FAILED_WORDS_IN_A_ROW = 3;
@@ -83,7 +89,6 @@ export class SourcefileProcessingQueue {
   private supabaseClient: SupabaseClient | null; // Store the client instance
   private abortController: AbortController | null = null; // For cancelling in-flight requests
   private aborted = false; // The reader left the page
-  private failedInARow = 0;
 
   constructor(
     supabaseClient: SupabaseClient | null, // Accept client instance
@@ -287,14 +292,13 @@ export class SourcefileProcessingQueue {
 
 
   private wordFailureReason(error: unknown): string {
+    if (error instanceof StepError) return error.message;
     if (error instanceof Error && error.name === 'AbortError') return 'It took too long.';
-    // What fetch throws when it gets no answer
-    if (error instanceof TypeError) return "Hello Zenno couldn't be reached.";
-    return error instanceof Error ? error.message : 'Unknown error';
+    return "Hello Zenno couldn't be reached, or its answer couldn't be read.";
   }
 
-  // Process a single step. A word that fails is noted, and returns true so that the others go ahead.
-  private async processSingleStep(step: QueuedStep, runId: number): Promise<boolean> {
+  // Process a single step. A failed word is left to the caller; any other failure ends the run.
+  private async processSingleStep(step: QueuedStep, runId: number): Promise<StepResult> {
      if (import.meta.env.DEV) console.log(`Processing step: ${step.type}`, { apiEndpoint: step.apiEndpoint, params: step.params });
 
      // Update state only if this run is still current
@@ -306,7 +310,7 @@ export class SourcefileProcessingQueue {
       error: null,
     }))) {
       // Run is stale, abort this step
-      return false;
+      return { ok: false, reason: '', stop: true };
     }
 
     let needsLogin = false;
@@ -335,6 +339,8 @@ export class SourcefileProcessingQueue {
       } else {
         console.warn('No access token available, request will be unauthenticated');
       }
+
+      if (this.aborted) return { ok: false, reason: '', stop: true };
 
       // Use longer timeout for text extraction (OCR/transcription can be slow)
       const timeout = step.type === 'text_extraction' 
@@ -370,7 +376,7 @@ export class SourcefileProcessingQueue {
           const errorMsg = 'Unauthorized. You may need to log in again.';
           
           // Provide a clearer error message with a login link
-          throw new Error(`${errorMsg} Please <a href="${loginUrl}">log in</a> to process this file.`);
+          throw new StepError(`${errorMsg} Please <a href="${loginUrl}">log in</a> to process this file.`);
         }
 
         // Handle duplicate key errors gracefully (as warnings)
@@ -380,9 +386,9 @@ export class SourcefileProcessingQueue {
           console.warn(`Duplicate entry detected during ${step.type} processing:`, errorData.error);
           // Treat as success to allow queue to continue for other steps
           this.updateStateIfCurrent(runId, state => ({ ...state, progress: state.progress + 1 }));
-          return true;
+          return { ok: true };
         } else {
-          throw new Error(
+          throw new StepError(
             (step.lemma && errorData.description) || errorData.error || `Failed to process ${step.type}`
           );
         }
@@ -390,8 +396,7 @@ export class SourcefileProcessingQueue {
         const responseData = await response.json();
         if (import.meta.env.DEV) console.log(`${step.type} response data:`, responseData);
         this.updateStateIfCurrent(runId, state => ({ ...state, progress: state.progress + 1 }));
-        this.failedInARow = 0;
-        return true; // Step succeeded
+        return { ok: true }; // Step succeeded
       }
     } catch (error) {
       // Handle timeout/abort differently from other errors
@@ -403,22 +408,15 @@ export class SourcefileProcessingQueue {
       console.error(`Error processing ${step.type}:`, error);
 
       if (step.lemma && !needsLogin && !this.aborted) {
-        const failedWord = { word: step.lemma, reason: this.wordFailureReason(error) };
-        this.failedInARow++;
-        this.updateStateIfCurrent(runId, state => ({
-          ...state,
-          progress: state.progress + 1,
-          failedWords: [...state.failedWords, failedWord]
-        }));
-        return true;
+        return { ok: false, reason: this.wordFailureReason(error), stop: false };
       }
 
       this.updateStateIfCurrent(runId, state => ({
         ...state,
-        error: errorMessage,
+        error: this.aborted ? null : errorMessage,
         isProcessing: false, // Stop processing on error
       }));
-      return false; // Step failed
+      return { ok: false, reason: errorMessage, stop: true };
     }
   }
 
@@ -453,7 +451,6 @@ export class SourcefileProcessingQueue {
     }));
 
     let overallSuccess = true;
-    this.failedInARow = 0;
 
     // 1. Fetch current status to determine required steps
     const currentStatus = await this.fetchSourcefileStatus();
@@ -461,7 +458,7 @@ export class SourcefileProcessingQueue {
       console.error(`Failed to fetch status, aborting.`);
       this.updateStateIfCurrent(runId, state => ({
         ...state,
-        error: "Failed to fetch sourcefile status",
+        error: this.aborted ? null : "Failed to fetch sourcefile status",
         isProcessing: false
       }));
       return false;
@@ -538,8 +535,8 @@ export class SourcefileProcessingQueue {
               currentIteration: currentIterationTracking 
             }));
           }
-          const success = await this.processSingleStep(stepCopy, runId);
-          if (!success) {
+          const result = await this.processSingleStep(stepCopy, runId);
+          if (!result.ok) {
             overallSuccess = false;
             aborted = true;
             return;
@@ -576,52 +573,42 @@ export class SourcefileProcessingQueue {
         
         if (import.meta.env.DEV) console.log(`--- Processing ${freshStatus.incomplete_lemmas_count} lemma metadata steps (fresh) ---`);
         
-        // Create a new queue for lemma metadata steps
-        const lemmaQueue = new PQueue({ concurrency: 1 });
-        
-        for (const lemmaInfo of freshStatus.incomplete_lemmas) {
+        const failedWords: FailedWord[] = [];
+        let failedInARow = 0;
+        const words = freshStatus.incomplete_lemmas;
+
+        for (const [i, { lemma }] of words.entries()) {
           const step: QueuedStep = {
             type: 'lemma_metadata',
-            apiEndpoint: getApiUrl(
-              RouteName.LEMMA_API_COMPLETE_LEMMA_METADATA_API,
-              {
-                target_language_code: this.sourcefileData.target_language_code,
-                lemma: lemmaInfo.lemma
-              }
-            ),
+            apiEndpoint: getApiUrl(RouteName.LEMMA_API_COMPLETE_LEMMA_METADATA_API, {
+              target_language_code: this.sourcefileData.target_language_code,
+              lemma
+            }),
             params: {},
-            description: `Completing metadata for "${lemmaInfo.lemma}"`,
-            lemma: lemmaInfo.lemma
+            description: `Completing metadata for "${lemma}"`,
+            lemma
           };
-          
-          lemmaQueue.add(async () => {
-            if (aborted || this.aborted) {
-              return;
-            }
-            if (this.failedInARow >= MAX_FAILED_WORDS_IN_A_ROW) {
-              this.updateStateIfCurrent(runId, state => ({
-                ...state,
-                untriedWords: state.untriedWords + 1
-              }));
-              return;
-            }
-            // For lemma metadata, we're in a special "finishing" phase
-            this.updateStateIfCurrent(runId, state => ({ 
-              ...state, 
-              currentIteration: iterations,
-              description: step.description 
-            }));
-            const success = await this.processSingleStep(step, runId);
-            if (!success) {
-              overallSuccess = false;
-              aborted = true;
-              return;
-            }
-          });
+          this.updateStateIfCurrent(runId, state => ({ ...state, currentIteration: iterations }));
+
+          const result = await this.processSingleStep(step, runId);
+          if (result.ok) {
+            failedInARow = 0;
+            continue;
+          }
+          overallSuccess = false;
+          if (result.stop) break;
+
+          failedWords.push({ word: lemma, reason: result.reason });
+          failedInARow++;
+          const giveUp = failedInARow >= MAX_FAILED_WORDS_IN_A_ROW;
+          this.updateStateIfCurrent(runId, state => ({
+            ...state,
+            progress: state.progress + 1,
+            failedWords: [...failedWords],
+            untriedWords: giveUp ? words.length - i - 1 : 0
+          }));
+          if (giveUp) break;
         }
-        
-        await lemmaQueue.onIdle();
-        if (get(processingState).failedWords.length > 0) overallSuccess = false;
       } else if (freshStatus) {
         // freshStatus exists but has no incomplete lemmas
         if (import.meta.env.DEV) console.log('No incomplete lemmas to process.');
@@ -633,6 +620,11 @@ export class SourcefileProcessingQueue {
         }));
       }
       // If freshStatus is null, we already logged warning above
+    }
+
+    if (this.aborted) {
+      this.updateStateIfCurrent(runId, state => ({ ...state, isProcessing: false, error: null }));
+      return false;
     }
 
     // Final state update - only if this run is still current
