@@ -415,37 +415,6 @@ def learn_sourcefile_generate_api(
                                 .order_by(SentenceAudio.created_at)
                             )
 
-                        # If still missing, auto-generate a minimal fallback when authenticated
-                        # (only if we haven't timed out)
-                        if not variants and not reuse_timed_out:
-                            try:
-                                from config import (
-                                    PUBLIC_AUTO_GENERATE_SENTENCE_AUDIO_SAMPLES,
-                                )
-
-                                if getattr(g, "user", None):
-                                    try:
-                                        fallback_n = max(
-                                            1,
-                                            int(
-                                                PUBLIC_AUTO_GENERATE_SENTENCE_AUDIO_SAMPLES
-                                            ),
-                                        )
-                                    except Exception:
-                                        fallback_n = 1
-                                    try:
-                                        # Use default enforce_auth=True, requires g.user
-                                        variants, _ = ensure_sentence_audio_variants(
-                                            s, n=fallback_n
-                                        )
-                                    except Exception as gen_err:
-                                        logger.warning(
-                                            f"Auto-generated audio fallback failed for sentence id={s.id}: {gen_err}"
-                                        )
-                            except Exception:
-                                # If config import fails, just continue without auto-gen
-                                pass
-
                     if not variants:
                         logger.warning(
                             f"Persisted sentence id={s.id} has no sentence_audio variants; continuing without audio"
@@ -598,36 +567,6 @@ def learn_sourcefile_generate_api(
                             f"Failed to ensure audio variants for generated sentence id={sent_id}: {ensure_err}"
                         )
                         variants = []
-
-                    # If variants are missing, auto-generate a minimal fallback when authenticated
-                    if not variants:
-                        try:
-                            from config import (
-                                PUBLIC_AUTO_GENERATE_SENTENCE_AUDIO_SAMPLES,
-                            )
-
-                            if getattr(g, "user", None):
-                                try:
-                                    fallback_n = max(
-                                        1,
-                                        int(
-                                            PUBLIC_AUTO_GENERATE_SENTENCE_AUDIO_SAMPLES
-                                        ),
-                                    )
-                                except Exception:
-                                    fallback_n = 1
-                                try:
-                                    # Use default enforce_auth=True, requires g.user
-                                    variants, _ = ensure_sentence_audio_variants(
-                                        db_sentence, n=fallback_n
-                                    )
-                                except Exception as gen_err:
-                                    logger.warning(
-                                        f"Auto-generated audio fallback failed for generated sentence id={sent_id}: {gen_err}"
-                                    )
-                        except Exception:
-                            # If config import fails, just continue without auto-gen
-                            pass
 
                     if variants:
                         selected_variant_id = variants[0].id

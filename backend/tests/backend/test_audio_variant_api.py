@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from datetime import datetime
 
+import httpx
 import pytest
 from flask import g
 from loguru import logger
@@ -126,7 +127,7 @@ class TestEnsureAudio:
         assert response.status_code == 200, response.get_json()
         assert response.get_json()["created"] == 1
         assert owner.audio.select().count() == 1
-        assert len(elevenlabs.requests) == 2 + audio_utils.MAX_REFUSED_VOICES
+        assert len(elevenlabs.requests) == 2, "another voice wouldn't help"
 
         # Once it works again, only the missing ones are made
         elevenlabs.credit = None
@@ -148,8 +149,9 @@ class TestEnsureAudio:
     def test_a_retired_voice_is_replaced_by_another(
         self, client, owner, elevenlabs, monkeypatch
     ):
-        voices = list(ELEVENLABS_VOICE_POOL)[:4]
-        elevenlabs.voices.remove(ELEVENLABS_VOICE_POOL[voices[0]])
+        voices = list(ELEVENLABS_VOICE_POOL)[:6]
+        for name in voices[:2]:
+            elevenlabs.voices.remove(ELEVENLABS_VOICE_POOL[name])
         monkeypatch.setattr(
             audio_utils, "select_random_voices", lambda n, exclude: voices[:n]
         )
@@ -161,8 +163,8 @@ class TestEnsureAudio:
             logger.remove(handler)
 
         assert response.status_code == 200, response.get_json()
-        assert _voices(response.get_json()["variants"]) == set(voices[1:])
-        assert len(elevenlabs.requests) == 4, "makes no more than were asked for"
+        assert _voices(response.get_json()["variants"]) == set(voices[2:5])
+        assert len(elevenlabs.requests) == 5, "makes no more than were asked for"
         assert voices[0] in logged[0] and "voice_not_found" in logged[0]
 
     def test_gives_up_if_every_voice_is_refused(self, client, owner, elevenlabs):
@@ -170,7 +172,7 @@ class TestEnsureAudio:
         response = client.post(f"{owner.ensure_url}?n=3")
         assert response.status_code == 502
         assert "voice_not_found" in response.get_json()["message"]
-        assert len(elevenlabs.requests) == 1 + audio_utils.MAX_REFUSED_VOICES
+        assert len(elevenlabs.requests) == 3
 
     def test_recordings_in_voices_we_no_longer_use_still_count_and_play(
         self, client, owner, elevenlabs
@@ -194,6 +196,18 @@ class TestEnsureAudio:
         elevenlabs.audio = b""
         assert client.post(owner.ensure_url).status_code == 502
         assert owner.audio.select().count() == 0
+        assert len(elevenlabs.requests) == 1
+
+    def test_no_answer_is_not_retried(self, client, owner, elevenlabs, monkeypatch):
+        def time_out(request):
+            elevenlabs.requests.append({})
+            raise httpx.ReadTimeout("too slow")
+
+        monkeypatch.setattr(elevenlabs, "_respond", time_out)
+        response = client.post(owner.ensure_url)
+        assert response.status_code == 502
+        assert "no response" in response.get_json()["message"]
+        assert len(elevenlabs.requests) == 1
 
     def test_failure_to_save_is_a_500_and_the_real_error_is_logged(
         self, client, owner, elevenlabs
@@ -255,7 +269,7 @@ def test_logged_out_visitor_can_play_a_flashcard_with_only_one_recording(
     with client.application.test_request_context():
         g.user = None
         data = get_flashcard_sentence_data("el", sentence.slug)
-        assert data["audio_url"]
+        assert "variant_id=" in data["audio_url"]
         assert not data["audio_requires_login"]
 
 

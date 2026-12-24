@@ -359,10 +359,13 @@ def _ensure_audio_variants(
                 e,
             )
             failure = e
-            # A refusal is quick and free, and may be about this voice only. After anything else,
-            # another voice would most likely fail too, and could cost time or money.
+            # Only a problem with this voice, e.g. "voice_not_found", is worth trying another for.
+            # After anything else that would most likely fail too, and could cost time or money.
             refused += 1
-            if not isinstance(e.__cause__, ApiError) or refused > MAX_REFUSED_VOICES:
+            about_the_voice = isinstance(e, SpeechGenerationError) and (
+                "voice" in e.reason
+            )
+            if not about_the_voice or refused > MAX_REFUSED_VOICES:
                 break
 
     # Read them again, as a concurrent request may have added some
