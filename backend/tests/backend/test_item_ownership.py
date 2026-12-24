@@ -90,7 +90,6 @@ ACTIONS = {
 
 # Anyone signed in can use these: they add things, or change only the reader's own settings
 OPEN_TO_ALL = {
-    "auth_views.profile_page_vw",
     "learn_api.ensure_sentence_audio_api",
     "learn_api.learn_sourcefile_generate_api",
     "lemma_api.complete_lemma_metadata_api",

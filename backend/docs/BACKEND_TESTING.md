@@ -71,11 +71,10 @@ Test fixtures are defined in `tests/fixtures_for_tests.py` and `tests/backend/co
 Test mocks are organized in the `tests/mocks/` directory:
 - `audio_mocks.py`: Mocks for audio-related functionality (ElevenLabs, Whisper)
 - `gpt_mocks.py`: Mocks for GPT and LLM functionality
-- `search_mocks.py`: Mocks for search functionality
 
 Common mocks are exported through `tests/mocks/__init__.py` for easy importing:
 ```python
-from tests.mocks import mock_quick_search_for_wordform, mock_openai_whisper
+from tests.mocks import mock_gpt_from_template, mock_openai_whisper
 ```
 
 Test-specific mocks should remain in their respective test files.

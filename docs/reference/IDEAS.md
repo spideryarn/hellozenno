@@ -123,5 +123,11 @@ From Claude, 2026-12-24. None is a new fault.
   the first is done.
 - **A text that is too large.** Vercel refuses it with a 413 that isn't JSON, so the reader is told that we couldn't
   confirm whether it was created. Check for 413 before reading the answer, and say that the text is too large.
+- **The link to a new AI text, if its folder is renamed meanwhile.** The text is saved, but the link that
+  `generate_sourcefile_api` returns has the folder's old address, so it opens a 404. Use the locked folder's slug.
+- **Example sentences with no page.** Some in `LemmaContent.svelte` have no slug, so `SentenceCard.svelte` links to
+  `/sentence/` with nothing after it. Show them without a link.
+- **Two tests that check less than they say.** The test of the generated routes compares `ROUTES` only, not the enum or
+  `RouteParams`. The test of folder sorting doesn't ask for the default order, newest first.
 
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
