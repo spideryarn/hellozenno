@@ -302,7 +302,12 @@ UPDATE_SQL = "\"UPDATE lemma SET etymology = 'replayed'\""
         "def migrate(migrator, database, *, fake=False):\n"
         f"    database.cursor().execute({UPDATE_SQL})",
         "def migrate(migrator, database, *, fake=False):\n    database.connect()",
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    with migrator.orm['userlemma']._meta.database.connection_context():\n"
+        "        pass",
         # At module level, with a database of its own
+        "from utils.db_connection import get_db_config\n"
+        f"get_db_config()._connect().cursor().execute({UPDATE_SQL})",
         "from utils.db_connection import get_db_config\n"
         f"get_db_config().execute_sql({UPDATE_SQL})",
     ],
@@ -349,3 +354,40 @@ def test_nothing_from_a_failed_replay_is_run_later(
 
     assert router.migrator is not migrator
     assert len([s for s in statements if "commonality + 1" in s]) == 1
+
+
+def test_model_left_bound_by_a_replay_is_not_silently_ignored_later(
+    populated_db, migrations_copy
+):
+    (migrations_copy / "998_old.py").write_text(
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    database.bind([migrator.orm['userlemma']])\n"
+    )
+    (migrations_copy / "999_new.py").write_text(
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    migrator.orm['userlemma'].update(ignored_dt=None).execute()\n"
+    )
+    populated_db.execute_sql(
+        "INSERT INTO migratehistory (name, migrated_at) VALUES ('998_old', now())"
+    )
+    router = ReplaySafeRouter(populated_db, migrate_dir=str(migrations_copy))
+
+    with pytest.raises(ReplayTouchedDatabaseError):
+        router.run()
+
+    assert "999_new" not in router.done
+
+
+def test_new_migration_can_use_a_model_from_a_replayed_one(
+    populated_db, migrations_copy
+):
+    (migrations_copy / "999_new.py").write_text(
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    migrator.orm['userlemma'].update(ignored_dt=None).execute()\n"
+    )
+
+    _migrate(populated_db, migrations_copy)
+
+    assert populated_db.execute_sql("SELECT ignored_dt FROM userlemma").fetchall() == [
+        (None,)
+    ]

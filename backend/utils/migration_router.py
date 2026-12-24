@@ -36,28 +36,41 @@ class _EmptyCursor:
 
 
 class _OfflineDatabase(PostgresqlExtDatabase):
-    """Stands in for the database during a replay: statements and transactions do nothing."""
+    """Stands in for the database during a replay: statements and transactions do nothing.
+
+    Once the replay is over they raise instead, in case a migration left a model bound to it:
+    a later migration using that model would otherwise be recorded as applied but do nothing.
+    """
 
     def __init__(self):
         super().__init__(None)
+        self.replaying = True
+
+    def _discard(self) -> None:
+        if not self.replaying:
+            raise ReplayTouchedDatabaseError(
+                "A model is still bound to the stand-in database of an earlier replay. "
+                "Old migrations should use `database.bind_ctx`, not `bind`."
+            )
 
     def execute_sql(self, *args, **kwargs) -> _EmptyCursor:
+        self._discard()
         return _EmptyCursor()
 
     def begin(self, *args, **kwargs) -> None:
-        pass
+        self._discard()
 
     def commit(self) -> None:
-        pass
+        self._discard()
 
     def rollback(self) -> None:
-        pass
+        self._discard()
 
 
 def _refuse(*args, **kwargs):
     raise ReplayTouchedDatabaseError(
         "An old migration tried to use a real database connection while being replayed, "
-        "so it was stopped. It should do nothing immediately when `fake` is true. "
+        "so it was stopped. It should use only the `migrator` and `database` it is given. "
         "See backend/docs/MIGRATIONS.md."
     )
 
@@ -67,7 +80,7 @@ _replay_lock = RLock()
 
 @contextmanager
 def _connections_refused(database: pw.Database | pw.Proxy):
-    """Refuse every connection and cursor on this database, and on others of its classes.
+    """Refuse to open, use or close a connection on this database, or others of its classes.
 
     This affects the whole process, so don't replay migrations inside a running web server.
     """
@@ -75,7 +88,14 @@ def _connections_refused(database: pw.Database | pw.Proxy):
         database = database.obj
     with _replay_lock, ExitStack() as patches:
         for cls in type(database).__mro__:
-            for name in ("connect", "connection", "cursor"):
+            for name in (
+                "connect",
+                "_connect",
+                "connection",
+                "cursor",
+                "close",
+                "_close",
+            ):
                 if name in vars(cls):
                     patches.enter_context(mock.patch.object(cls, name, _refuse))
         yield
@@ -107,17 +127,19 @@ class ReplaySafeRouter(Router):
                 name, migrator, fake=False, downgrade=downgrade, force=force
             )
 
+        offline = _OfflineDatabase()
         try:
             with _connections_refused(self.database):
                 # Reading a migration runs its module-level code, so that is guarded too
                 migrate, _ = self.read(name)
-                migrate(migrator, _OfflineDatabase(), fake=True)
+                migrate(migrator, offline, fake=True)
         except Exception:
             # Its picture of the schema is incomplete, so don't let a later run reuse it
             self.__dict__.pop("migrator", None)
             self.logger.exception("Replaying migration failed: %s", name)
             raise
         finally:
+            offline.replaying = False
             migrator.__ops__ = []
 
         if force:  # record it as applied, without running it

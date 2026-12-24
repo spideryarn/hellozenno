@@ -26,8 +26,9 @@ schema. Its own block on their SQL doesn't work for our database class, so use `
 (`backend/utils/migration_router.py`), as `utils/migrate.py` does, never the library's `Router`. It
 gives a replayed migration a stand-in database, where SQL is discarded and queries return no rows. If
 an old migration asks Peewee for a real connection some other way, it stops with
-`ReplayTouchedDatabaseError` before sending anything. (A migration that opened its own `psycopg2`
-connection would not be caught; none does.) To fix that, make that migration do nothing immediately when `fake` is true.
+`ReplayTouchedDatabaseError`. To fix that, make the migration use only the `migrator` and `database`
+it is given, inside `migrate()`, and `database.bind_ctx` rather than `bind`. The guard is Peewee's
+connection methods, so a migration that opened its own `psycopg2` connection would not be caught.
 
 ## Core Principles
 
