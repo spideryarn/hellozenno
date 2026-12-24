@@ -261,6 +261,17 @@ class Lemma(BaseModel):
             for example in examples
             if example.get("phrase") and example.get("translation")
         }
+        # Lock any with the same addresses before adding ours. Somebody renaming one of them to one
+        # that we have just added would be waiting for us, and we would then be waiting for them.
+        list(
+            Sentence.select(Sentence.id)
+            .where(
+                Sentence.target_language_code == self.target_language_code,
+                Sentence.slug.in_([slugify(phrase) for phrase in translations]),
+            )
+            .order_by(Sentence.id)
+            .for_update()
+        )
         sentences = {}
         # In the order of their addresses, which have to be unique, so that two lemmas
         # with the same examples can't each be waiting for the other
