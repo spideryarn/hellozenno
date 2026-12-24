@@ -375,6 +375,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 			requests = [];
 			const response = await get('/language/el/search?q=x');
 			expect(requests.filter(({ path }) => path.endsWith('/unified_search'))).toHaveLength(1);
+			expect(response.status).toBe(302);
 			expect(response.headers.get('location')).toBe(encodeURI(`/language/el/${target}`));
 		}
 	});

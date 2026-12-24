@@ -174,9 +174,11 @@ it('a second search shows what the server found, and does not search again', asy
 	expect(screen.queryByText('like-first')).toBeNull();
 	await arrive('third'); // as a suggestion or the Back button would
 	expect(box).toHaveValue('third');
-	await type('half-typ');
+	await type('fourth');
+	await fireEvent.click(button);
+	await type('fourth '); // the reader is adding a word to it
 	await arrive('fourth');
-	expect(box).toHaveValue('half-typ');
+	expect(box).toHaveValue('fourth ');
 	expect(fetch).not.toHaveBeenCalled();
 	vi.unstubAllGlobals();
 });
