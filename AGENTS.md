@@ -6,6 +6,7 @@ See also:
 - `README.md` - Project overview and quick start
 - `docs/DOCUMENTATION_ORGANISATION.md` - Complete documentation guide
 - `docs/reference/PROJECT_STRUCTURE.md` - Directory structure and data flow
+- `docs/reference/IDEAS.md` - Where the app might go: a TypeScript backend, live audio coaching, a native app
 
 **Knowledge belongs in this repo's markdown docs, never only in Claude's memory.** Write what you
 learn into the doc that owns the subject, and signpost it from here if missing it would do harm.
