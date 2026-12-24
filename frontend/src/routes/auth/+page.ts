@@ -4,34 +4,24 @@ import { redirect } from '@sveltejs/kit';
 const AUTH_PATH = '/auth';
 const DEFAULT_REDIRECT = '/auth/profile';
 
-export const load = (({ url, parent }) => {
-    // First check if the user is already logged in
-    return parent().then(({ session }) => {
-        // If user is already logged in, redirect them
-        if (session) {
-            const nextParam = url.searchParams.get('next');
-            let redirectUrl = DEFAULT_REDIRECT; // Default to safe path
-            
-            // Check if nextParam exists, starts with '/', doesn't start with '//', and isn't the auth path itself
-            if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') && nextParam !== AUTH_PATH) {
-                redirectUrl = nextParam; // Use the validated relative path
-            }
-            
-            throw redirect(303, redirectUrl);
-        }
-        
-        // If not logged in, proceed with normal auth page load
-        const nextParam = url.searchParams.get('next');
-        let validatedNextUrl = DEFAULT_REDIRECT; // Default to safe path
+/**
+ * Where to go after login: `next` if it is an address on this site, or else the profile page.
+ * It is read the way a browser reads it, and passed on in that form.
+ */
+function destinationAfterLogin(next: string | null, origin: string): string {
+    if (!next?.startsWith('/') || !URL.canParse(next, origin)) return DEFAULT_REDIRECT;
+    const url = new URL(next, origin);
+    // A path can itself start with '//', which would name another site when read on its own
+    if (url.origin !== origin || url.pathname.startsWith('//') || url.pathname === AUTH_PATH) return DEFAULT_REDIRECT;
+    return url.pathname + url.search + url.hash;
+}
 
-        // Check if nextParam exists, starts with '/', doesn't start with '//', and isn't the auth path itself
-        if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') && nextParam !== AUTH_PATH) {
-            validatedNextUrl = nextParam; // Use the validated relative path
-        }
-        
-        return {
-            session,
-            nextUrl: validatedNextUrl
-        };
-    });
-}) satisfies PageLoad; 
+export const load = (async ({ url, parent }) => {
+    const { session } = await parent();
+    const nextUrl = destinationAfterLogin(url.searchParams.get('next'), url.origin);
+
+    // If user is already logged in, redirect them
+    if (session) redirect(303, nextUrl);
+
+    return { session, nextUrl };
+}) satisfies PageLoad;

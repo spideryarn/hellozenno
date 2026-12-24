@@ -6,6 +6,8 @@
  * a type error: reading and refreshing the auth cookies, the server load functions, how their data
  * is serialized into the page, redirects, and error pages. Nothing here leaves this machine.
  */
+// @ts-expect-error jsdom has no types of its own, and @types/jsdom 27 needs a vulnerable parse5
+import { JSDOM } from 'jsdom';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -187,11 +189,16 @@ describe('server loading', { timeout: 60_000 }, () => {
 		const html = await response.text();
 
 		expect(response.status).toBe(200);
-		// The rendered text went through sanitizeHtml ...
-		expect(html).toContain('<span class="word" data-word="ok">ok</span>');
+		// The rendered text went through sanitizeHtml: nothing is left of the tag, handler or scheme ...
+		const rendered = new JSDOM(html).window.document.querySelector('.hz-foreign-text');
+		expect(
+			Array.from<Element>(rendered?.children ?? []).map((element) => element.outerHTML)
+		).toEqual([
+			'<span class="word" data-word="ok">ok</span>',
+			'<a rel="noopener noreferrer">x</a>'
+		]);
 		// ... and the copy serialized for the browser cannot close its own script tag.
 		expect(html).not.toContain('<script>window.pwned');
-		expect(html).not.toContain('<img src=x');
 		expect(html).toContain('&lt;/script');
 	});
 
@@ -248,5 +255,21 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/language/el/lemmas')).toBe('/language/el/lemmas');
 		expect(await location('https://elsewhere.example')).toBe('/auth/profile');
 		expect(await location('//elsewhere.example')).toBe('/auth/profile');
+		// A browser reads these two as another site as well
+		expect(await location('/\\elsewhere.example/about')).toBe('/auth/profile');
+		expect(await location('/\t/elsewhere.example/about')).toBe('/auth/profile');
+		expect(await location('/.//elsewhere.example/about')).toBe('/auth/profile');
+		expect(await location('/language/el/wordform/α?q=ά#top')).toBe(
+			'/language/el/wordform/%CE%B1?q=%CE%AC#top'
+		);
+	});
+
+	it('gives the login form the same destination', async () => {
+		const shown = async (next: string) =>
+			/Attempting redirect to: ([^)]*)\)/.exec(
+				await (await get(`/auth?next=${encodeURIComponent(next)}`)).text()
+			)?.[1];
+		expect(await shown('/language/el/lemmas')).toBe('/language/el/lemmas');
+		expect(await shown('/\\elsewhere.example/about')).toBe('/auth/profile');
 	});
 });
