@@ -116,7 +116,9 @@ def save(results: list[dict], text: str) -> Path:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0], allow_abbrev=False
+    )
     parser.add_argument("old")
     parser.add_argument("new")
     parser.add_argument("--runs", type=int, default=1, help="calls per template")
@@ -124,6 +126,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--spend", action="store_true", help="really make the calls")
     args = parser.parse_args(argv)
 
+    if args.runs < 1:
+        parser.error("--runs must be at least 1")
     models = [args.old, args.new]
     for model in models:
         if model not in PRICES:

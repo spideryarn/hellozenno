@@ -34,9 +34,22 @@ def test_sends_nothing_without_the_flag(monkeypatch, capsys):
     assert "Nothing sent" in printed
 
 
-def test_unknown_price_is_refused():
-    with pytest.raises(SystemExit):
-        compare_models.main(["claude-sonnet-5-6", "claude-sonnet-99"])
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["claude-sonnet-5-6", "claude-sonnet-99"],
+        ["claude-sonnet-5", "claude-sonnet-5-6", "--sp"],
+        ["claude-sonnet-5", "claude-sonnet-5-6", "--runs", "0"],
+    ],
+    ids=["unknown price", "shortened --spend", "no runs"],
+)
+def test_bad_arguments_are_refused(arguments, monkeypatch):
+    monkeypatch.setattr(
+        compare_models, "run_one", lambda *a: pytest.fail("made a paid call")
+    )
+    with pytest.raises(SystemExit) as stopped:
+        compare_models.main(arguments)
+    assert stopped.value.code == 2
 
 
 @pytest.mark.parametrize(
