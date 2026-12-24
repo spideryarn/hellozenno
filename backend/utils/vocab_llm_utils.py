@@ -1,3 +1,4 @@
+import html
 import json
 import time
 import os
@@ -811,8 +812,8 @@ def create_interactive_word_links(
             # Use the original word (with its case) in the link text
             # Link to the wordform instead of lemma
             wordform_url = wordform_page_path(target_language_code, wf["wordform"])
-            return f'<a href="{wordform_url}" class="word-link">{word}</a>'
-        return word
+            return f'<a href="{wordform_url}" class="word-link">{html.escape(word, quote=False)}</a>'
+        return html.escape(word, quote=False)
 
     # Sort wordforms by length in descending order to handle overlapping words
     sorted_wordforms = sorted(
@@ -851,7 +852,15 @@ def create_interactive_word_links(
     for paragraph in paragraphs:
         if paragraph.strip():  # Only process non-empty paragraphs
             # Process wordforms in this paragraph first
-            processed_paragraph = pattern.sub(replace_match, paragraph)
+            # The text is not HTML, so what is between the wordforms has to be escaped
+            pieces = []
+            end = 0
+            for match in pattern.finditer(paragraph):
+                pieces.append(html.escape(paragraph[end : match.start()], quote=False))
+                pieces.append(replace_match(match))
+                end = match.end()
+            pieces.append(html.escape(paragraph[end:], quote=False))
+            processed_paragraph = "".join(pieces)
 
             # Split into lines and wrap long lines
             lines = []
@@ -874,14 +883,15 @@ def create_interactive_word_links(
                         current_length += len(token)
                 # If it's regular text, check length and wrap if needed
                 else:
-                    if current_length + len(token) > 65:
+                    token_length = len(html.unescape(token))
+                    if current_length + token_length > 65:
                         if current_line:
                             lines.append("".join(current_line))
                         current_line = [token]
-                        current_length = len(token)
+                        current_length = token_length
                     else:
                         current_line.append(token)
-                        current_length += len(token)
+                        current_length += token_length
 
             # Add any remaining content
             if current_line:
