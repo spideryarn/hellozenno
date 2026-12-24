@@ -140,6 +140,15 @@ From Claude, 2026-12-24. None is a new fault.
 - **The test of the five lists on the server** (`ssr.integration.test.ts`) gives every table the same rows, so a list
   that reads the wrong table, or leaves out `created_by_id`, would pass. Answer only for the right table, and check
   the `select`.
+- **A finished entry can keep rough translations.** If the AI's full answer for a word has no translations, the ones
+  that came with a word form stay (such as "they landed"), and the entry is marked finished. Before #52 an empty
+  translation was saved instead. Accepted for the December release. Leaving the entry unfinished could mean paying the
+  AI each time somebody opens the word, so a fix needs a limit on how often it tries again.
+- **Paying twice for one word.** Two requests at the same moment can both ask the AI, as the lock only covers saving
+  the answer. See `complete_lemma_metadata` in `sourcefile_utils.py`, and `store_utils.py`.
+- **Learn can show an empty translation** when its summary runs out of time. The details that arrive afterwards are
+  saved, but the open page doesn't use them (`learn_api.py`, and `ensureWarmingQueue` in Learn's `+page.svelte`). Not
+  reproduced yet.
 
 ## 10. A way back in for someone who forgets their password
 
