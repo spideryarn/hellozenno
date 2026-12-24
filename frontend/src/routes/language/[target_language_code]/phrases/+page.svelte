@@ -163,10 +163,8 @@
       return row.usage_notes || '';
     }
 
-    let mounted = false;
-
     function setupDeleteButtons() {
-      document.addEventListener('click', function(e) {
+      const onClick = (e: MouseEvent) => {
         const target = e.target as HTMLElement;
         const deleteBtn = target.closest('.delete-phrase-btn');
         
@@ -181,18 +179,16 @@
             handleDeletePhrase(phraseSlug, phraseText);
           }
         }
-      }, true); 
-      
-      mounted = true;
+      };
+      document.addEventListener('click', onClick, true); // Use capture phase
+      return () => document.removeEventListener('click', onClick, true);
     }
     
     onMount(() => {
       if (!loadData) {
         console.error("DataGrid cannot be initialized for phrases because supabaseClient is not available.");
       }
-      if (!mounted) {
-        setupDeleteButtons();
-      }
+      return setupDeleteButtons();
     });
 </script>
 

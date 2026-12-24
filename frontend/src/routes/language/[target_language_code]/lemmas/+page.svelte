@@ -59,7 +59,7 @@
         return;
     }
 
-    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete all associated wordforms.`)) {
+    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete ${data.is_admin ? 'all its wordforms' : 'any of its wordforms that you added'}.`)) {
       try {
         await apiFetch({
           supabaseClient: supabaseClient,
@@ -177,11 +177,10 @@
   }
 
   // Add event listener for delete buttons after the DOM is loaded
-  let mounted = false;
   
   function setupDeleteButtons() {
     // Use event delegation for dynamically added buttons, in the CAPTURE phase
-    document.addEventListener('click', function(e) {
+    const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       const deleteBtn = target.closest('.delete-lemma-btn');
       
@@ -196,9 +195,9 @@
           handleDeleteLemma(lemma);
         }
       }
-    }, true); // *** Use capture phase: true ***
-    
-    mounted = true;
+    };
+    document.addEventListener('click', onClick, true); // Use capture phase
+    return () => document.removeEventListener('click', onClick, true);
   }
   
   // Set up the delete button functionality
@@ -208,9 +207,7 @@
       console.error("DataGrid cannot be initialized because supabaseClient is not available.");
       // Potentially show an error message to the user in the UI
     }
-    if (!mounted) {
-      setupDeleteButtons();
-    }
+    return setupDeleteButtons();
   });
 
   // Note: The letter navigation feature is commented out but preserved for potential future use

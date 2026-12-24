@@ -303,7 +303,8 @@ def ensure_text_extracted(sourcefile_entry):
         sourcefile_entry.metadata = {}
     sourcefile_entry.metadata.update(extra_metadata)
     sourcefile_entry.text_target = extracted_text
-    sourcefile_entry.save()
+    # Only these, or it would undo a rename or move made while we were waiting
+    sourcefile_entry.save(only=["text_target", "metadata", "updated_at"])
     return sourcefile_entry
 
 
@@ -327,7 +328,7 @@ def ensure_translation(sourcefile_entry):
     if sourcefile_entry.metadata is None:
         sourcefile_entry.metadata = {}
     sourcefile_entry.metadata["translation"] = translation_metadata
-    sourcefile_entry.save()
+    sourcefile_entry.save(only=["text_english", "metadata", "updated_at"])
     return sourcefile_entry
 
 
@@ -361,12 +362,12 @@ def _store_word_in_database(
             "is_lemma": word_d["wordform"] == word_d["lemma"],
         },
     )
-    sourcefilewordform, _ = SourcefileWordform.update_or_create(
+    sourcefilewordform, _ = SourcefileWordform.create_or_fill(
         lookup={
             "sourcefile": sourcefile_entry,
             "wordform": wordform,
         },
-        updates={
+        values={
             "centrality": word_d["centrality"],
             "ordering": ordering,
         },
@@ -728,15 +729,9 @@ def complete_lemma_metadata(lemma):
         lemma=lemma.lemma, target_language_name=target_language_name
     )
 
-    # Update lemma with new metadata
-    for key, value in metadata.items():
-        setattr(lemma, key, value)
-
-    # Mark as complete
-    lemma.is_complete = True
-    lemma.save()
-
-    return lemma
+    return Lemma.save_generated(
+        lemma.lemma, lemma.target_language_code, metadata, is_complete=True
+    )
 
 
 def _create_text_sourcefile(

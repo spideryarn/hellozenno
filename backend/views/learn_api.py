@@ -574,9 +574,9 @@ def learn_sourcefile_generate_api(
 
                 item = {
                     "sentence": sentence_text,
-                    "translation": translation_text,
+                    "translation": db_sentence.translation,
                     "used_lemmas": used_lemmas,
-                    "language_level": cefr,
+                    "language_level": db_sentence.language_level,
                     "audio_data_url": (
                         f"/api/lang/sentence/{target_language_code}/{sent_id}/audio?variant_id={selected_variant_id}"
                         if selected_variant_id is not None

@@ -49,6 +49,11 @@ def create_sourcedir_api(target_language_code: str):
     path = data["path"].strip()
     if not path:
         return jsonify({"error": "Path cannot be empty"}), 400
+    if not slugify(path):
+        return (
+            jsonify({"error": "The name needs at least one letter or number"}),
+            400,
+        )
 
     # Check if sourcedir already exists for this language
     if (
@@ -176,7 +181,7 @@ def update_sourcedir_language_api(target_language_code: str, sourcedir_slug: str
 
         # Update the language code
         sourcedir_entry.target_language_code = new_target_language_code
-        sourcedir_entry.save()
+        sourcedir_entry.save(only=["target_language_code", "updated_at"])
 
         return "", 204
 
@@ -200,6 +205,11 @@ def rename_sourcedir_api(target_language_code: str, sourcedir_slug: str):
         new_name = data["new_name"].strip()
         if not new_name:
             return jsonify({"error": "Invalid directory name"}), 400
+        if not slugify(new_name):
+            return (
+                jsonify({"error": "The name needs at least one letter or number"}),
+                400,
+            )
 
         # Get the sourcedir entry
         sourcedir_entry = Sourcedir.get(
@@ -225,7 +235,7 @@ def rename_sourcedir_api(target_language_code: str, sourcedir_slug: str):
         # Update both path and slug
         sourcedir_entry.path = new_name
         sourcedir_entry.slug = slugify(new_name)
-        sourcedir_entry.save()
+        sourcedir_entry.save(only=["path", "slug", "updated_at"])
 
         return jsonify({"new_name": new_name, "slug": sourcedir_entry.slug}), 200
 
@@ -408,7 +418,7 @@ def update_sourcedir_description_api(target_language_code: str, sourcedir_slug: 
 
         # Update the description
         sourcedir_entry.description = description
-        sourcedir_entry.save()
+        sourcedir_entry.save(only=["description", "updated_at"])
 
         return "", 204  # No content response on success
 

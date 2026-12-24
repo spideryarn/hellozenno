@@ -78,7 +78,7 @@ def generate_sentence(
         if provenance and db_sentence.provenance != provenance:
             db_sentence.provenance = provenance
             updated = True
-        if generation_metadata is not None:
+        if generation_metadata and not db_sentence.generation_metadata:
             db_sentence.generation_metadata = generation_metadata
             updated = True
         if updated:
@@ -106,7 +106,7 @@ def generate_sentence(
     metadata = {
         "id": db_sentence.id,
         "sentence": sentence_text,
-        "translation": translation,
+        "translation": db_sentence.translation,
         "lemma_words": db_sentence.lemma_words,
         "target_language_code": target_language_code,
         "slug": db_sentence.slug,

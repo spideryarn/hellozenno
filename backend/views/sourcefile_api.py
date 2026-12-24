@@ -430,7 +430,7 @@ def update_sourcefile_description_api(
 
         # Update the description
         setattr(sourcefile_entry, "description", description if description else None)
-        sourcefile_entry.save()
+        sourcefile_entry.save(only=["description", "updated_at"])
 
         return "", 204  # No content, success
 
@@ -501,7 +501,7 @@ def move_sourcefile_api(
 
         # Update the sourcedir
         sourcefile_entry.sourcedir = new_sourcedir_entry
-        sourcefile_entry.save()  # This will also update the slug if needed
+        sourcefile_entry.save(only=["sourcedir", "updated_at"])
 
         return (
             jsonify(
@@ -646,7 +646,7 @@ def rename_sourcefile_api(
 
         # Update the filename - this will trigger slug regeneration in save()
         sourcefile_entry.filename = new_name  # type: ignore
-        sourcefile_entry.save()
+        sourcefile_entry.save(only=["filename", "slug", "updated_at"])
 
         return jsonify({"new_name": new_name, "new_slug": sourcefile_entry.slug}), 200
 
@@ -943,9 +943,9 @@ def generate_sourcefile_audio_api(
     target_language_code: str, sourcedir_slug: str, sourcefile_slug: str
 ):
     """Generate audio for a sourcefile using ElevenLabs."""
+    has_audio = Sourcefile.blob_present(Sourcefile.audio_data)
     try:
         sourcefile_entry = (
-            # filename/sourcefile_type are needed by Sourcefile.save() below
             Sourcefile.select(
                 Sourcefile.id,
                 Sourcefile.filename,
@@ -953,7 +953,7 @@ def generate_sourcefile_audio_api(
                 Sourcefile.sourcefile_type,
                 Sourcefile.text_target,
                 Sourcefile.created_by,
-                Sourcefile.audio_data.is_null(False).alias("has_audio"),
+                has_audio.alias("has_audio"),
             )
             .join(Sourcedir)
             .where(
@@ -974,11 +974,15 @@ def generate_sourcefile_audio_api(
         if sourcefile_entry.has_audio and not may_change(sourcefile_entry):
             return not_yours_response()
 
-        sourcefile_entry.audio_data = ensure_audio_data(
-            str(sourcefile_entry.text_target)
-        )
+        audio_data = ensure_audio_data(str(sourcefile_entry.text_target))
         # Only the audio, or it would undo a rename made while we were waiting for it
-        sourcefile_entry.save(only=["audio_data", "updated_at"])
+        update = Sourcefile.update(
+            audio_data=audio_data, updated_at=datetime.now()
+        ).where(Sourcefile.id == sourcefile_entry.id)
+        if not may_change(sourcefile_entry):
+            # Somebody may have added a recording while we were waiting
+            update = update.where(~has_audio)
+        update.execute()
         return "", 204
 
     except DoesNotExist:

@@ -299,21 +299,7 @@ def metadata_for_lemma_full(
     example_usage = out.get("example_usage", [])
 
     # Get or create the lemma record first
-    lemma_model, _ = Lemma.get_or_create(
-        lemma=lemma,
-        target_language_code=target_language_code,
-        defaults={
-            "part_of_speech": out.get("part_of_speech", "unknown"),
-            "translations": out.get("translations", []),
-        },
-    )
-
-    # Add all metadata fields to the lemma model
-    for key, value in out.items():
-        setattr(lemma_model, key, value)
-
-    # Save the updated model
-    lemma_model.save()
+    lemma_model = Lemma.save_generated(lemma, target_language_code, out)
 
     # Process each example sentence
     for example in example_usage:
@@ -338,9 +324,6 @@ def metadata_for_lemma_full(
                 "slug": slug,
             },
         )
-        if not sentence.translation:
-            sentence.translation = example["translation"]
-            sentence.save()
 
         # Create both the example sentence link and the lemma-sentence relationship
         LemmaExampleSentence.update_or_create(
@@ -1156,12 +1139,12 @@ def process_phrases_from_text(
 
         # Create SourcefilePhrase entry if we have a sourcefile
         if sourcefile_entry is not None:
-            SourcefilePhrase.update_or_create(
+            SourcefilePhrase.create_or_fill(
                 lookup={
                     "sourcefile": sourcefile_entry,
                     "phrase": phrase,
                 },
-                updates={
+                values={
                     "centrality": phrase_d.get("centrality", 0.5),
                     "ordering": phrase_counter + 1,
                 },

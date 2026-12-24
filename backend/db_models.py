@@ -10,6 +10,7 @@ from peewee import (
     JOIN,
     fn,
     DoesNotExist,
+    IntegrityError,
     ForeignKeyField,
     DeferredForeignKey,
     UUIDField,
@@ -127,18 +128,27 @@ class BaseModel(Model):
         """
         blanks = (None, "", "unknown", [], {})
         with cls._meta.database.atomic():  # type: ignore
-            instance = cls.get_or_none(**lookup)
+            # Locked, so that two people filling it in at once don't undo each other
+            existing = cls.select().filter(**lookup).for_update()
+            instance = existing.first()
             if instance is None:
-                return cls.create(**lookup, **values), True
-            missing = {
-                field: value
+                try:
+                    with cls._meta.database.atomic():  # type: ignore
+                        return cls.create(**lookup, **values), True
+                except IntegrityError:
+                    # Somebody else has just created it
+                    instance = existing.clone().first()
+                    if instance is None:
+                        raise
+            missing = [
+                field
                 for field, value in values.items()
-                if getattr(instance, field, None) in blanks and value not in blanks
-            }
+                if getattr(instance, field) in blanks and value not in blanks
+            ]
             if missing:
-                for field, value in missing.items():
-                    setattr(instance, field, value)
-                instance.save()
+                for field in missing:
+                    setattr(instance, field, values[field])
+                instance.save(only=[*missing, "updated_at"])
             return instance, False
 
 
@@ -172,6 +182,46 @@ class Lemma(BaseModel):
 
     class Meta:
         indexes = ((("lemma", "target_language_code"), True),)  # Unique index
+
+    # What a model writes. Its answers can have other keys, which mustn't be saved
+    GENERATED_FIELDS = (
+        "part_of_speech",
+        "translations",
+        "etymology",
+        "synonyms",
+        "antonyms",
+        "related_words_phrases_idioms",
+        "register",
+        "commonality",
+        "guessability",
+        "cultural_context",
+        "mnemonics",
+        "easily_confused_with",
+        "example_usage",
+        "language_level",
+    )
+
+    @classmethod
+    def save_generated(
+        cls,
+        lemma: str,
+        target_language_code: str,
+        metadata: dict,
+        is_complete: bool = False,
+    ) -> "Lemma":
+        """Save what a model wrote about a lemma, unless its entry is already complete."""
+        values = {k: metadata[k] for k in cls.GENERATED_FIELDS if k in metadata}
+        with cls._meta.database.atomic():  # type: ignore
+            instance, _ = cls.create_or_fill(
+                lookup={"lemma": lemma, "target_language_code": target_language_code},
+                values={},
+            )
+            if not instance.is_complete:
+                for field, value in values.items():
+                    setattr(instance, field, value)
+                instance.is_complete = is_complete
+                instance.save(only=[*values, "is_complete", "updated_at"])
+        return instance
 
     @staticmethod
     def check_metadata_completeness(metadata: dict) -> bool:
@@ -401,19 +451,16 @@ class Wordform(BaseModel):
         """
         # If no lemma provided but metadata has lemma info, get/create the lemma
         if not lemma_entry and metadata.get("lemma"):
-            # Remove fields that are in lookup from metadata
-            lemma_metadata = metadata.copy()
-            lemma_lookup = {
-                "lemma": metadata["lemma"],
-                "target_language_code": target_language_code,
-            }
-            for key in lemma_lookup:
-                if key in lemma_metadata:
-                    del lemma_metadata[key]
-
             lemma_entry, _ = Lemma.create_or_fill(
-                lookup=lemma_lookup,
-                values=lemma_metadata,
+                lookup={
+                    "lemma": metadata["lemma"],
+                    "target_language_code": target_language_code,
+                },
+                values={
+                    k: metadata[k]
+                    for k in ("part_of_speech", "translations")
+                    if metadata.get(k)
+                },
             )
 
         values = {

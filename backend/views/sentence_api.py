@@ -229,6 +229,11 @@ def rename_sentence_api(target_language_code: str, slug: str):
         new_text = data["new_text"].strip()
         if not new_text:
             return jsonify({"error": "Invalid sentence text"}), 400
+        if not slugify(new_text):
+            return (
+                jsonify({"error": "The sentence needs at least one letter or number"}),
+                400,
+            )
 
         sentence = Sentence.get(
             (Sentence.target_language_code == target_language_code)

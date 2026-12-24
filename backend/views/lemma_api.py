@@ -5,7 +5,7 @@ These endpoints follow the standard pattern:
 /api/lang/lemma/...
 """
 
-from flask import Blueprint, jsonify, request, send_file
+from flask import Blueprint, g, jsonify, request, send_file
 import io
 from peewee import DoesNotExist, fn, prefetch
 import logging
@@ -572,20 +572,33 @@ def get_ignored_lemmas_api(target_language_code: str):
 @lemma_api_bp.route("/<target_language_code>/lemma/<lemma>/delete", methods=["POST"])
 @api_auth_required
 def delete_lemma_api(target_language_code: str, lemma: str):
-    """Delete a lemma and its associated wordforms via cascade delete."""
+    """Delete a lemma and its word forms, but not word forms that somebody else added."""
     # URL decode the lemma parameter to handle non-Latin characters properly
     # Defense in depth: decode explicitly here, in addition to middleware
     lemma = urllib.parse.unquote(lemma)
 
     try:
-        lemma_model = Lemma.get(
-            Lemma.lemma == lemma,
-            Lemma.target_language_code == target_language_code,
-        )
-        if not may_change(lemma_model):
-            return not_yours_response()
-        # Simply delete the lemma - wordforms will be deleted by cascade
-        lemma_model.delete_instance()
+        with Lemma._meta.database.atomic():  # type: ignore
+            # Locked, so that nobody can add a word form while we're deleting
+            lemma_model = (
+                Lemma.select()
+                .where(
+                    Lemma.lemma == lemma,
+                    Lemma.target_language_code == target_language_code,
+                )
+                .for_update()
+                .get()
+            )
+            if not may_change(lemma_model):
+                return not_yours_response()
+            if not getattr(g, "is_admin", False):
+                # Word forms go with their lemma, except those that somebody else added
+                Wordform.update(lemma_entry=None).where(
+                    Wordform.lemma_entry == lemma_model,
+                    Wordform.created_by.is_null()
+                    | (Wordform.created_by != g.user_id),
+                ).execute()
+            lemma_model.delete_instance()
         # Return 204 No Content on successful deletion
         return "", 204
     except DoesNotExist:

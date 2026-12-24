@@ -146,10 +146,9 @@
     }
 
     // Add event listener for delete buttons after the DOM is loaded
-    let mounted = false;
 
     function setupDeleteButtons() {
-      document.addEventListener('click', function(e) {
+      const onClick = (e: MouseEvent) => {
         const target = e.target as HTMLElement;
         const deleteBtn = target.closest('.delete-wordform-btn');
         
@@ -163,18 +162,16 @@
             handleDeleteWordform(wordform);
           }
         }
-      }, true); // Use capture phase
-      
-      mounted = true;
+      };
+      document.addEventListener('click', onClick, true); // Use capture phase
+      return () => document.removeEventListener('click', onClick, true);
     }
     
     onMount(() => {
       if (!loadData) {
         console.error("DataGrid cannot be initialized because supabaseClient is not available.");
       }
-      if (!mounted) {
-        setupDeleteButtons();
-      }
+      return setupDeleteButtons();
     });
 
 </script>

@@ -1,5 +1,6 @@
 """Only the person who added something, or an admin, may delete, rename or move it."""
 
+import threading
 from datetime import datetime
 from uuid import uuid4
 
@@ -9,9 +10,11 @@ from db_models import (
     AuthUser,
     Lemma,
     LemmaAudio,
+    Phrase,
     Profile,
     Sentence,
     Sourcefile,
+    SourcefilePhrase,
     UserLemma,
     Wordform,
 )
@@ -26,6 +29,7 @@ from tests.fixtures_for_tests import (
     create_test_wordform,
 )
 from utils import auth_utils, sourcefile_utils, vocab_llm_utils
+from utils.lang_utils import get_language_name
 from utils.sentence_utils import generate_sentence
 from utils.url_registry import endpoint_for
 from views import (
@@ -72,9 +76,25 @@ ACTIONS = {
     sourcefile_api.generate_sourcefile_audio_api: ("sourcefile", "POST", None),
 }
 
-# Anyone signed in can change these
+# Anyone signed in can use these: they add things, or change only the reader's own settings
 OPEN_TO_ALL = {
+    "auth_views.profile_page_vw",
+    "learn_api.ensure_sentence_audio_api",
+    "learn_api.learn_sourcefile_generate_api",
+    "lemma_api.complete_lemma_metadata_api",
+    "lemma_api.ensure_lemma_audio_api",
+    "lemma_api.ignore_lemma_api",
+    "lemma_api.unignore_lemma_api",
+    "sentence_api.ensure_sentence_audio_api",
+    "sourcedir_api.create_sourcedir_api",
     "sourcedir_api.update_sourcedir_description_api",
+    "sourcedir_api.upload_sourcedir_new_sourcefile_api",
+    "sourcefile_api.add_sourcefile_from_youtube_api",
+    "sourcefile_api.create_sourcefile_from_text_api",
+    "sourcefile_api.create_sourcefile_from_url_api",
+    "sourcefile_api.generate_sourcefile_api",
+    "sourcefile_api.process_individual_words_api",
+    "sourcefile_api.process_sourcefile_api",
     "sourcefile_api.update_sourcefile_description_api",
 }
 
@@ -171,7 +191,7 @@ def test_every_deleting_or_editing_route_is_covered(client):
     editing = {
         rule.endpoint
         for rule in client.application.url_map.iter_rules()
-        if rule.methods & {"DELETE", "PUT", "PATCH"} or "delete" in rule.rule
+        if rule.methods & {"DELETE", "PATCH", "POST", "PUT"} or "delete" in rule.rule
     }
     assert editing <= {endpoint_for(view) for view in ACTIONS} | OPEN_TO_ALL
 
@@ -209,6 +229,92 @@ def test_a_lemma_goes_even_if_others_recorded_or_ignored_it(client, items, sign_
     UserLemma.create(user_id=SOMEONE_ELSE, lemma=lemma, ignored_dt=datetime.now())
     assert call(client, lemma_api.delete_lemma_api, items).status_code == 204
     assert not row(lemma)
+
+
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_other_peoples_word_forms_outlive_the_lemma(client, items, sign_in, is_admin):
+    sign_in(is_admin)
+    lemma = items["lemma"]
+    set_creator(lemma, ME)
+    wordforms = {}
+    for creator in (ME, SOMEONE_ELSE, None):
+        wordform = Wordform.create(
+            wordform=f"form {creator}", target_language_code="el", lemma_entry=lemma
+        )
+        set_creator(wordform, creator)
+        wordforms[creator] = wordform
+    assert call(client, lemma_api.delete_lemma_api, items).status_code == 204
+    left = {creator for creator, wordform in wordforms.items() if row(wordform)}
+    assert left == (set() if is_admin else {SOMEONE_ELSE, None})
+    assert all(row(wordforms[creator])["lemma_entry"] is None for creator in left)
+
+
+def test_a_recording_added_meanwhile_is_kept(client, items, sign_in, monkeypatch):
+    sign_in()
+    sourcefile = items["sourcefile"]
+    set_creator(sourcefile, SOMEONE_ELSE)
+    Sourcefile.update(audio_data=None).execute()
+
+    def slow_recording(text):
+        Sourcefile.update(audio_data=b"theirs").execute()
+        return b"mine"
+
+    monkeypatch.setattr(sourcefile_api, "ensure_audio_data", slow_recording)
+    response = call(client, sourcefile_api.generate_sourcefile_audio_api, items)
+    assert response.status_code == 204
+    assert bytes(row(sourcefile)["audio_data"]) == b"theirs"
+
+
+def test_processing_keeps_a_rename_and_a_recording_made_meanwhile(items, monkeypatch):
+    sourcefile = items["sourcefile"]
+    Sourcefile.update(text_target="", text_english="", audio_data=None).execute()
+    meanwhile = {
+        "filename": "renamed.txt",
+        "slug": "renamed-txt",
+        "sourcedir": items["empty_dir"].id,
+        "description": "new",
+        "audio_data": b"new",
+    }
+
+    def slow_text(*args, **kwargs):
+        Sourcefile.update(meanwhile).execute()
+        return "κείμενο", {}
+
+    def slow_translation(*args, **kwargs):
+        Sourcefile.update(meanwhile).execute()
+        return "text", {}
+
+    monkeypatch.setattr(sourcefile_utils, "get_text_from_sourcefile", slow_text)
+    monkeypatch.setattr(sourcefile_utils, "translate_to_english", slow_translation)
+    for process in (
+        sourcefile_utils.ensure_text_extracted,
+        sourcefile_utils.ensure_translation,
+    ):
+        loaded = Sourcefile.get_by_id(sourcefile.id)
+        Sourcefile.update(filename="old.txt", slug="old-txt", audio_data=None).execute()
+        process(loaded)
+        saved = row(sourcefile)
+        saved["audio_data"] = bytes(saved["audio_data"])
+        assert {key: saved[key] for key in meanwhile} == meanwhile
+    assert (saved["text_target"], saved["text_english"]) == ("κείμενο", "text")
+
+
+@pytest.mark.parametrize(
+    "path, method, body",
+    [
+        ("sourcedir/el", "POST", {"path": "!!!"}),
+        ("sourcedir/el/empty-dir/rename", "PUT", {"new_name": "!!!"}),
+        ("sentence/el/{sentence}/rename", "PUT", {"new_text": "!!!"}),
+    ],
+)
+def test_names_that_make_no_address_are_refused(
+    client, items, sign_in, path, method, body
+):
+    sign_in(is_admin=True)
+    path = path.format(sentence=items["sentence"].slug)
+    response = client.open(f"/api/lang/{path}", method=method, json=body)
+    assert response.status_code == 400
+    assert "at least one letter or number" in response.get_json()["error"]
 
 
 def test_anyone_can_add_the_first_recording_to_a_file(client, items, sign_in, elevenlabs):
@@ -282,6 +388,10 @@ def test_processing_a_file_keeps_existing_words_and_phrases(
         "extract_phrases_from_text",
         lambda *args, **kwargs: ({"phrases": [new_phrase]}, {}),
     )
+    link = SourcefilePhrase.create(
+        sourcefile=sourcefile, phrase=phrase, centrality=0.1, ordering=7
+    )
+    link_before = row(link)
     lemma_before, phrase_before = row(lemma), row(phrase)
     wordform_before = row(wordform)
 
@@ -289,6 +399,7 @@ def test_processing_a_file_keeps_existing_words_and_phrases(
     sourcefile_utils.ensure_tricky_phrases(sourcefile, "B1", 5)
 
     assert row(lemma) == lemma_before
+    assert row(link) == link_before
     wordform_after, phrase_after = row(wordform), row(phrase)
     # Only what was missing has been added
     assert wordform_after.pop("inflection_type") == "feminine"
@@ -312,8 +423,11 @@ def test_searching_for_a_new_wordform_keeps_its_existing_lemma(fixture_for_testi
         target_language_code=TEST_TARGET_LANGUAGE_CODE,
         metadata={
             "lemma": lemma.lemma,
+            "wordform": "καλή",
             "part_of_speech": "verb",
             "translations": ["wrong"],
+            "inflection_type": "feminine",
+            "possible_misspellings": None,
         },
     )
     assert created and wordform.lemma_entry == lemma
@@ -322,11 +436,20 @@ def test_searching_for_a_new_wordform_keeps_its_existing_lemma(fixture_for_testi
 
 def test_generating_a_sentence_again_keeps_its_translation(fixture_for_testing_db):
     kwargs = {"target_language_code": TEST_TARGET_LANGUAGE_CODE, "sentence": "Γεια"}
-    first, _ = generate_sentence(**kwargs, translation="Hello")
-    again, _ = generate_sentence(**kwargs, translation="wrong", language_level="A1")
+    first, _ = generate_sentence(
+        **kwargs, translation="Hello", generation_metadata={"order_index": 1}
+    )
+    again, metadata = generate_sentence(
+        **kwargs,
+        translation="wrong",
+        language_level="A1",
+        generation_metadata={"order_index": 2},
+    )
     assert again.id == first.id
+    assert metadata["translation"] == "Hello"
     saved = Sentence.get_by_id(first.id)
     assert (saved.translation, saved.language_level) == ("Hello", "A1")
+    assert saved.generation_metadata == {"order_index": 1}
 
 
 def test_unignoring_a_lemma(client, items, sign_in):
@@ -337,3 +460,69 @@ def test_unignoring_a_lemma(client, items, sign_in):
     assert UserLemma.get(lemma=lemma).ignored_dt
     assert client.post(f"{url}/unignore").status_code == 200
     assert UserLemma.get(lemma=lemma).ignored_dt is None
+
+
+def test_a_finished_lemma_is_not_rewritten(client, items, sign_in, monkeypatch):
+    sign_in()
+    lemma = items["lemma"]
+    Lemma.update(is_complete=True, created_by=SOMEONE_ELSE).execute()
+    before = row(lemma)
+    generated = {"translations": ["wrong"], "etymology": "wrong"}
+    monkeypatch.setattr(
+        vocab_llm_utils, "generate_gpt_from_template", lambda **kwargs: (generated, {})
+    )
+    # Another way of writing the same language
+    response = client.get(f"/api/lang/lemma/EL/lemma/{lemma.lemma}/metadata")
+    assert response.status_code == 500
+    assert not Lemma.select().where(Lemma.target_language_code == "EL").exists()
+    vocab_llm_utils.metadata_for_lemma_full(lemma.lemma, get_language_name("el"))
+    Lemma.save_generated(lemma.lemma, "el", generated, is_complete=True)
+    assert row(lemma) == before
+
+
+def test_finishing_a_lemma_saves_only_what_belongs_in_it(items, monkeypatch):
+    lemma = items["lemma"]
+    set_creator(lemma, SOMEONE_ELSE)
+    generated = {
+        "etymology": "from somewhere",
+        "created_by": ME,
+        "created_by_id": ME,
+        "id": lemma.id + 1000,
+        "target_language_code": "fr",
+        "is_complete": False,
+    }
+    monkeypatch.setattr(
+        vocab_llm_utils, "generate_gpt_from_template", lambda **kwargs: (generated, {})
+    )
+    sourcefile_utils.complete_lemma_metadata(lemma)
+    after = row(lemma)
+    assert str(after["created_by"]) == SOMEONE_ELSE
+    assert after["target_language_code"] == "el"
+    assert after["etymology"] == "from somewhere"
+    assert after["is_complete"] is True
+
+
+def test_filling_in_the_same_entry_at_once(fixture_for_testing_db):
+    """The second waits for the first, then adds only what is still missing."""
+    db = fixture_for_testing_db
+    phrase = create_test_phrase(db, etymology="", usage_notes="")
+
+    def fill_in():
+        with db.connection_context():
+            Phrase.create_or_fill(
+                lookup={
+                    "canonical_form": phrase.canonical_form,
+                    "target_language_code": "el",
+                },
+                values={"etymology": "second", "usage_notes": "second"},
+            )
+
+    second = threading.Thread(target=fill_in)
+    with db.atomic():
+        Phrase.update(etymology="first").execute()
+        second.start()
+        second.join(timeout=0.5)
+        assert second.is_alive()
+    second.join(timeout=10)
+    saved = row(phrase)
+    assert (saved["etymology"], saved["usage_notes"]) == ("first", "second")

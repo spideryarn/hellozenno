@@ -1,5 +1,5 @@
 from typing import Any, Optional
-from utils.lang_utils import get_language_name
+from utils.lang_utils import VALID_target_language_codeS, get_language_name
 from utils.vocab_llm_utils import metadata_for_lemma_full
 from db_models import Lemma, Wordform, Phrase, DoesNotExist
 from peewee import DatabaseError
@@ -12,7 +12,7 @@ from .exceptions import AuthenticationRequiredForGenerationError
 def save_lemma_metadata(
     lemma: str, metadata: dict[str, Any], target_language_code: str
 ) -> Lemma:
-    """Save metadata for a word lemma to database.
+    """Save metadata for a word lemma to database, unless its entry is already complete.
 
     Args:
         lemma: The lemma to save
@@ -23,27 +23,12 @@ def save_lemma_metadata(
         peewee.DatabaseError: If there's an error saving to the database
     """
     try:
-        # Filter out lookup keys from updates to avoid duplicate kwargs on create
-        updates_filtered = {
-            k: v
-            for k, v in metadata.items()
-            if k not in {"lemma", "target_language_code"}
-        }
-
-        # Explicitly get the instance after update_or_create
-        Lemma.update_or_create(
-            lookup={
-                "lemma": lemma,
-                "target_language_code": target_language_code,
-            },
-            updates=updates_filtered,
+        return Lemma.save_generated(
+            lemma,
+            target_language_code,
+            metadata,
+            is_complete=metadata.get("is_complete", False),
         )
-        # Fetch the instance to ensure correct type for return
-        lemma_instance: Lemma = Lemma.get(
-            Lemma.lemma == lemma,
-            Lemma.target_language_code == target_language_code,
-        )
-        return lemma_instance
     except Exception as e:
         raise DatabaseError(f"Error saving lemma metadata: {e}") from e
 
@@ -70,6 +55,9 @@ def _generate_and_save_metadata(
         )
 
     target_language_name = get_language_name(target_language_code)
+    # The name lookup ignores case, but "EL" would be a second, separate set of lemmas
+    if target_language_code not in VALID_target_language_codeS:
+        raise LookupError(f"Language code {target_language_code} not found")
 
     # Generate metadata using the LLM
     metadata, _ = metadata_for_lemma_full(

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import SourcedirHeader from './SourcedirHeader.svelte';
 
@@ -17,6 +17,10 @@ async function open(canEdit: boolean) {
 }
 
 describe('SourcedirHeader', () => {
+  beforeEach(() => {
+    // jsdom has no animations, and opening the header slides
+    Element.prototype.animate = vi.fn(() => ({ cancel() {} }) as unknown as Animation);
+  });
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();

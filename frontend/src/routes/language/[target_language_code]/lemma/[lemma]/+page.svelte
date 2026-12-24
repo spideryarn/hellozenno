@@ -48,7 +48,7 @@
   async function handleDeleteSubmit(event: SubmitEvent) {
     event.preventDefault();
 
-    const confirmed = confirm('Are you sure you want to delete this lemma? All associated wordforms will also be deleted. This action cannot be undone.');
+    const confirmed = confirm(`Are you sure you want to delete this lemma? ${data.is_admin ? 'All its wordforms' : 'Any of its wordforms that you added'} will also be deleted. This action cannot be undone.`);
     if (!confirmed) return;
 
     if (!lemma_metadata?.lemma) {

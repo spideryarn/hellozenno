@@ -152,10 +152,8 @@
       return `/language/${target_language_code}/sentence/${row.slug}`;
     }
 
-    let mounted = false;
-
     function setupDeleteButtons() {
-      document.addEventListener('click', function(e) {
+      const onClick = (e: MouseEvent) => {
         const target = e.target as HTMLElement;
         const deleteBtn = target.closest('.delete-sentence-btn');
         
@@ -171,18 +169,16 @@
             handleDeleteSentence(sentenceSlug, sentenceText);
           }
         }
-      }, true); // Use capture phase
-      
-      mounted = true;
+      };
+      document.addEventListener('click', onClick, true); // Use capture phase
+      return () => document.removeEventListener('click', onClick, true);
     }
     
     onMount(() => {
       if (!loadData) {
         console.error("DataGrid cannot be initialized for sentences because supabaseClient is not available.");
       }
-      if (!mounted) {
-        setupDeleteButtons();
-      }
+      return setupDeleteButtons();
     });
 </script>
 
