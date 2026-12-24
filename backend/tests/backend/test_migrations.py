@@ -455,12 +455,12 @@ def test_voice_name_is_kept_if_the_metadata_lacks_it(db_with_voice_name, metadat
     assert DROP_VOICE_NAME not in router.done
 
 
-COPY_AUDIO = "050_copy_old_sentence_audio"
+COPY_AUDIO = "051_copy_old_sentence_audio"
 
 
 @pytest.fixture
 def db_with_old_audio(fresh_db):
-    """The database just before 050, with sentences that do and don't have old recordings."""
+    """The database just before 051, with sentences that do and don't have old recordings."""
     router = ReplaySafeRouter(fresh_db, migrate_dir=str(MIGRATIONS_DIR))
     for name in router.diff:
         if name == COPY_AUDIO:
@@ -484,7 +484,7 @@ def db_with_old_audio(fresh_db):
     fresh_db.execute_sql(
         "UPDATE sentence SET updated_at = '2026-12-01' WHERE slug != 'edited'"
     )
-    # One of those that 050 leaves out by ID
+    # One of those that 051 leaves out by ID
     fresh_db.execute_sql("UPDATE sentence SET id = 260 WHERE slug = 'misheard'")
     fresh_db.execute_sql("""INSERT INTO sentenceaudio
             (created_at, updated_at, sentence_id, provider, audio_data, metadata)

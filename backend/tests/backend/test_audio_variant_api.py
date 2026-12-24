@@ -291,7 +291,7 @@ def test_a_flashcard_without_audio_says_why(client, sentence, elevenlabs):
     assert data["audio_error"] == NO_NEW_AUDIO
 
 
-def test_an_old_recording_copied_by_migration_050(client, sentence, elevenlabs):
+def test_an_old_recording_copied_by_migration_051(client, sentence, elevenlabs):
     SentenceAudio.create(
         sentence=sentence,
         audio_data=b"old mp3",
