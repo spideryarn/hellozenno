@@ -4,7 +4,8 @@
 Prints what it would cost and stops, unless you pass --spend. See docs/reference/AI_MODELS.md.
 
     python scripts/compare_models.py claude-sonnet-5 claude-sonnet-5-6
-    source .env.local && python scripts/compare_models.py claude-sonnet-5 claude-sonnet-5-6 --spend
+    source .env.local && export CLAUDE_API_KEY
+    python scripts/compare_models.py claude-sonnet-5 claude-sonnet-5-6 --spend
 
 The inputs are made up: scripts/compare_models_inputs/inputs.json, one entry per template.
 "tokens" there is the usual [input, output] size of a call, used to estimate the cost.
