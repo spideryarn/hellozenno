@@ -250,14 +250,20 @@ class Lemma(BaseModel):
         target_language_code: str,
         metadata: dict,
         lemma_id: Optional[int] = None,
+        defaults: Optional[dict] = None,
     ) -> "Lemma":
         """Finish a lemma's entry and examples with what a model wrote, unless it is complete.
 
+        What the model wrote replaces what an unfinished entry has: that may come from another form
+        of the word ("they landed" for "to land").
+
         Args:
+            defaults: For fields that are blank both in the entry and in what the model wrote.
             lemma_id: The entry being finished, if there was one. If it has been deleted since,
                 this raises DoesNotExist rather than bringing it back.
         """
-        values = {k: metadata[k] for k in cls.GENERATED_FIELDS if k in metadata}
+        defaults = defaults or {}
+        fields = [k for k in cls.GENERATED_FIELDS if k in metadata or k in defaults]
         with cls._meta.database.atomic():  # type: ignore
             # Locked, so that only one of two answers arriving together is used
             if lemma_id is None:
@@ -272,11 +278,13 @@ class Lemma(BaseModel):
                 instance = cls.select().where(cls.id == lemma_id).for_update().get()
             if instance.is_complete:
                 return instance
-            for field, value in values.items():
-                if is_blank(field, getattr(instance, field)):
-                    setattr(instance, field, value)
+            for field in fields:
+                if not is_blank(field, metadata.get(field)):
+                    setattr(instance, field, metadata[field])
+                elif is_blank(field, getattr(instance, field)):
+                    setattr(instance, field, defaults.get(field, metadata.get(field)))
             instance.is_complete = True
-            instance.save(only=[*values, "is_complete", "updated_at"])
+            instance.save(only=[*fields, "is_complete", "updated_at"])
             instance._add_examples(metadata.get("example_usage") or [])
         return instance
 
