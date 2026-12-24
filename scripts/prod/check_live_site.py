@@ -239,7 +239,8 @@ for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
     def _():
         status, _, content = fetch(f"{SITE}/language/el/{name}?{fresh}")
         expect(status == 200, f"status {status}")
-        rows = Page(content).rows
+        row = f"/language/el/{name[:-1]}/"
+        rows = [link for link in Page(content).rows if link.startswith(row)]
         expect(rows, "none in the page's first HTML")
         return len(rows)
 

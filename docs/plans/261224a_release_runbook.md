@@ -76,13 +76,13 @@ With `--frontend-only`, the API is the same as before, whatever the table says.
 | "Not ready to deploy", or "Couldn't look up the deployment" | Nothing | Fix what it says, run it again |
 | The check of the paid services | Nothing | Fix the one it names. For an urgent fix while a service is down, add `--skip-paid-check` |
 | The migration | Nothing: it is all or nothing. It gives up after 5 seconds if the tables are busy | If they were busy, run it again |
-| "The website can't read" | The migration. The site's lists may be empty now | Undo it at once: see Rollback, below |
+| "The website can't read" | The migration. The site's lists may be empty now | Open a few of the live lists, logged out. If they are empty or fail, undo it at once: see Rollback, below. If they show rows, leave it: the fault is this machine's connection or the public key in `.env.prod` |
 | The sitemaps, or the API deploy | The migration only. The live API and site work with it | Fix, run it again |
 | "doesn't work. Putting ... back" | The frontend is the old one again, if it says so. The API is new | Fix, then run it again with `--frontend-only` |
 | "It is STILL LIVE" at the API's address | The API is new and not healthy, the frontend is old | Look at its logs in Vercel now. Either fix it, or put the old one back with the command it printed, after checking that the old code works with the migrations that ran |
 | "It is STILL LIVE" at the site's address | Both are new, but the API didn't answer as it should, so the pages couldn't all be checked | Look at the API first. Roll back with the commands it printed if needed. If you were finishing a release with `--frontend-only`, the command for the API is in the first run's log |
 | The frontend deploy | The API is new, the frontend is old. They work together | Fix, then run the same command with `--frontend-only` |
-| "was built, but is not live" | That part is still the old one, unless Vercel was only slow | Look at what is live, with the commands below. If it is still the old one, run `vercel promote <the ID it gave> --scope <orgId>` in that part's folder. Confirm the ID with `vercel inspect`, then check it at once, as the script hasn't: `./scripts/prod/check_health.sh` for the API, `python3 scripts/prod/check_live_site.py --pages-only` for the frontend. Roll back if that fails |
+| "was built, but is not live" | That part is still the old one, unless Vercel was only slow | Look at what is live, with the commands below. If it is still the old one, run `vercel promote <the ID it gave> --scope <orgId>` in that part's folder. Confirm the ID with `vercel inspect`, then check it at once, as the script hasn't: `./scripts/prod/check_health.sh` for the API, `python3 scripts/prod/check_live_site.py --pages-only` for the frontend. Roll back if that fails. If the second one exits with 3 (`echo $?`), only the API failed: leave the frontend, and look at the API |
 | "is live ... and works, but Vercel reported a problem" | That part is new, and passed its check. Vercel may only have been slow, or may not have moved every address | Look at the project's domains in Vercel. If all are right, go on: if this was the API, run the same command with `--frontend-only` |
 
 **If it is cut off part way,** the site still works: each step leaves a working mix of old and new. The end of the log shows the step it had reached. A Vercel build that had started can still finish and go live, so wait a few minutes, then see what is live with the two commands below, adding `--scope <orgId in .vercel/project.json>` if Vercel can't find them. Then run `release.sh` again. If neither part has changed, it starts afresh, and every step is safe to repeat. If only the API has, it changes nothing, and tells you to add `--frontend-only`. If the first run is still going, it says so. After a fix it is a new commit and a new record, so for a rollback use the `live_before_<commit>.txt` in `BACKUP_DIR` from this release's first try: it has the API's deployment, then the frontend's.
@@ -107,6 +107,8 @@ If Vercel refuses because of the commit's author, that is because GitHub makes t
    - [ ] "My Language" is in the profile menu
    - [ ] Open a text, and hover over a word
    - [ ] Press the speaker on a word that has no audio: it plays. Reload and press again: it plays at once
+   - [ ] Do that with a Greek word: the voice sounds Greek. An AI judged the 23 Greek voices, and no native speaker has heard them yet. To go back to the old ones, remove the "el" line from `SPEECH_BY_LANGUAGE` in `config.py` and deploy the API
+   - [ ] As an ordinary user, the delete button shows on a word you added and not on somebody else's. As an admin, it shows on both. Don't press it
    - [ ] Import a web page: the paragraphs look right
    - [ ] Import `http://127.0.0.1/`: refused, "not on the public internet"
    - [ ] Upload a short Greek MP3: its text appears
