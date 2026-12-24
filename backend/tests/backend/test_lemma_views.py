@@ -411,3 +411,30 @@ def test_unreadable_answer_leaves_the_word_as_it_was(
     lemma = Lemma.get_by_id(lemma.id)
     assert not lemma.is_complete  # so it is tried again
     assert lemma.etymology == "from λιμήν"
+
+
+def test_examples_stay_with_the_word_asked_for(
+    client, fixture_for_testing_db, monkeypatch
+):
+    monkeypatch.setattr(
+        "utils.vocab_llm_utils.generate_gpt_from_template",
+        lambda **kwargs: (
+            {
+                "lemma": "λιμάνι",  # not the word asked for
+                "example_usage": [
+                    {"phrase": "Πάμε στα λιμάνια.", "translation": "Let's go."}
+                ],
+            },
+            {},
+        ),
+    )
+
+    response = client.get(
+        f"/api/lang/lemma/{TEST_TARGET_LANGUAGE_CODE}/lemma/λιμάνια/metadata"
+    )
+
+    assert response.status_code == 200
+    metadata = response.get_json()["lemma_metadata"]
+    assert metadata["lemma"] == "λιμάνια"
+    assert [e["phrase"] for e in metadata["example_usage"]] == ["Πάμε στα λιμάνια."]
+    assert not Lemma.select().where(Lemma.lemma == "λιμάνι").exists()
