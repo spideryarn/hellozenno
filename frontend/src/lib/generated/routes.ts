@@ -19,7 +19,6 @@ export enum RouteName {
   SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW = "SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW",
   SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW = "SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW",
   SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW = "SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW",
-  SOURCEFILE_VIEWS_PROCESS_SOURCEFILE_VW = "SOURCEFILE_VIEWS_PROCESS_SOURCEFILE_VW",
   SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW = "SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW",
   SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW = "SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW",
   SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW = "SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW",
@@ -106,7 +105,6 @@ export enum RouteName {
   LEARN_API_ENSURE_SENTENCE_AUDIO_API = "LEARN_API_ENSURE_SENTENCE_AUDIO_API",
   PROFILE_API_GET_CURRENT_PROFILE_API = "PROFILE_API_GET_CURRENT_PROFILE_API",
   PROFILE_API_UPDATE_PROFILE_API = "PROFILE_API_UPDATE_PROFILE_API",
-  PROFILE_API_GET_USER_EMAIL_API = "PROFILE_API_GET_USER_EMAIL_API",
   ADMIN_API_WHOAMI = "ADMIN_API_WHOAMI",
   ADMIN_API_LIST_USERS = "ADMIN_API_LIST_USERS",
 }
@@ -132,7 +130,6 @@ export const ROUTES = {
   SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/phrases",
   SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/view",
   SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/download",
-  SOURCEFILE_VIEWS_PROCESS_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/process",
   SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/audio",
   SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/sentences",
   SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/next",
@@ -219,7 +216,6 @@ export const ROUTES = {
   LEARN_API_ENSURE_SENTENCE_AUDIO_API: "/api/lang/learn/sentence/{sentence_id}/ensure-audio",
   PROFILE_API_GET_CURRENT_PROFILE_API: "/api/profile/current",
   PROFILE_API_UPDATE_PROFILE_API: "/api/profile/update",
-  PROFILE_API_GET_USER_EMAIL_API: "/api/profile/user/{user_id}",
   ADMIN_API_WHOAMI: "/api/admin/whoami",
   ADMIN_API_LIST_USERS: "/api/admin/users",
 } as const;
@@ -245,7 +241,6 @@ export type RouteParams = {
   [RouteName.SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_PROCESS_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
@@ -332,7 +327,6 @@ export type RouteParams = {
   [RouteName.LEARN_API_ENSURE_SENTENCE_AUDIO_API]: { sentence_id: string };
   [RouteName.PROFILE_API_GET_CURRENT_PROFILE_API]: {};
   [RouteName.PROFILE_API_UPDATE_PROFILE_API]: {};
-  [RouteName.PROFILE_API_GET_USER_EMAIL_API]: { user_id: string };
   [RouteName.ADMIN_API_WHOAMI]: {};
   [RouteName.ADMIN_API_LIST_USERS]: {};
 };

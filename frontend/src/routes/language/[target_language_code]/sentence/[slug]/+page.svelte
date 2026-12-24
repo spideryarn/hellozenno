@@ -22,8 +22,8 @@
 </script>
 
 <svelte:head>
-  <title>{truncate(data.sentence.text, 30)} | Sentence | {data.sentence.target_language_code} | {SITE_NAME}</title>
-  <meta name="description" content="{data.sentence.translation || data.sentence.text}">
+  <title>{truncate(data.sentence.sentence, 30)} | Sentence | {data.sentence.target_language_code} | {SITE_NAME}</title>
+  <meta name="description" content="{data.sentence.translation || data.sentence.sentence}">
 </svelte:head>
 
 <div class="sentence-view">
