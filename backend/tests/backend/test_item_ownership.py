@@ -10,7 +10,8 @@ from uuid import uuid4
 
 import psycopg2
 import pytest
-from peewee import IntegrityError
+from peewee import OperationalError
+from psycopg2.errors import DeadlockDetected, QueryCanceled
 
 from db_models import (
     AuthUser,
@@ -755,42 +756,71 @@ def test_examples_are_saved_in_the_order_of_their_addresses(items, monkeypatch):
     assert saved == ["a casa!", "Basta.", "A casa.", "Basta."]
 
 
-@pytest.mark.parametrize(
-    "existing, in_a_file", [("Βήτα", False), ("Βήτα!", False), ("Βήτα", True)]
-)
-def test_finishing_a_lemma_while_one_of_its_examples_is_renamed_to_another(
-    client, items, sign_in, monkeypatch, existing, in_a_file
-):
-    """The rename takes the second example's row and then needs the first one's address."""
-    sign_in(is_admin=True)
+def test_an_answer_survives_a_deadlock_with_a_rename(items, monkeypatch):
+    """The rename holds the second example and needs the address of the first."""
     lemma = items["lemma"]
-    second = Sentence.create(
-        target_language_code="el",
-        sentence=existing,
-        translation="Beta",
-        sourcefile=items["sourcefile"] if in_a_file else None,
-    )
+    Sentence.create(target_language_code="el", sentence="Βήτα", translation="Beta")
+    answers = []
+
+    def answer_once(**kwargs):
+        answers.append(an_answer("x", "Άλφα", "Βήτα"))
+        return answers[-1], {}
+
+    monkeypatch.setattr(vocab_llm_utils, "generate_gpt_from_template", answer_once)
     save = Sentence.create_or_fill
-    url = f"/api/lang/sentence/el/{second.slug}/rename"
+    renames = []
+
+    def rename():
+        connection = psycopg2.connect(DATABASE_URL.get_secret_value())
+        try:
+            with connection, connection.cursor() as cursor:
+                # So that it's always the answer that Postgres stops
+                cursor.execute("SET deadlock_timeout = '20s'")
+                cursor.execute(
+                    "UPDATE sentence SET sentence = 'Άλφα', slug = 'alpha' "
+                    "WHERE sentence = 'Βήτα'"
+                )
+        finally:
+            connection.close()
 
     with ThreadPoolExecutor() as pool:
-        renames = []
 
         def rename_after_the_first(lookup, values):
             saved = save(lookup=lookup, values=values)
             if not renames:
-                rename = pool.submit(client.put, url, json={"new_text": "Άλφα"})
-                renames.append(rename)
+                renames.append(pool.submit(rename))
                 assert somebody_is_waiting()
             return saved
 
         monkeypatch.setattr(Sentence, "create_or_fill", rename_after_the_first)
-        Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Άλφα", "Βήτα"))
-        # By now the text is taken
-        with pytest.raises(IntegrityError):
-            renames[0].result(timeout=10)
-    same_sentence = existing == "Βήτα" and not in_a_file
-    assert examples_of(lemma) == ["Άλφα", "Βήτα"][: 2 if same_sentence else 1]
+        vocab_llm_utils.metadata_for_lemma_full(
+            lemma.lemma, get_language_name("el"), lemma_id=lemma.id
+        )
+        renames[0].result(timeout=10)
+    assert len(answers) == 1
+    assert row(lemma)["is_complete"] and row(lemma)["etymology"] == "x"
+    assert examples_of(lemma) == ["Άλφα", "Βήτα"]
+
+
+@pytest.mark.parametrize(
+    "cause, tries", [(DeadlockDetected(), 3), (QueryCanceled(), 1), (None, 1)]
+)
+def test_only_a_deadlock_is_tried_again_and_only_twice(
+    items, monkeypatch, cause, tries
+):
+    lemma = items["lemma"]
+    before = row(lemma)
+    attempts = []
+
+    def fail(*args):
+        attempts.append(1)
+        raise OperationalError(*([cause] if cause else []), "stopped")
+
+    monkeypatch.setattr(Lemma, "_add_examples", fail)
+    with pytest.raises(OperationalError):
+        Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Ένα"))
+    assert len(attempts) == tries
+    assert row(lemma) == before
 
 
 @pytest.mark.parametrize("batch", ["process_individual", "learn"])

@@ -11,12 +11,17 @@ from peewee import (
     fn,
     DoesNotExist,
     IntegrityError,
+    OperationalError,
     ForeignKeyField,
     DeferredForeignKey,
     UUIDField,
 )
 from playhouse.postgres_ext import JSONField
+from psycopg2.errors import DeadlockDetected
+import random
+import time
 from datetime import datetime
+from functools import wraps
 from typing import Optional
 from slugify import slugify
 
@@ -40,6 +45,26 @@ class AuthUser(Model):
         database = database
         table_name = "users"
         schema = "auth"
+
+
+def retry_after_deadlock(save):
+    """Run a whole transaction again if Postgres stops it to end a deadlock, up to three times.
+
+    Not for use inside another transaction, which would keep its locks.
+    """
+
+    @wraps(save)
+    def wrapped(*args, **kwargs):
+        for _ in range(2):
+            try:
+                return save(*args, **kwargs)
+            except OperationalError as e:
+                if not isinstance(getattr(e, "orig", None), DeadlockDetected):
+                    raise
+            time.sleep(random.uniform(0.05, 0.3))
+        return save(*args, **kwargs)
+
+    return wrapped
 
 
 def is_blank(field: str, value) -> bool:
@@ -218,6 +243,7 @@ class Lemma(BaseModel):
     )
 
     @classmethod
+    @retry_after_deadlock  # Or an answer that we paid for would be lost
     def save_generated(
         cls,
         lemma: str,
@@ -260,17 +286,6 @@ class Lemma(BaseModel):
             for example in examples
             if example.get("phrase") and example.get("translation")
         }
-        # Lock any with the same addresses before adding ours. Somebody renaming one of them to one
-        # that we have just added would be waiting for us, and we would then be waiting for them.
-        list(
-            Sentence.select(Sentence.id)
-            .where(
-                Sentence.target_language_code == self.target_language_code,
-                Sentence.slug.in_([slugify(phrase) for phrase in translations]),
-            )
-            .order_by(Sentence.id)
-            .for_update()
-        )
         sentences = {}
         # In the order of their addresses, which have to be unique, so that two lemmas
         # with the same examples can't each be waiting for the other
