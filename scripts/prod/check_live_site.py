@@ -4,14 +4,11 @@
     python3 scripts/prod/check_live_site.py [--built-within MINUTES]
 
 Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails.
-
-The one check that needs a login (that importing a web page refuses a private address) is skipped
-unless HZ_ACCESS_TOKEN is set to a logged-in user's access token.
+For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
 import argparse
 import json
-import os
 import re
 import sys
 import time
@@ -96,7 +93,21 @@ def _():
 
 @check("API accepts calls from the site's own pages")
 def _():
-    _, headers, _ = fetch(f"{API}/api/lang/languages", headers={"Origin": SITE})
+    # What a browser asks before it lets a page make a recording
+    status, headers, _ = fetch(
+        f"{API}/api/lang/lemma/el/deploy-check-no-such-word/audio/ensure",
+        method="OPTIONS",
+        headers={
+            "Origin": SITE,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization",
+        },
+    )
+    expect(status == 200, f"status {status}")
+    expect(
+        "authorization" in headers.get("Access-Control-Allow-Headers", "").lower(),
+        "it does not allow logged-in calls",
+    )
     allowed = headers.get("Access-Control-Allow-Origin")
     expect(allowed == SITE, f"allowed origin is {allowed}")
     return "yes"
@@ -186,28 +197,6 @@ for name, path, body in [
         expect(status == 401, f"status {status}, expected 401")
         return "refused"
 
-
-token = os.environ.get("HZ_ACCESS_TOKEN", "").strip()
-if token:
-
-    @check("Importing a web page refuses a private address")
-    def _():
-        _, _, content = fetch(f"{API}/api/lang/sourcedir/el/sources")
-        slug = json.loads(content)["sources"][0]["slug"]
-        for url in ("http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/"):
-            status, _, content = fetch(
-                f"{API}/api/lang/sourcefile/el/{slug}/create_from_url",
-                method="POST",
-                body={"url": url},
-                headers={"Authorization": f"Bearer {token}"},
-            )
-            error = json.loads(content).get("error")
-            expect(status == 400, f"{url}: status {status}, {error}")
-            expect("not on the public internet" in error, f"{url}: {error}")
-        return "refused"
-
-else:
-    print("SKIPPED Importing a web page refuses a private address: needs a login")
 
 print(f"\n{failures} FAILED" if failures else "\nAll passed")
 sys.exit(1 if failures else 0)

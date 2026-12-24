@@ -119,7 +119,7 @@ site properly, in about a minute, reading only: `python3 scripts/prod/check_live
 #### Backup
 ```bash
 ./scripts/prod/backup_db.sh             # to backup/, or $BACKUP_DIR
-./scripts/prod/check_backup.sh <file>   # restores it into a throwaway local Postgres, and compares
+./scripts/prod/check_backup.sh <file>   # restores it into a throwaway local Postgres, and compares row counts
 ```
 
 `backup_db.sh` uses Supabase's port 5432 rather than the app's 6543. Port 6543 shares each connection

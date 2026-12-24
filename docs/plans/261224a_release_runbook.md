@@ -48,12 +48,18 @@ So this is everything on `main` since then:
    ./scripts/prod/check_backup.sh ~/dev/hellozenno/backup/<the file it names>
    ```
 
-   It must end "Every table was restored in full". The file holds readers' data: keep it out of git and shared folders.
-5. Write down the two deployments that are live now, for a rollback:
+   It must end "Every row of every table was restored". The file holds readers' data: keep it out of git and shared folders.
+5. See which migrations will run. This only reads. It must list 049 and nothing else:
 
    ```bash
-   (cd backend && vercel ls --environment production)
-   (cd frontend && vercel ls --environment production)
+   (cd backend && USE_LOCAL_TO_PROD=1 python -m utils.migrate migrate --dry-run)
+   ```
+
+6. Write down the deployments that serve the site now, for a rollback:
+
+   ```bash
+   (cd backend && vercel inspect https://api.hellozenno.com)
+   (cd frontend && vercel inspect https://www.hellozenno.com)
    ```
 
 ## Deploy
@@ -72,7 +78,10 @@ It checks everything it needs, runs migration 049, writes the sitemaps, deploys 
 | The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
 | The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
 | The API health check | The API is new, the frontend is old | Roll back the API, or fix and run it again |
-| The frontend | The API is new, the frontend is old. They work together | `./scripts/prod/deploy_frontend.sh` |
+| The frontend deploy | The API is new, the frontend is old. They work together | `./scripts/prod/deploy_frontend.sh` |
+| The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
+
+If the connection drops and it isn't clear what went live, run the two `vercel inspect` commands again before retrying. On Vercel's free plan you can only roll back to the deployment just before the live one, so don't deploy twice over a problem: roll back first.
 
 If Vercel refuses because of the commit's author, that is because GitHub makes the merge commits. Ask Greg to check that their Vercel account is linked to their GitHub one.
 

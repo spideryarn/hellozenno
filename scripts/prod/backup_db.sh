@@ -8,6 +8,7 @@ umask 077 # it holds people's email addresses
 cd "$(dirname "$0")/../.."
 source scripts/utils/common.sh
 source .env.prod
+unset ${!PG*} # a PGHOSTADDR, say, would back up another database
 
 BACKUP_DIR="${BACKUP_DIR:-backup}"
 BACKUP_FILE="$BACKUP_DIR/production_backup_$(date +%y%m%d_%H%M_%S).sql"

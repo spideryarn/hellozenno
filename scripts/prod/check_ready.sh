@@ -18,6 +18,10 @@ for file in .env.prod .env.local backend/.vercel/project.json frontend/.vercel/p
     [ -s "$file" ] || need "Missing $file: copy it from the main checkout"
 done
 
+if cmp -s backend/.vercel/project.json frontend/.vercel/project.json; then
+    need "backend/ and frontend/ are linked to the same Vercel project"
+fi
+
 for name in DATABASE_URL CLAUDE_API_KEY OPENAI_API_KEY ELEVENLABS_API_KEY FLASK_SECRET_KEY \
     LOGS_DIR USE_LOCAL_TO_PROD SUPABASE_URL VITE_FRONTEND_URL VITE_API_URL \
     PUBLIC_SUPABASE_URL PUBLIC_SUPABASE_ANON_KEY; do
