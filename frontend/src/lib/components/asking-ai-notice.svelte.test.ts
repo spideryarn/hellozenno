@@ -14,7 +14,7 @@ const navigating = stores.navigating as unknown as Writable<object | null>;
 const language = '/language/[target_language_code]';
 
 async function wait(route: string | null, ms: number) {
-	navigating.set(route && { to: { route: { id: language + route } } });
+	navigating.set(route === null ? null : { to: { route: { id: language + route } } });
 	await tick();
 	await vi.advanceTimersByTimeAsync(ms);
 	return screen.getByRole('status').textContent?.includes('asking the AI') ?? false;
