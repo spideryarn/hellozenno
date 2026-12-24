@@ -4,6 +4,12 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [sveltekit()],
+	ssr: {
+		// sanitize-html loads htmlparser2, an ES module, with require(). Node allows that, but Vercel
+		// gives a 500, so build it in, with those of its packages that can't then be imported as they
+		// are. scripts/check-server-build.js checks this
+		noExternal: ['sanitize-html', 'htmlparser2', 'is-plain-object']
+	},
 	server: {
 		proxy: {
 			'/api': {
