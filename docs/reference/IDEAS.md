@@ -108,6 +108,8 @@ for the person who added the text or an admin.
 
 From Claude, 2026-12-24. None is a new fault.
 
+- **Do this one first: deleting a text doesn't stop its processing.** The queue in `SourcefileHeader.svelte` goes on,
+  so it can start more paid requests until the page closes. Stop it when the delete succeeds.
 - **Say when a text wasn't made, even after the reader has left the page.** Refused uploads and typed texts
   already do. Generating a text with AI (on a source's page and on the Generate page) and adding a web link
   show the error only in their form, so a reader who has left may believe that it worked. The message should name the
@@ -129,5 +131,14 @@ From Claude, 2026-12-24. None is a new fault.
   `/sentence/` with nothing after it. Show them without a link.
 - **Two tests that check less than they say.** The test of the generated routes compares `ROUTES` only, not the enum or
   `RouteParams`. The test of folder sorting doesn't ask for the default order, newest first.
+- **A move that is refused says nothing.** `SourcefileHeader.svelte` sets the error, but `FileOperationsSection.svelte`
+  shows a different variable of its own.
+- **Logging in through another tab.** On the lists of lemmas, wordforms, sentences and phrases, the delete button then
+  appears, but says that a login is needed. Read `data.session` when the button is pressed, not when the page opens.
+- **A false "CRITICAL" in the server's log.** The lists of lemmas, sentences and phrases write it for every good page,
+  as the server never has a Supabase client there. They need the `browser &&` check that wordforms has.
+- **The test of the five lists on the server** (`ssr.integration.test.ts`) gives every table the same rows, so a list
+  that reads the wrong table, or leaves out `created_by_id`, would pass. Answer only for the right table, and check
+  the `select`.
 
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
