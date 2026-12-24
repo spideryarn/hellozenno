@@ -149,24 +149,26 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 	});
 
 	it.each([
-		['/language/el/lemmas', true],
-		['/language/el/wordforms', true],
-		['/language/el/sentences', true],
-		['/language/el/phrases', true],
-		['/language/el/sources', true],
-		['/language/el/lemma/x', true],
-		['/language/el/wordform/x', true],
-		['/language/el/search/x', true],
-		['/language/el/search?q=x', true],
-		['/language/el/sentence/x', true],
-		['/language/el/source/x', true],
-		['/language/el/source/x/y/text', true],
-		['/language/el/flashcards/sentence/x', true],
-		['/language/el/flashcards/random', true],
-		['/language/el/phrase/x', true],
-		['/auth/profile', false],
-		['/admin/users', false]
-	])('authorizes no other request with a rejected session: %s', async (path, asksForData) => {
+		['/language/el/lemmas', '/rest/v1/lemma'],
+		['/language/el/wordforms', '/rest/v1/wordform'],
+		['/language/el/sentences', '/rest/v1/sentence'],
+		['/language/el/phrases', '/api/lang/phrase/el/phrases'],
+		['/language/el/sources', '/rest/v1/sourcedir'],
+		['/language/el/lemma/x', '/api/lang/lemma/el/lemma/x/metadata'],
+		['/language/el/wordform/x', '/api/lang/word/el/wordform/x'],
+		['/language/el/search/x', '/api/lang/word/el/wordform/x'],
+		['/language/el/search?q=x', '/api/lang/el/unified_search'],
+		['/language/el/sentence/x', '/api/lang/sentence/el/x'],
+		['/language/el/source/x', '/api/lang/sourcedir/el/x'],
+		['/language/el/source/x/y/text', '/api/lang/sourcefile/el/x/y/text'],
+		['/language/el/flashcards/sentence/x', '/api/lang/el/flashcards/sentence/x'],
+		['/language/el/flashcards/random', '/api/lang/el/flashcards/random'],
+		['/language/el/phrase/x', '/api/lang/phrase/el/detail/x'],
+		['/auth/profile', null],
+		['/admin/users', null]
+	])('authorizes no other request with a rejected session: %s', async (path, asksFor) => {
+		answers['GET /api/lang/el/search'] = { status: 200, body: {} };
+		answers['GET /api/lang/language_name/el'] = { status: 200, body: { language_name: 'Greek' } };
 		answers['GET /auth/v1/user'] = {
 			status: 403,
 			body: { code: 'bad_jwt', message: 'invalid JWT' }
@@ -176,8 +178,8 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 
 		const carriers = requests.filter((r) => r.authorization?.includes(session.access_token));
 		expect(carriers.map((r) => r.path)).toEqual(['/auth/v1/user']);
-		// Without this, a page that failed before asking for anything would pass
-		if (asksForData) expect(requests.length).toBeGreaterThan(1);
+		// Without this, a page that failed before asking for its data would pass
+		if (asksFor) expect(requests.map((r) => r.path)).toContain(asksFor);
 	});
 
 	it('signs the reader out when a refreshed session turns out to be revoked', async () => {
@@ -361,6 +363,9 @@ describe('redirects', { timeout: 60_000 }, () => {
 	])('reports a search answer that names no word as an error: %o', async (body) => {
 		answers['GET /api/lang/word/el/wordform/x'] = { status: 200, body };
 		expect((await get('/language/el/search/x')).status).toBe(500);
+		if (body.status === 'redirect') {
+			expect((await get('/language/el/wordform/x')).status).toBe(500);
+		}
 	});
 
 	it('goes from a word with several matches to the search page', async () => {
@@ -409,6 +414,21 @@ describe('redirects', { timeout: 60_000 }, () => {
 		const answer = await data('/auth', '01', cookieHeader(makeSession(3600, 'rejected')));
 		expect(answer.type).toBe('data');
 		expect(JSON.stringify(answer.nodes[1])).toContain('"/admin"');
+	});
+
+	it('has no link that fetches a page for signed-in readers before it is clicked', async () => {
+		answers['GET /api/admin/whoami'] = { status: 200, body: { is_admin: true } };
+		const cookie = cookieHeader(makeSession(3600, 'admin'));
+		for (const path of ['/about', '/admin', '/admin/users']) {
+			const { document } = new JSDOM(await (await get(path, { cookie })).text()).window;
+			const links = [...document.querySelectorAll('a[href^="/admin"], a[href="/auth/profile"]')];
+			expect(links.length).toBeGreaterThan(0);
+			for (const link of links) {
+				// SvelteKit goes by the nearest element that has the attribute
+				const nearest = link.closest('[data-sveltekit-preload-data]');
+				expect(nearest?.getAttribute('data-sveltekit-preload-data'), link.outerHTML).toBe('off');
+			}
+		}
 	});
 
 	it('has the browser ask again on each admin page', async () => {

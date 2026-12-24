@@ -1,4 +1,4 @@
-import { error, isRedirect, redirect } from "@sveltejs/kit";
+import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { getWordformWithSearch } from "$lib/api";
 import type { SearchResult } from "$lib/types";
@@ -81,6 +81,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         } else if (apiResult && apiResult.status === "redirect") {
             // Should redirect to another wordform
             // This is now only used as a fallback
+            if (!apiResult.data?.wordform) throw error(500, "The API named no word to go to");
             if (import.meta.env.DEV) console.log(`[Wordform Page Server] Redirecting to: ${apiResult.data.wordform}`);
             throw redirect(
                 302,
@@ -109,7 +110,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             };
         }
     } catch (err: any) {
-        if (isRedirect(err)) throw err;
+        if (isRedirect(err) || isHttpError(err)) throw err;
 
         console.error(
             `[Wordform Page Server] Error during load for wordform "${wordform}":`,
