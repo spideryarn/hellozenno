@@ -11,11 +11,9 @@ print(my_path)
 # sys.exit(0)
 
 from loguru import logger
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, request, jsonify
 from flask_cors import CORS
-from whitenoise import WhiteNoise
 
-# We no longer need the Vite helpers import since we're using SvelteKit for frontend
 from utils.env_config import is_vercel, FLASK_SECRET_KEY, VITE_FRONTEND_URL
 from utils.logging_utils import setup_logging
 from utils.url_utils import decode_url_params
@@ -23,7 +21,7 @@ from utils.error_utils import (
     register_pool_exhaustion_handler,
     register_server_error_handler,
 )
-from utils.url_registry import generate_route_registry, generate_typescript_routes
+from utils.url_registry import generate_typescript_routes
 from utils.language_data_generator import generate_typescript_language_data
 
 # Configure logging with loguru
@@ -34,13 +32,8 @@ def create_app():
     """Create and configure the Flask application."""
     logger.info("Creating Flask application")
 
-    # Simplified app initialization - we only need static_folder now
-    app = Flask(
-        __name__,
-        static_folder=os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "../static"
-        ),
-    )
+    # The pages are all in the SvelteKit frontend: there are no templates or static files here
+    app = Flask(__name__, static_folder=None)
 
     # Enable CORS for API endpoints.
     #
@@ -80,14 +73,6 @@ def create_app():
     # Set production flag based on environment
     app.config["IS_PRODUCTION"] = is_vercel()
 
-    # Check if we're in local check of production frontend mode
-    # Use the new, more explicit environment variable name
-    if os.environ.get("LOCAL_CHECK_OF_PROD_FRONTEND") == "true":
-        app.config["LOCAL_CHECK_OF_PROD_FRONTEND"] = True
-        logger.info("Running in LOCAL_CHECK_OF_PROD_FRONTEND mode")
-
-    # We no longer need to register Vite helpers as we're using SvelteKit
-
     # Initialize database
     from utils.db_connection import init_db
 
@@ -95,38 +80,17 @@ def create_app():
 
     # Register blueprints
     from views.system_views import system_views_bp
-
-    # from views.auth_views import auth_views_bp # Comment out this import
     from views.auth_api import auth_api_bp
-    from views.core_views import core_views_bp
-    from views.wordform_views import wordform_views_bp
-    from views.lemma_views import lemma_views_bp
-    from views.sourcedir_views import sourcedir_views_bp
     from views.sourcefile_views import sourcefile_views_bp
-    from views.phrase_views import phrase_views_bp
-    from views.sentence_views import sentence_views_bp
-    from views.search_views import search_views_bp
-    from views.flashcard_views import flashcard_views_bp
-    from views.languages_views import languages_views_bp
 
     # Register system views first to ensure essential routes are matched first
     app.register_blueprint(system_views_bp)
 
     # Register system management blueprints
-    # app.register_blueprint(auth_views_bp) # Comment out this registration
     app.register_blueprint(auth_api_bp)
 
     # Register remaining blueprints
-    app.register_blueprint(core_views_bp)
-    app.register_blueprint(languages_views_bp)
-    app.register_blueprint(wordform_views_bp)
-    app.register_blueprint(lemma_views_bp)
-    app.register_blueprint(sourcedir_views_bp)
     app.register_blueprint(sourcefile_views_bp)
-    app.register_blueprint(phrase_views_bp)
-    app.register_blueprint(sentence_views_bp)
-    app.register_blueprint(search_views_bp)
-    app.register_blueprint(flashcard_views_bp)
 
     # Register the new API blueprints
     from views.sourcedir_api import sourcedir_api_bp
@@ -160,37 +124,7 @@ def create_app():
     # Add middleware to handle URL decoding for all routes - see docs/planning/250316_vercel_url_encoding_fix.md
     app.before_request(decode_url_params)
 
-    # Configure WhiteNoise for static file serving - still needed for audio, downloads, etc.
-    static_folder = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "../static"
-    )
-
-    # Wrap the WSGI app with WhiteNoise
-    app.wsgi_app = WhiteNoise(app.wsgi_app)
-
-    # Add static files with appropriate prefixes
-    app.wsgi_app.add_files(static_folder, prefix="static/")
-
-    # Enable compression and caching for better performance
-    app.wsgi_app.enable_compression = True  # type: ignore
-    app.wsgi_app.caching = True  # type: ignore
-
-    # Log WhiteNoise configuration
-    logger.info(f"WhiteNoise configured with static folder: {static_folder}")
-    logger.info(f"WhiteNoise compression enabled: {app.wsgi_app.enable_compression}")  # type: ignore
-
-    # Generate route registry and TypeScript definitions
     with app.app_context():
-        # Generate route registry
-        route_registry = generate_route_registry(app)
-
-        # Make route registry available to templates
-        @app.context_processor
-        def inject_routes():
-            return {
-                "route_registry": route_registry,
-            }
-
         # In development mode, generate TypeScript routes and language data files
         if not app.config["IS_PRODUCTION"]:
             # Generate routes
@@ -220,7 +154,7 @@ def create_app():
                 ),
                 404,
             )
-        return render_template("404.jinja"), 404
+        return "Not found", 404, {"Content-Type": "text/plain; charset=utf-8"}
 
     # Added CLI commands for TypeScript file generation
     @app.cli.command("generate-routes-ts")

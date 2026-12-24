@@ -1,37 +1,10 @@
 // Auto-generated from Flask app.url_map
 export enum RouteName {
   SYSTEM_VIEWS_HEALTH_CHECK_VW = "SYSTEM_VIEWS_HEALTH_CHECK_VW",
-  SYSTEM_VIEWS_ROUTE_TEST_VW = "SYSTEM_VIEWS_ROUTE_TEST_VW",
   AUTH_API_GET_USER_API = "AUTH_API_GET_USER_API",
-  CORE_VIEWS_HOME_VW = "CORE_VIEWS_HOME_VW",
-  CORE_VIEWS_EXPERIM_VW = "CORE_VIEWS_EXPERIM_VW",
-  CORE_VIEWS_FAVICON_VW = "CORE_VIEWS_FAVICON_VW",
-  LANGUAGES_VIEWS_LANGUAGES_LIST_VW = "LANGUAGES_VIEWS_LANGUAGES_LIST_VW",
-  WORDFORM_VIEWS_WORDFORMS_LIST_VW = "WORDFORM_VIEWS_WORDFORMS_LIST_VW",
-  WORDFORM_VIEWS_GET_WORDFORM_METADATA_VW = "WORDFORM_VIEWS_GET_WORDFORM_METADATA_VW",
-  LEMMA_VIEWS_LEMMAS_LIST_VW = "LEMMA_VIEWS_LEMMAS_LIST_VW",
-  LEMMA_VIEWS_GET_LEMMA_METADATA_VW = "LEMMA_VIEWS_GET_LEMMA_METADATA_VW",
-  SOURCEDIR_VIEWS_SOURCEDIRS_FOR_LANGUAGE_VW = "SOURCEDIR_VIEWS_SOURCEDIRS_FOR_LANGUAGE_VW",
-  SOURCEDIR_VIEWS_SOURCEFILES_FOR_SOURCEDIR_VW = "SOURCEDIR_VIEWS_SOURCEFILES_FOR_SOURCEDIR_VW",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_VW = "SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_VW",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_TEXT_VW = "SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_TEXT_VW",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_WORDS_VW = "SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_WORDS_VW",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW = "SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW",
   SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW = "SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW",
   SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW = "SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW",
   SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW = "SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW",
-  SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW = "SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW",
-  SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW = "SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW",
-  SOURCEFILE_VIEWS_PREV_SOURCEFILE_VW = "SOURCEFILE_VIEWS_PREV_SOURCEFILE_VW",
-  PHRASE_VIEWS_PHRASES_LIST_VW = "PHRASE_VIEWS_PHRASES_LIST_VW",
-  PHRASE_VIEWS_GET_PHRASE_METADATA_VW = "PHRASE_VIEWS_GET_PHRASE_METADATA_VW",
-  SENTENCE_VIEWS_SENTENCES_LIST_VW = "SENTENCE_VIEWS_SENTENCES_LIST_VW",
-  SENTENCE_VIEWS_GET_SENTENCE_VW = "SENTENCE_VIEWS_GET_SENTENCE_VW",
-  SEARCH_VIEWS_SEARCH_LANDING_VW = "SEARCH_VIEWS_SEARCH_LANDING_VW",
-  SEARCH_VIEWS_SEARCH_WORD_VW = "SEARCH_VIEWS_SEARCH_WORD_VW",
-  FLASHCARD_VIEWS_FLASHCARD_LANDING_VW = "FLASHCARD_VIEWS_FLASHCARD_LANDING_VW",
-  FLASHCARD_VIEWS_FLASHCARD_SENTENCE_VW = "FLASHCARD_VIEWS_FLASHCARD_SENTENCE_VW",
-  FLASHCARD_VIEWS_RANDOM_FLASHCARD_VW = "FLASHCARD_VIEWS_RANDOM_FLASHCARD_VW",
   SOURCEDIR_API_CREATE_SOURCEDIR_API = "SOURCEDIR_API_CREATE_SOURCEDIR_API",
   SOURCEDIR_API_DELETE_SOURCEDIR_API = "SOURCEDIR_API_DELETE_SOURCEDIR_API",
   SOURCEDIR_API_UPDATE_SOURCEDIR_LANGUAGE_API = "SOURCEDIR_API_UPDATE_SOURCEDIR_LANGUAGE_API",
@@ -74,7 +47,6 @@ export enum RouteName {
   SOURCEFILE_API_DELETE_SOURCEFILE_API = "SOURCEFILE_API_DELETE_SOURCEFILE_API",
   SOURCEFILE_API_RENAME_SOURCEFILE_API = "SOURCEFILE_API_RENAME_SOURCEFILE_API",
   SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API = "SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API",
-  SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API = "SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API",
   SOURCEFILE_API_GENERATE_SOURCEFILE_API = "SOURCEFILE_API_GENERATE_SOURCEFILE_API",
   SOURCEFILE_API_GENERATE_SOURCEFILE_AUDIO_API = "SOURCEFILE_API_GENERATE_SOURCEFILE_AUDIO_API",
   SOURCEFILE_API_CREATE_SOURCEFILE_FROM_URL_API = "SOURCEFILE_API_CREATE_SOURCEFILE_FROM_URL_API",
@@ -112,37 +84,10 @@ export enum RouteName {
 
 export const ROUTES = {
   SYSTEM_VIEWS_HEALTH_CHECK_VW: "/sys/health-check",
-  SYSTEM_VIEWS_ROUTE_TEST_VW: "/sys/route-test",
   AUTH_API_GET_USER_API: "/api/auth/user",
-  CORE_VIEWS_HOME_VW: "/",
-  CORE_VIEWS_EXPERIM_VW: "/experim",
-  CORE_VIEWS_FAVICON_VW: "/favicon.ico",
-  LANGUAGES_VIEWS_LANGUAGES_LIST_VW: "/languages",
-  WORDFORM_VIEWS_WORDFORMS_LIST_VW: "/language/{target_language_code}/wordforms/",
-  WORDFORM_VIEWS_GET_WORDFORM_METADATA_VW: "/language/{target_language_code}/wordform/{wordform}",
-  LEMMA_VIEWS_LEMMAS_LIST_VW: "/language/{target_language_code}/lemmas",
-  LEMMA_VIEWS_GET_LEMMA_METADATA_VW: "/language/{target_language_code}/lemma/{lemma}",
-  SOURCEDIR_VIEWS_SOURCEDIRS_FOR_LANGUAGE_VW: "/language/{target_language_code}/sources",
-  SOURCEDIR_VIEWS_SOURCEFILES_FOR_SOURCEDIR_VW: "/language/{target_language_code}/source/{sourcedir_slug}",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_TEXT_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/text",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_WORDS_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/words",
-  SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/phrases",
   SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/view",
   SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/download",
   SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/audio",
-  SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/sentences",
-  SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/next",
-  SOURCEFILE_VIEWS_PREV_SOURCEFILE_VW: "/language/{target_language_code}/source/{sourcedir_slug}/{sourcefile_slug}/prev",
-  PHRASE_VIEWS_PHRASES_LIST_VW: "/language/{target_language_code}/phrases",
-  PHRASE_VIEWS_GET_PHRASE_METADATA_VW: "/language/{target_language_code}/phrase/{slug}",
-  SENTENCE_VIEWS_SENTENCES_LIST_VW: "/language/{target_language_code}/sentences",
-  SENTENCE_VIEWS_GET_SENTENCE_VW: "/language/{target_language_code}/sentence/{slug}",
-  SEARCH_VIEWS_SEARCH_LANDING_VW: "/language/{target_language_code}/search",
-  SEARCH_VIEWS_SEARCH_WORD_VW: "/language/{target_language_code}/search/{wordform}",
-  FLASHCARD_VIEWS_FLASHCARD_LANDING_VW: "/languages/{target_language_code}/flashcards",
-  FLASHCARD_VIEWS_FLASHCARD_SENTENCE_VW: "/languages/{target_language_code}/flashcards/sentence/{slug}",
-  FLASHCARD_VIEWS_RANDOM_FLASHCARD_VW: "/languages/{target_language_code}/flashcards/random",
   SOURCEDIR_API_CREATE_SOURCEDIR_API: "/api/lang/sourcedir/{target_language_code}",
   SOURCEDIR_API_DELETE_SOURCEDIR_API: "/api/lang/sourcedir/{target_language_code}/{sourcedir_slug}",
   SOURCEDIR_API_UPDATE_SOURCEDIR_LANGUAGE_API: "/api/lang/sourcedir/{target_language_code}/{sourcedir_slug}/language",
@@ -185,7 +130,6 @@ export const ROUTES = {
   SOURCEFILE_API_DELETE_SOURCEFILE_API: "/api/lang/sourcefile/{target_language_code}/{sourcedir_slug}/{sourcefile_slug}",
   SOURCEFILE_API_RENAME_SOURCEFILE_API: "/api/lang/sourcefile/{target_language_code}/{sourcedir_slug}/{sourcefile_slug}/rename",
   SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API: "/api/lang/sourcefile/{target_language_code}/{sourcedir_slug}/create_from_text",
-  SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API: "/api/lang/sourcefile/{target_language_code}/{sourcedir_slug}/youtube",
   SOURCEFILE_API_GENERATE_SOURCEFILE_API: "/api/lang/sourcefile/{target_language_code}/generate",
   SOURCEFILE_API_GENERATE_SOURCEFILE_AUDIO_API: "/api/lang/sourcefile/{target_language_code}/{sourcedir_slug}/{sourcefile_slug}/generate_audio",
   SOURCEFILE_API_CREATE_SOURCEFILE_FROM_URL_API: "/api/lang/sourcefile/{target_language_code}/{sourcedir_slug}/create_from_url",
@@ -223,37 +167,10 @@ export const ROUTES = {
 
 export type RouteParams = {
   [RouteName.SYSTEM_VIEWS_HEALTH_CHECK_VW]: {};
-  [RouteName.SYSTEM_VIEWS_ROUTE_TEST_VW]: {};
   [RouteName.AUTH_API_GET_USER_API]: {};
-  [RouteName.CORE_VIEWS_HOME_VW]: {};
-  [RouteName.CORE_VIEWS_EXPERIM_VW]: {};
-  [RouteName.CORE_VIEWS_FAVICON_VW]: {};
-  [RouteName.LANGUAGES_VIEWS_LANGUAGES_LIST_VW]: {};
-  [RouteName.WORDFORM_VIEWS_WORDFORMS_LIST_VW]: { target_language_code: string };
-  [RouteName.WORDFORM_VIEWS_GET_WORDFORM_METADATA_VW]: { target_language_code: string; wordform: string };
-  [RouteName.LEMMA_VIEWS_LEMMAS_LIST_VW]: { target_language_code: string };
-  [RouteName.LEMMA_VIEWS_GET_LEMMA_METADATA_VW]: { target_language_code: string; lemma: string };
-  [RouteName.SOURCEDIR_VIEWS_SOURCEDIRS_FOR_LANGUAGE_VW]: { target_language_code: string };
-  [RouteName.SOURCEDIR_VIEWS_SOURCEFILES_FOR_SOURCEDIR_VW]: { target_language_code: string; sourcedir_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_TEXT_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_WORDS_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_INSPECT_SOURCEFILE_PHRASES_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_VIEW_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_DOWNLOAD_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_VIEWS_PLAY_SOURCEFILE_AUDIO_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_SOURCEFILE_SENTENCES_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_NEXT_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.SOURCEFILE_VIEWS_PREV_SOURCEFILE_VW]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
-  [RouteName.PHRASE_VIEWS_PHRASES_LIST_VW]: { target_language_code: string };
-  [RouteName.PHRASE_VIEWS_GET_PHRASE_METADATA_VW]: { target_language_code: string; slug: string };
-  [RouteName.SENTENCE_VIEWS_SENTENCES_LIST_VW]: { target_language_code: string };
-  [RouteName.SENTENCE_VIEWS_GET_SENTENCE_VW]: { target_language_code: string; slug: string };
-  [RouteName.SEARCH_VIEWS_SEARCH_LANDING_VW]: { target_language_code: string };
-  [RouteName.SEARCH_VIEWS_SEARCH_WORD_VW]: { target_language_code: string; wordform: string };
-  [RouteName.FLASHCARD_VIEWS_FLASHCARD_LANDING_VW]: { target_language_code: string };
-  [RouteName.FLASHCARD_VIEWS_FLASHCARD_SENTENCE_VW]: { target_language_code: string; slug: string };
-  [RouteName.FLASHCARD_VIEWS_RANDOM_FLASHCARD_VW]: { target_language_code: string };
   [RouteName.SOURCEDIR_API_CREATE_SOURCEDIR_API]: { target_language_code: string };
   [RouteName.SOURCEDIR_API_DELETE_SOURCEDIR_API]: { target_language_code: string; sourcedir_slug: string };
   [RouteName.SOURCEDIR_API_UPDATE_SOURCEDIR_LANGUAGE_API]: { target_language_code: string; sourcedir_slug: string };
@@ -296,7 +213,6 @@ export type RouteParams = {
   [RouteName.SOURCEFILE_API_DELETE_SOURCEFILE_API]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_API_RENAME_SOURCEFILE_API]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API]: { target_language_code: string; sourcedir_slug: string };
-  [RouteName.SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API]: { target_language_code: string; sourcedir_slug: string };
   [RouteName.SOURCEFILE_API_GENERATE_SOURCEFILE_API]: { target_language_code: string };
   [RouteName.SOURCEFILE_API_GENERATE_SOURCEFILE_AUDIO_API]: { target_language_code: string; sourcedir_slug: string; sourcefile_slug: string };
   [RouteName.SOURCEFILE_API_CREATE_SOURCEFILE_FROM_URL_API]: { target_language_code: string; sourcedir_slug: string };

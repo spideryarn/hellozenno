@@ -20,53 +20,34 @@ from tests.fixtures_for_tests import (
     create_test_sourcefile,
 )
 from utils import auth_utils
-from utils.db_connection import init_db
 
 real_authentication = auth_utils._attempt_authentication_and_set_g
 
 # Read-only, and the same for everybody. Think twice before adding to this.
 PUBLIC_ENDPOINTS = {
-    "static",
-    "core_views.experim_vw",
-    "core_views.favicon_vw",
-    "core_views.home_vw",
     "flashcard_api.flashcard_landing_api",
     "flashcard_api.flashcard_sentence_api",
     "flashcard_api.random_flashcard_api",
-    "flashcard_views.flashcard_landing_vw",
-    "flashcard_views.flashcard_sentence_vw",
-    "flashcard_views.random_flashcard_vw",
     "languages_api.get_language_name_api",
     "languages_api.get_languages_api",
-    "languages_views.languages_list_vw",
     "lemma_api.get_lemma_audio_stream_api",
     "lemma_api.get_lemma_audio_variants_api",
     "lemma_api.get_lemma_data_api",
     "lemma_api.get_lemma_metadata_api",
     "lemma_api.lemmas_list_api",
-    "lemma_views.get_lemma_metadata_vw",
-    "lemma_views.lemmas_list_vw",
     "phrase_api.get_phrase_metadata_api",
     "phrase_api.phrase_preview_api",
     "phrase_api.phrases_list_api",
-    "phrase_views.get_phrase_metadata_vw",
-    "phrase_views.phrases_list_vw",
     "search_api.search_landing_api",
     "search_api.search_word_api",
-    "search_views.search_landing_vw",
-    "search_views.search_word_vw",
     "sentence_api.get_random_sentence_api",
     "sentence_api.get_sentence_audio_api",
     "sentence_api.get_sentence_audio_by_language_api",
     "sentence_api.get_sentence_audio_variants_api",
     "sentence_api.get_sentence_by_slug_api",
     "sentence_api.sentences_list_api",
-    "sentence_views.get_sentence_vw",
-    "sentence_views.sentences_list_vw",
     "sourcedir_api.get_sourcedirs_for_language_api",
     "sourcedir_api.sourcefiles_for_sourcedir_api",
-    "sourcedir_views.sourcedirs_for_language_vw",
-    "sourcedir_views.sourcefiles_for_sourcedir_vw",
     "sourcefile_api.inspect_sourcefile_api",
     "sourcefile_api.inspect_sourcefile_audio_api",
     "sourcefile_api.inspect_sourcefile_image_api",
@@ -76,26 +57,16 @@ PUBLIC_ENDPOINTS = {
     "sourcefile_api.inspect_sourcefile_words_api",
     "sourcefile_processing_api.sourcefile_status_api",
     "sourcefile_views.download_sourcefile_vw",
-    "sourcefile_views.inspect_sourcefile_phrases_vw",
-    "sourcefile_views.inspect_sourcefile_text_vw",
-    "sourcefile_views.inspect_sourcefile_vw",
-    "sourcefile_views.inspect_sourcefile_words_vw",
-    "sourcefile_views.next_sourcefile_vw",
     "sourcefile_views.play_sourcefile_audio_vw",
-    "sourcefile_views.prev_sourcefile_vw",
-    "sourcefile_views.sourcefile_sentences_vw",
     "sourcefile_views.view_sourcefile_vw",
     "system_views.health_check_vw",
-    "system_views.route_test_vw",
     "wordform_api.get_mp3_api",
     "wordform_api.get_wordform_metadata_api",
     "wordform_api.word_preview_api",
     "wordform_api.wordforms_list_api",
-    "wordform_views.get_wordform_metadata_vw",
-    "wordform_views.wordforms_list_vw",
 }
 
-# The old pages are left out, as is get_mp3_api: it serves a file we don't have here
+# Not get_mp3_api: it serves a file we don't have here
 API_ENDPOINTS = {
     endpoint for endpoint in PUBLIC_ENDPOINTS if endpoint.split(".")[0].endswith("_api")
 } - {"wordform_api.get_mp3_api"}
@@ -108,23 +79,12 @@ PAID_FUNCTIONS = (
 
 
 @pytest.fixture
-def real_app(monkeypatch, fixture_for_testing_db):
-    """The app as api/index.py builds it, with the real login check."""
-    # Importing it would otherwise redirect the logs of later tests, and rewrite the frontend's
-    # generated files
-    monkeypatch.setattr("utils.logging_utils.setup_logging", lambda **kwargs: None)
-    monkeypatch.setattr("utils.url_registry.generate_typescript_routes", lambda app: "")
-    monkeypatch.setattr(
-        "utils.language_data_generator.generate_typescript_language_data",
-        lambda app: "",
-    )
-    from api.index import app
-
-    init_db(test_db=fixture_for_testing_db)
+def real_app(monkeypatch, real_app):
+    """The real app, with the real login check."""
     monkeypatch.setattr(
         auth_utils, "_attempt_authentication_and_set_g", real_authentication
     )
-    return app
+    return real_app
 
 
 @pytest.fixture
@@ -209,7 +169,9 @@ def test_public_routes_do_not_write_or_spend(
     )
     create_test_lemma(db, lemma="incomplete", translations=[])
     unrecorded = Sentence.create(
-        target_language_code=TEST_TARGET_LANGUAGE_CODE, sentence="new", translation="new"
+        target_language_code=TEST_TARGET_LANGUAGE_CODE,
+        sentence="new",
+        translation="new",
     )
     existing = {
         "target_language_code": TEST_TARGET_LANGUAGE_CODE,
@@ -220,7 +182,6 @@ def test_public_routes_do_not_write_or_spend(
         "word": wordform.wordform,
         "phrase": phrase.canonical_form,
         "sentence": sentence,
-        "filename": "img/favicon.ico",
     }
     # The second set has everything still to generate
     to_generate = {
@@ -240,7 +201,11 @@ def test_public_routes_do_not_write_or_spend(
             continue
         for values in (existing, to_generate, missing):
             shown = phrase if "phrase" in rule.endpoint else values["sentence"]
-            values = {**values, "slug": shown.slug, "sentence_id": values["sentence"].id}
+            values = {
+                **values,
+                "slug": shown.slug,
+                "sentence_id": values["sentence"].id,
+            }
             args = {arg: values[arg] for arg in rule.arguments}
             with real_app.test_request_context():
                 url = real_app.url_for(rule.endpoint, **args)
@@ -288,7 +253,9 @@ def test_only_admins_get_other_peoples_details(
         phrase,
         wordform,
     ):
-        type(item).update(created_by=SOMEONE_ELSE).where(type(item).id == item.id).execute()
+        type(item).update(created_by=SOMEONE_ELSE).where(
+            type(item).id == item.id
+        ).execute()
     # A new kind of argument has to be added here. Use the other person's where it's about a user.
     values = {
         "target_language_code": TEST_TARGET_LANGUAGE_CODE,
@@ -299,7 +266,6 @@ def test_only_admins_get_other_peoples_details(
         "word": wordform.wordform,
         "phrase": phrase.canonical_form,
         "sentence_id": data["sentence"].id,
-        "filename": "img/favicon.ico",
         "user_id": SOMEONE_ELSE,
     }
 

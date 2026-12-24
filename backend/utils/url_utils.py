@@ -1,12 +1,11 @@
 """URL encoding and decoding utilities."""
 
 import ipaddress
-import os
 import socket
 import urllib.parse
 
 import requests
-from flask import request, g, url_for
+from flask import request, g
 from loguru import logger
 from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
@@ -122,15 +121,12 @@ def fetch_public_url(
         return session.get(url, headers=headers, timeout=timeout, allow_redirects=False)
 
 
-def safe_redirect_target(target: str | None, fallback: str = "/") -> str:
-    """Return `target` if it is a path on this site, otherwise `fallback`."""
-    if not target or not target.startswith("/"):
-        return fallback
-    # "//host" is another site. Browsers read a backslash as a slash, and ignore tabs and
-    # newlines, so refuse those too.
-    if target[1:2] in ("/", "\\") or any(ord(char) < 32 for char in target):
-        return fallback
-    return target
+def wordform_page_path(target_language_code: str, wordform: str) -> str:
+    """The path of a word's page, which is in the frontend."""
+    language, word = (
+        urllib.parse.quote(part, safe="") for part in (target_language_code, wordform)
+    )
+    return f"/language/{language}/wordform/{word}"
 
 
 def fix_url_encoding(url_part):
@@ -180,57 +176,3 @@ def decode_url_params():
         if decoded_path != request.path:
             logger.info(f"Fixed URL encoding: {request.path} -> {decoded_path}")
             request.path = decoded_path
-
-
-def url_with_query(endpoint, _query_parameters=None, **kwargs):
-    """Generate a URL with both path parameters and query parameters.
-
-    This function extends Flask's url_for to handle query parameters separately.
-
-    Args:
-        endpoint: The endpoint to generate a URL for (can be a string or function)
-        _query_parameters: A dictionary of query parameters to append
-        **kwargs: Path parameters to pass to url_for
-
-    Returns:
-        str: The URL with both path and query parameters
-
-    Example:
-        url_with_query(wordforms_list, {'sort': 'frequency'}, target_language_code='el')
-        # Returns "/lang/el/wordforms?sort=frequency"
-    """
-    base_url = url_for(endpoint, **kwargs)
-
-    if not _query_parameters:
-        return base_url
-
-    query_string = urllib.parse.urlencode(_query_parameters)
-    return f"{base_url}?{query_string}"
-
-
-def load_vite_manifest():
-    """Load the Vite manifest file for asset versioning."""
-    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-    # Check both possible manifest locations
-    manifest_paths = [
-        os.path.join(root_dir, "static/build/.vite/manifest.json"),  # Original location
-        os.path.join(root_dir, "static/build/manifest.json"),  # Copied location
-    ]
-
-    try:
-        import json
-
-        # Try each path in order
-        for manifest_path in manifest_paths:
-            if os.path.exists(manifest_path):
-                with open(manifest_path, "r") as f:
-                    logger.info(f"Loaded Vite manifest from {manifest_path}")
-                    return json.load(f)
-
-        # If we get here, neither file was found
-        logger.warning(f"Vite manifest not found in any of: {manifest_paths}")
-        return {}
-    except Exception as e:
-        logger.error(f"Error loading Vite manifest: {e}")
-        return {}

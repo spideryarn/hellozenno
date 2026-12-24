@@ -1,7 +1,7 @@
 <!-- I think this component is the list of Sourcedirs for a given language -->
 
 <script lang="ts">
-  import { RouteName, resolveRoute } from '$lib/generated/routes';
+  import { getPageUrl } from '$lib/navigation';
   
   export let name: string = '';
   export let displayName: string = '';
@@ -12,7 +12,7 @@
   export let className: string = '';
   
   // Generate typed route for navigation
-  const sourceUrl = resolveRoute(RouteName.SOURCEDIR_VIEWS_SOURCEFILES_FOR_SOURCEDIR_VW, {
+  const sourceUrl = getPageUrl('sourcedir', {
     target_language_code: languageCode,
     sourcedir_slug: slug
   });

@@ -1,9 +1,8 @@
 import urllib.parse
-from flask import url_for
 import logging
 
 from utils.lang_utils import get_language_name
-from utils.url_registry import endpoint_for
+from utils.url_utils import wordform_page_path
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -52,14 +51,4 @@ def get_wordform_redirect_url(target_language_code: str, wordform: str):
     # Fix URL encoding issues with Vercel by explicitly unquoting the wordform parameter
     wordform = urllib.parse.unquote(wordform)
 
-    # Import here to avoid circular dependencies
-    from views.wordform_views import get_wordform_metadata_vw
-
-    # Get the URL to redirect to
-    redirect_url = url_for(
-        endpoint_for(get_wordform_metadata_vw),
-        target_language_code=target_language_code,
-        wordform=wordform,
-    )
-
-    return redirect_url, wordform
+    return wordform_page_path(target_language_code, wordform), wordform

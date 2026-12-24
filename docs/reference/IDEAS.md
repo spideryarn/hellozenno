@@ -50,7 +50,7 @@ Suggestion from Claude, after a quick look at both suites:
 
 - **Why:** word audio failed on every new recording for over a year while the tests passed. They built the tables from the models, not the migrations, and faked ElevenLabs completely.
 - **Pattern to copy:** real migrations and the real client library, with only the outside server faked. PR #14 does this for audio, and `frontend/src/ssr.integration.test.ts` does it for the SvelteKit server. Real paid calls go in a separate check, run on purpose.
-- **Mostly mocks:** `test_youtube_utils.py` replaces yt-dlp, and `test_vocab_llm_utils.py` replaces our own LLM function, then mostly checks that the canned answer comes back. Harder: process one source from upload to saved words and phrases, faking only the LLM's server.
+- **Mostly mocks:** `test_vocab_llm_utils.py` replaces our own LLM function, then mostly checks that the canned answer comes back. Harder: process one source from upload to saved words and phrases, faking only the LLM's server.
 - **Merge or delete:** `test_views_smoke.py` mostly checks that some HTML came back; `frontend/src/demo.spec.ts` checks that 1 + 2 is 3.
 - **Not run by CI:** the Playwright tests in `frontend/e2e/`.
 
@@ -108,8 +108,8 @@ for the person who added the text or an admin.
 
 From Claude, 2026-12-24. None is a new fault.
 
-- **Say when a text wasn't made, even after the reader has left the page.** Refused uploads, typed texts and YouTube
-  links already do. Generating a text with AI (on a source's page and on the Generate page) and adding a web link
+- **Say when a text wasn't made, even after the reader has left the page.** Refused uploads and typed texts
+  already do. Generating a text with AI (on a source's page and on the Generate page) and adding a web link
   show the error only in their form, so a reader who has left may believe that it worked. The message should name the
   text or link, and not reload or redirect the page the reader is on.
 - **The admin's list of users.** If the database query fails, `backend/views/admin_api.py` answers with an empty list

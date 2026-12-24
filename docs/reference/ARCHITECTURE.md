@@ -10,7 +10,8 @@ Hello Zenno uses a hybrid architecture: SvelteKit frontend and Flask backend API
   - Auth handled with Supabase (`@supabase/ssr`)
 - Backend: Flask app in `backend/`
   - Entrypoint `backend/api/index.py`
-  - Routes in `backend/views/*_api.py` (JSON), `*_views.py` (legacy HTML)
+  - Routes in `backend/views/*_api.py` (JSON). `sourcefile_views.py` sends uploaded files, and `system_views.py`
+    has the health check. All the pages are in the frontend
   - Peewee ORM models in `backend/db_models.py`
 - Database: Supabase Postgres
   - Migrations in `backend/migrations/`

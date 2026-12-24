@@ -30,23 +30,13 @@ Hello Zenno/
 
 For a detailed breakdown of user-facing pages and their routes, see the [Site Organization](./SITE_ORGANISATION.md) document.
 
-## Flask to SvelteKit Migration Rationale
+## Frontend and Backend
 
-This project represents a transition from a Flask/Jinja/Svelte application to a SvelteKit frontend with a Flask API backend. The migration follows these principles:
+The site used to be Flask and Jinja pages. The move to SvelteKit is finished, and the old pages are gone:
 
-1. **Backend/Frontend Separation**: 
-   - Flask handles all API endpoints and database operations
-   - SvelteKit manages all user-facing interfaces and client-side logic
-   - Flask API endpoints should follow the pattern `/api/[resource]/[action]`
-
-3. **Progressive Migration**:
-   - Each Flask Jinja view is methodically replaced with a SvelteKit route
-   - Components are rebuilt with Svelte's reactive paradigm
-
-4. **Parallel Operation**:
-   - During development, both the original Flask app and the new SvelteKit app run in parallel
-
-5. **Type Safety**: uses Flask-generated TypeScript definitions for all API routes
+- Flask handles all API endpoints and database operations, and has no pages
+- SvelteKit has all the pages, and the client-side logic
+- The frontend uses Flask-generated TypeScript definitions for all API routes
 
 ## SvelteKit Development Environment
 

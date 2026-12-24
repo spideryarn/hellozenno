@@ -105,12 +105,9 @@ Prioritize end-to-end view/API tests over unit tests. Keep a small, representati
 When writing or fixing backend tests, watch for these common issues:
 
 1) Missing blueprint registration in the test app (High impact)
-   - Symptom: Jinja `url_for('languages_views.languages_list_vw')` BuildError in templates like `base.jinja`.
-   - Fix: Ensure `languages_views_bp` is registered in the test client app (in `tests/backend/conftest.py`).
-     ```python
-     from views.languages_views import languages_views_bp
-     app.register_blueprint(languages_views_bp)
-     ```
+   - Symptom: a 404 for a route that exists, or a `BuildError` from `url_for`.
+   - Fix: register the blueprint for `client` in `tests/backend/conftest.py`, or use the `real_app` fixture, which
+     has every route.
 
 2) Auth-protected API endpoints returning 401 in tests (High impact)
    - Many `/api/*` routes use `@api_auth_required`. In tests, either attach an Authorization header with a valid test token, or temporarily bypass auth.
@@ -135,7 +132,7 @@ When writing or fixing backend tests, watch for these common issues:
      `g.user`.
 
 3) External services called during tests (Medium impact)
-   - Never call ElevenLabs/Whisper/YouTube in tests. Use mocks from `tests/mocks/`.
+   - Never call ElevenLabs/Whisper in tests. Use mocks from `tests/mocks/`.
    - A test that tries to reach another server fails with "Tried to reach ...", even if our code
      catches the error: see `tests/network_guard.py`. Mark a check that is run on purpose, and
      skipped otherwise, with `@pytest.mark.uses_network`.

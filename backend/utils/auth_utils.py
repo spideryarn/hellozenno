@@ -2,14 +2,10 @@
 
 from functools import wraps
 from typing import Optional, Dict, Any, Callable, Tuple
-from urllib.parse import quote
 import jwt
 from jwt import PyJWKClient
 from loguru import logger
-from flask import request, redirect, url_for, g, jsonify, make_response
-
-from utils.url_registry import endpoint_for
-from utils.url_utils import safe_redirect_target
+from flask import request, g, jsonify, make_response
 
 from utils.env_config import SUPABASE_URL
 
@@ -257,28 +253,6 @@ def not_yours_response(
         jsonify({"error": "Forbidden", "reason": "not_creator", "message": message}),
         403,
     )
-
-
-# Remove the old complex implementation of api_auth_required that handled required=False
-
-
-def page_auth_required(f: Callable) -> Callable:
-    """Decorator for page views that require authentication.
-
-    If authentication fails, redirect to the auth page with a next parameter.
-    """
-
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        authenticated = _attempt_authentication_and_set_g()
-        if not authenticated:
-            next_url = safe_redirect_target(
-                request.full_path if request.query_string else request.path
-            )
-            return redirect(f"/auth?next={quote(next_url, safe='/')}")
-        return f(*args, **kwargs)
-
-    return decorated
 
 
 def get_user_by_id(user_id: str) -> Tuple[Optional[Dict[str, Any]], Optional[Profile]]:

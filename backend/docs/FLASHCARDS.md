@@ -58,11 +58,9 @@ For complete keyboard shortcut reference, see `frontend/docs/KEYBOARD_SHORTCUTS.
 
 ## Relevant Files
 
-- `flashcard_views.py`
-- `sentence_flashcards.js`
-- `sentence_flashcards.jinja`
-- `tests/e2e/test_flashcard_frontend.py`
-- `sentence_views.py`
+- `backend/views/flashcard_api.py` and `backend/utils/flashcard_utils.py`
+- `backend/tests/backend/test_flashcard_api.py`
+- `frontend/src/routes/language/[target_language_code]/flashcards/`
 - Frontend testing: `../../frontend/docs/FRONTEND_TESTING.md`
 
 ## Sourcedir Practice Notes
@@ -76,7 +74,7 @@ For complete keyboard shortcut reference, see `frontend/docs/KEYBOARD_SHORTCUTS.
   - "No matching sentences found": No sentences found containing any of the sourcedir's vocabulary
 
 ## Future Enhancements
-- Highlight which words in sentences come from sourcefile/sourcedir using the Tippy tooltip functionality (see `Sourcefile.jinja`)
+- Highlight which words in sentences come from sourcefile/sourcedir
 - Show progress/stats specific to sourcefile/sourcedir words
 - Prioritize sentences with multiple lemmas from sourcefile/sourcedir
 

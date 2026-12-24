@@ -1,10 +1,8 @@
-from flask import abort, redirect, url_for
-from peewee import DoesNotExist, fn
+from peewee import fn
 from config import (
     SOURCE_EXTENSIONS,
 )
 from db_models import Sourcedir, Sourcefile, SourcefilePhrase, SourcefileWordform
-from utils.url_registry import endpoint_for
 from utils.lang_utils import get_language_name, get_all_languages
 
 
@@ -43,63 +41,6 @@ def add_sourcefile(sourcedir: Sourcedir, **values) -> Sourcefile:
     """Create a file in a folder that is still there, and still in the same language."""
     with Sourcedir._meta.database.atomic():  # type: ignore
         return Sourcefile.create(sourcedir=lock_sourcedir(sourcedir), **values)
-
-
-def _navigate_sourcefile(
-    target_language_code: str,
-    sourcedir_slug: str,
-    sourcefile_slug: str,
-    increment: int,
-):
-    """Core navigation function that handles both next (+1) and previous (-1) navigation."""
-    from views.sourcedir_views import sourcefiles_for_sourcedir_vw
-    from views.sourcefile_views import inspect_sourcefile_vw
-
-    try:
-        # Get the sourcedir entry
-        sourcedir_entry = _get_sourcedir_entry(target_language_code, sourcedir_slug)
-
-        # Get all sourcefiles ordered by filename (case-insensitive)
-        sourcefiles = (
-            Sourcefile.select(Sourcefile.slug)
-            .where(Sourcefile.sourcedir == sourcedir_entry)
-            .order_by(fn.LOWER(Sourcefile.filename))
-        )
-
-        # Convert to list for easier manipulation
-        slugs = [sf.slug for sf in sourcefiles]
-
-        try:
-            current_index = slugs.index(sourcefile_slug)
-            target_index = current_index + increment
-
-            if 0 <= target_index < len(slugs):
-                # Valid navigation
-                target_slug = slugs[target_index]
-            else:
-                # At boundary (first/last file), stay on current page
-                target_slug = sourcefile_slug
-
-            return redirect(
-                url_for(
-                    endpoint_for(inspect_sourcefile_vw),
-                    target_language_code=target_language_code,
-                    sourcedir_slug=sourcedir_slug,
-                    sourcefile_slug=target_slug,
-                )
-            )
-        except ValueError:
-            # File not found, go back to directory
-            return redirect(
-                url_for(
-                    endpoint_for(sourcefiles_for_sourcedir_vw),
-                    target_language_code=target_language_code,
-                    sourcedir_slug=sourcedir_slug,
-                )
-            )
-
-    except DoesNotExist:
-        abort(404)
 
 
 def _get_navigation_info(sourcedir: Sourcedir, sourcefile_slug: str) -> dict:
@@ -207,14 +148,6 @@ def _get_navigation_info(sourcedir: Sourcedir, sourcefile_slug: str) -> dict:
             "first_filename": first_filename if "first_filename" in locals() else None,
             "last_filename": last_filename if "last_filename" in locals() else None,
         }
-
-
-def get_sourcedir_or_404(target_language_code: str, sourcedir_slug: str) -> Sourcedir:
-    """Get sourcedir by language code and slug, or return 404."""
-    try:
-        return _get_sourcedir_entry(target_language_code, sourcedir_slug)
-    except DoesNotExist:
-        abort(404, description="Source directory not found")
 
 
 def get_sourcedirs_for_language(target_language_code: str, sort_by: str = "date"):
@@ -329,7 +262,7 @@ def get_sourcefiles_for_sourcedir(target_language_code: str, sourcedir_slug: str
     """
     from utils.lang_utils import get_language_name, get_all_languages
     from db_models import Sourcefile
-    from peewee import fn, DoesNotExist
+    from peewee import fn
 
     target_language_name = get_language_name(target_language_code)
 

@@ -19,7 +19,6 @@ from flask import (
     jsonify,
     request,
     g,
-    url_for,
 )
 from peewee import DoesNotExist, IntegrityError
 
@@ -39,9 +38,7 @@ from db_models import (
 )
 from utils.sourcedir_utils import (
     _get_sourcedir_entry,
-    get_sourcedir_or_404,
     get_sourcedirs_for_language,
-    add_sourcefile,
     lock_sourcedir,
 )
 from utils.sourcefile_utils import (
@@ -52,7 +49,6 @@ from utils.sourcefile_utils import (
     preprocess_html_for_llm,
 )
 from utils.store_utils import load_or_generate_lemma_metadata
-from utils.youtube_utils import YouTubeDownloadError, download_audio
 from slugify import slugify
 from utils.types import LanguageLevel
 from typing import get_args
@@ -60,10 +56,8 @@ import requests
 from utils.vocab_llm_utils import extract_text_from_html
 from utils.lang_utils import get_language_name
 from utils.auth_utils import api_auth_required, may_change, not_yours_response
-from utils.url_registry import endpoint_for
 from utils.lang_utils import validate_language_level
 import utils.generate_sourcefiles as gen_sf
-from views.sourcefile_views import inspect_sourcefile_text_vw
 from utils.error_utils import generation_error_message, safe_error_message
 from utils.cache_utils import cache_publicly
 from utils.exceptions import SpeechGenerationError, UserInputError
@@ -732,72 +726,6 @@ def create_sourcefile_from_text_api(target_language_code: str, sourcedir_slug: s
 
 
 @sourcefile_api_bp.route(
-    "/<target_language_code>/<sourcedir_slug>/youtube",
-    methods=["POST"],
-)
-@api_auth_required
-def add_sourcefile_from_youtube_api(target_language_code, sourcedir_slug):
-    """Add a new sourcefile from a YouTube video's audio."""
-    sourcedir = get_sourcedir_or_404(target_language_code, sourcedir_slug)
-
-    data = request.get_json()
-    if not data or "youtube_url" not in data:
-        return jsonify({"error": "YouTube URL is required"}), 400
-
-    youtube_url = data["youtube_url"].strip()
-    if not youtube_url:
-        return jsonify({"error": "YouTube URL cannot be empty"}), 400
-
-    try:
-        # Download audio and get metadata
-        audio_data, metadata = download_audio(youtube_url)
-
-        # Create filename from video title and timestamp
-        timestamp = datetime.now().strftime("%y%m%d_%H%M%S")
-        filename = f"{metadata['video_title']} [{timestamp}].mp3"
-
-        # Check if file already exists
-        if (
-            Sourcefile.select()
-            .where(
-                Sourcefile.sourcedir == sourcedir,
-                Sourcefile.filename == filename,
-            )
-            .exists()
-        ):
-            return jsonify({"error": f"File {filename} already exists"}), 409
-
-        # Create new sourcefile
-        sourcefile = add_sourcefile(
-            sourcedir,
-            filename=filename,
-            sourcefile_type="youtube_audio",
-            audio_data=audio_data,
-            text_target="",  # Initialize with empty string
-            text_english="",  # Initialize with empty string
-            metadata=metadata,
-        )
-
-        return jsonify(
-            {
-                "filename": sourcefile.filename,
-                "id": sourcefile.id,
-                "slug": sourcefile.slug,
-            }
-        )
-
-    except YouTubeDownloadError as e:
-        return jsonify({"error": e.user_message}), 400
-
-    except DoesNotExist:
-        return jsonify({"error": "Target directory not found"}), 404
-
-    except Exception as e:
-        current_app.logger.error(f"Error downloading YouTube audio: {e}")
-        return jsonify({"error": "Failed to download audio"}), 500
-
-
-@sourcefile_api_bp.route(
     "/<target_language_code>/generate",
     methods=["POST"],
 )
@@ -920,12 +848,10 @@ def generate_sourcefile_api(target_language_code: str):
             ai_generated=True,
         )
 
-        # Build redirect URL to Text tab
-        url_text_tab = url_for(
-            endpoint_for(inspect_sourcefile_text_vw),
-            target_language_code=target_language_code,
-            sourcedir_slug=sourcedir_entry.slug,
-            sourcefile_slug=sourcefile.slug,
+        # The Text tab, in the frontend
+        url_text_tab = (
+            f"/language/{target_language_code}/source"
+            f"/{sourcedir_entry.slug}/{sourcefile.slug}/text"
         )
 
         # Log completion

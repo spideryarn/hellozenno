@@ -1,6 +1,6 @@
 # Search Functionality
 
-This document provides a comprehensive overview of the search functionality in HelloZenno, comparing the legacy Flask/Jinja implementation with the new SvelteKit port. It outlines current functionality, implementation details, and remaining work to achieve feature parity.
+How search works in HelloZenno: the pages are in SvelteKit, and the searching is done by the Flask API.
 
 ## Search Behavior Overview
 
@@ -12,123 +12,22 @@ HelloZenno's search functionality is designed to be flexible and user-friendly, 
 - Handling of invalid or unrecognized words
 - Various edge cases like diacritics, special characters, and misspellings
 
-## Legacy Implementation (Flask/Jinja)
+## Implementation
 
-The legacy search implementation is feature-rich and handles a wide range of search scenarios.
-
-### Core Components
-
-- **API Endpoints**: `views/search_api.py`
-- **View Controllers**: `views/search_views.py`
-- **Templates**: `templates/search.jinja`, `templates/translation_search_results.jinja`
-- **Utilities**: `utils/search_utils.py`, `utils/word_utils.py`
-- **Wordform Handling**: `views/wordform_views.py`
-
-### Search Flow
-
-```
-User Input
-    |
-    v
-[Search Form] --> [search_views.py] --> [GET /language/{lang}/search/{wordform}]
-    |                                       |
-    |                                       v
-    |                     +----------------[Wordform Exists?]----------------+
-    |                     |                                                  |
-    |                     v                                                  v
-    |               [Yes, Exact Match]                        [No Exact Match]
-    |                     |                                           |
-    |                     v                                           v
-    |               [Redirect to Wordform]          [Try Case-Insensitive Match]
-    |                                                         |
-    |                                                         v
-    |                                       +------[Found Case-Insensitive?]------+
-    |                                       |                                     |
-    |                                       v                                     v
-    |                                   [Yes]                                   [No]
-    |                                     |                                       |
-    |                                     v                                       v
-    |                     [Redirect to Case-Insensitive Match]   [Try Normalized Form]
-    |                                                                     |
-    |                                                                     v
-    |                                                  +-------[Found Normalized?]-------+
-    |                                                  |                                 |
-    |                                                  v                                 v
-    |                                              [Yes]                               [No]
-    |                                                |                                   |
-    |                                                v                                   v
-    |                                 [Redirect to Normalized Match]     [Check if English Word]
-    |                                                                             |
-    |                                                                             v
-    |                                                              +----[English Matches?]----+
-    |                                                              |                         |
-    |                                                              v                         v
-    |                                                    [Multiple Matches]           [No Matches]
-    |                                                             |                         |
-    |                                                             v                         v
-    +--------------------------------------------[Show Search Results]           [Show Invalid Word]
-```
-
-### Key Functions
-
-1. **Entry Points**:
-   - `search_landing_vw()`: Renders the search form page
-   - `search_word_vw()`: Processes search queries and redirects accordingly
-
-2. **Wordform Processing**:
-   - `get_wordform_metadata_vw()`: Core function that:
-     - Tries exact, case-insensitive, and normalized matches
-     - Handles redirection logic
-     - Processes multiple matches and invalid words
-
-3. **Search Utilities**:
-   - `prepare_search_landing_data()`: Prepares data for search landing page
-   - `get_wordform_redirect_url()`: Generates redirect URLs, handling special characters
-
-### Special Behaviors
-
-1. **Lemma Priority**:
-   - If a search term matches a lemma directly, it redirects to the lemma page instead of the wordform page
-   - The system prioritizes showing the most comprehensive information first
-
-2. **Auto-Generation**:
-   - For valid wordforms not in the database, the system generates them on-the-fly
-   - Users never see "not found" for valid language wordforms
-
-3. **English Translation Search**:
-   - If no direct wordform match is found, the system searches English translations
-   - Results are categorized by confidence level and relation to the query
-
-4. **Invalid Word Handling**:
-   - Clearly indicates invalid words with helpful suggestions
-   - Provides informative feedback on why the search failed
-
-## Current SvelteKit Implementation Status
-
-We've made significant progress on the SvelteKit implementation, focusing on creating a robust and maintainable search experience.
-
-### Completed Work
-
-#### Backend Refactoring
-
-The backend implementation has been refactored for better code sharing and maintainability:
+### Backend
 
 1. **Extracted Common Logic**: 
    - Created a new shared utility function `find_or_create_wordform()` in `utils/word_utils.py`
-   - This function encapsulates the complex search logic that was duplicated in both API and view functions
+   - This function holds the search logic: exact, case-insensitive and normalized matches, then a search by the LLM
    - Returns a standardized response format with status and data fields
 
 2. **Updated API Endpoints**:
    - Refactored `get_wordform_metadata_api()` in `views/wordform_api.py` to use the shared utility
    - Response format now consistently includes `status` field indicating the type of result
 
-3. **Updated View Functions**:
-   - Refactored `get_wordform_metadata_vw()` in `views/wordform_views.py` to use the shared utility
-   - Maintains backward compatibility with templates and URL handlers
+### SvelteKit Frontend
 
-#### SvelteKit Frontend
-
-The SvelteKit search implementation now includes:
+The frontend includes:
 
 1. **Type Definitions**:
    - Added comprehensive type definitions in `frontend/src/lib/types.ts`

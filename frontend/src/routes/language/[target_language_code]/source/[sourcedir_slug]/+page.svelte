@@ -101,15 +101,12 @@
   ] as BreadcrumbItem[]);
   
   let showCreateTextModal = $state(false);
-  let showYoutubeModal = $state(false);
   let textTitle = $state('');
   let textContent = $state('');
   let textDescription = $state('');
-  let youtubeUrl = $state('');
   let uploadProgress = $state(false);
   let uploadProgressValue = $state(0);
   let isCreatingText = $state(false);
-  let isDownloadingYoutube = $state(false);
   let isRenamingDir = $state(false);
   // PDF conversion state
   let isPdfConverting = $state(false);
@@ -533,26 +530,6 @@
     }
   }
   
-  // YouTube Modal Functions
-  function openYoutubeModal() {
-    showYoutubeModal = true;
-    youtubeUrl = '';
-  }
-  
-  function closeYoutubeModal() {
-    showYoutubeModal = false;
-  }
-  
-  async function downloadYoutube() {
-    if (!youtubeUrl.trim() || isDownloadingYoutube) {
-      return;
-    }
-    
-    isDownloadingYoutube = true;
-    const url = youtubeUrl.trim();
-    isDownloadingYoutube = await createText(`the text from ${url}`, RouteName.SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API, { youtube_url: url });
-  }
-  
   // URL Upload Modal Function
   async function handleSubmitUrlUpload() {
     urlErrorMessage = '';
@@ -671,8 +648,6 @@
             <li><button class="dropdown-item" type="button" onclick={openCreateTextModal}>Create From Text</button></li>
             <li><hr class="dropdown-divider"></li>
             <li><button class="dropdown-item" type="button" onclick={() => showGenerateModal = true}>Generate AI Content…</button></li>
-            <!-- Uncomment if YouTube upload is desired -->
-            <!-- <li><button class="dropdown-item" type="button" onclick={openYoutubeModal}>Upload YouTube Video</button></li> -->
           </ul>
         </div>
       {/if}
@@ -825,62 +800,6 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" onclick={() => pdfCancelRequested = true}>Cancel</button>
-        </div>
-      </div>
-    </div>
-  </div>
-{/if}
-<!-- YouTube URL Modal -->
-{#if showYoutubeModal}
-  <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-    <div class="modal-dialog">
-      <div class="modal-content"
-           role="dialog"
-           aria-labelledby="youtube-modal-title"
-           tabindex="-1"
-           onkeydown={(e) => {
-             e.stopPropagation(); // Explicitly stop propagation
-             if (e.key === 'Escape') closeYoutubeModal();
-             if (e.key === 'Enter' && youtubeUrl.trim() && !isDownloadingYoutube) downloadYoutube();
-           }}>
-        <div class="modal-header">
-          <h5 class="modal-title" id="youtube-modal-title">Download YouTube Audio</h5>
-          <button type="button" class="btn-close" aria-label="Close" onclick={closeYoutubeModal}></button>
-        </div>
-        <div class="modal-body">
-          <div class="mb-3">
-            <label for="youtubeUrl" class="form-label">YouTube URL:</label>
-            <input type="text" class="form-control" id="youtubeUrl" bind:value={youtubeUrl} 
-                   placeholder="Enter YouTube URL" autocomplete="off" 
-                   use:focusOnMount>
-            <div class="form-text">
-              Supports full YouTube URLs, short URLs (youtu.be), and mobile URLs (m.youtube.com).<br>
-              Maximum audio length: 60 minutes
-            </div>
-          </div>
-          <div class="text-muted small">
-            <p class="mb-1">Keyboard shortcuts:</p>
-            <ul class="mb-0">
-              <li>ESC to cancel</li>
-              <li>ENTER to download</li>
-            </ul>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" onclick={closeYoutubeModal} disabled={isDownloadingYoutube}>
-            Cancel
-          </button>
-          <button type="button" class="btn btn-primary" 
-                  onclick={downloadYoutube} 
-                  disabled={!youtubeUrl.trim() || isDownloadingYoutube}
-                  title={!youtubeUrl.trim() ? "Please enter a YouTube URL" : ""}>
-            {#if isDownloadingYoutube}
-              <span class="me-2"><LoadingSpinner /></span>
-              Downloading...
-            {:else}
-              Download Audio
-            {/if}
-          </button>
         </div>
       </div>
     </div>
