@@ -16,6 +16,9 @@
   frontend to the local backend). First triage step: clear cookies/local
   storage on the local frontend and log in fresh against local Supabase.
   Defer until the security incident work is done.
+- [ ] **The search box searches twice.** For an exact match, `search/+page.server.ts` returns a `redirect` field that nothing reads, so the page asks the API again.
+- [ ] **A word link can give a 500 after hovering.** If the API fails just after creating a word it redirects to the same word, and SvelteKit reuses that preloaded redirect. Retry once in `wordform/[wordform]/+page.server.ts`.
+- [ ] **No test covers preloading on the Edit Profile and Learn links.** They must keep `data-sveltekit-preload-data` turned off, as the Admin links do (tested in `ssr.integration.test.ts`).
 
 ## SECURITY INCIDENT — Hello Zenno DONE, Spideryarn + hardening remain (2026-05-03 → )
 
