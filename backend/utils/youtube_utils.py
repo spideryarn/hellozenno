@@ -189,8 +189,9 @@ def download_audio(url: str) -> Tuple[bytes, dict]:
                         if target_language in metadata["subtitles"]["manual"]
                         else "auto_generated"
                     )
-            except Exception as e:
-                metadata["subtitle_error"] = str(e)
+            except Exception:
+                logger.exception(f"Could not get subtitles for {url}")
+                metadata["subtitle_error"] = "Could not get subtitles"
 
         # Create temp dir for download
         with tempfile.TemporaryDirectory() as temp_dir:

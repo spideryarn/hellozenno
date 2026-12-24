@@ -19,19 +19,11 @@ class SSRFValidationError(UserFacingError):
     """Raised when we refuse to fetch a URL."""
 
 
-# IPv6 ranges that carry an IPv4 address inside them, or are site-local. Python calls
-# some of these global, but the address actually reached could be a private one.
-_REFUSED_IPV6_NETWORKS = [
-    ipaddress.ip_network(network)
-    for network in (
-        "::/96",  # IPv4-compatible
-        "::ffff:0:0/96",  # IPv4-mapped
-        "64:ff9b::/96",  # NAT64
-        "2001::/32",  # Teredo
-        "2002::/16",  # 6to4
-        "fec0::/10",  # site-local
-    )
-]
+# Public IPv6 addresses are all in here. Anything outside it is either not public or a way
+# to write an IPv4 address (mapped, NAT64), which could be a private one.
+_IPV6_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
+# These are inside it, but carry an IPv4 address too: Teredo and 6to4
+_IPV6_TUNNELS = [ipaddress.ip_network(n) for n in ("2001::/32", "2002::/16")]
 
 
 def is_public_ip(ip_str: str) -> bool:
@@ -40,9 +32,11 @@ def is_public_ip(ip_str: str) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return False
-    if ip.version == 6 and any(ip in network for network in _REFUSED_IPV6_NETWORKS):
+    if ip.version == 6 and (
+        ip not in _IPV6_GLOBAL_UNICAST or any(ip in net for net in _IPV6_TUNNELS)
+    ):
         return False
-    return ip.is_global and not ip.is_multicast
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
 def _connect_to_public_address(conn) -> socket.socket:
@@ -130,12 +124,11 @@ def fetch_public_url(
 
 def safe_redirect_target(target: str | None, fallback: str = "/") -> str:
     """Return `target` if it is a path on this site, otherwise `fallback`."""
-    # Browsers read a backslash as a slash, so "/\\host" would leave the site
-    target = (target or "").replace("\\", "/")
-    parsed = urllib.parse.urlparse(target)
-    if parsed.scheme or parsed.netloc:
+    if not target or not target.startswith("/"):
         return fallback
-    if not target.startswith("/") or target.startswith("//"):
+    # "//host" is another site. Browsers read a backslash as a slash, and ignore tabs and
+    # newlines, so refuse those too.
+    if target[1:2] in ("/", "\\") or any(ord(char) < 32 for char in target):
         return fallback
     return target
 

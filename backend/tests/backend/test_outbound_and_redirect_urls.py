@@ -2,6 +2,7 @@
 
 import socket
 import threading
+from io import BytesIO
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -95,6 +96,11 @@ def test_public_addresses_are_allowed(ip):
         "::ffff:127.0.0.1",
         "::ffff:8.8.8.8",
         "64:ff9b::7f00:1",
+        "64:ff9b:1::1",
+        "100:0:0:1::1",
+        "4000::1",
+        "2001:0:7f00:1::",
+        "240.0.0.1",
         "2002:7f00:1::",
         "not an address",
     ],
@@ -111,10 +117,11 @@ def test_only_http_urls_with_a_host_are_fetched(url):
         fetch_public_url(url)
 
 
+@pytest.mark.parametrize("scheme", ["http", "https"])
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "2130706433", "[::1]"])
-def test_loopback_is_not_contacted(web_server, host):
+def test_loopback_is_not_contacted(web_server, host, scheme):
     with pytest.raises(SSRFValidationError):
-        fetch_public_url(f"http://{host}:{web_server.server_port}/page")
+        fetch_public_url(f"{scheme}://{host}:{web_server.server_port}/page")
     assert web_server.requests_seen == []
 
 
@@ -232,7 +239,9 @@ def test_create_from_url_explains_a_page_that_cannot_be_fetched(
     assert response.get_json()["error"].startswith("Could not fetch that URL")
 
 
-@pytest.mark.parametrize("target", ["/", "/language/el/sources", "/a?b=c&d=/e#f"])
+@pytest.mark.parametrize(
+    "target", ["/", "/language/el/sources", "/a?b=c&d=/e#f", "/a?b=c\\d", "/[a"]
+)
 def test_paths_on_this_site_are_kept(target):
     assert safe_redirect_target(target) == target
 
@@ -250,6 +259,7 @@ def test_paths_on_this_site_are_kept(target):
         "\\\\example.com/",
         "/\t/example.com/",
         "/\n/example.com/",
+        "//[example.com/",
         "javascript:alert(1)",
     ],
 )
@@ -284,6 +294,21 @@ def test_upload_without_files_is_an_error_not_a_redirect(
 
     assert response.status_code == 400
     assert response.get_json()["error"] == "No files selected"
+
+
+def test_upload_of_too_many_files_is_an_error(
+    client, fixture_for_testing_db, monkeypatch
+):
+    monkeypatch.setattr("views.sourcedir_api.MAX_NUMBER_UPLOAD_FILES", 1)
+    sourcedir = create_test_sourcedir(fixture_for_testing_db, return_dict=False)
+
+    response = client.post(
+        f"/api/lang/sourcedir/{TEST_TARGET_LANGUAGE_CODE}/{sourcedir.slug}/upload",
+        data={"files[]": [(BytesIO(b"1"), "1.txt"), (BytesIO(b"2"), "2.txt")]},
+    )
+
+    assert response.status_code == 400
+    assert "Maximum 1 files" in response.get_json()["error"]
 
 
 def test_word_mp3_serves_only_files_in_the_app_folder(client, tmp_path):
