@@ -27,6 +27,7 @@ from utils.audio_utils import ensure_sentence_audio_variants
 from utils.sentence_utils import get_random_sentence
 from utils.vocab_llm_utils import extract_tokens, create_interactive_word_data
 from flask import url_for
+from werkzeug.exceptions import NotFound
 from loguru import logger
 
 # Import the exception
@@ -35,6 +36,14 @@ from utils.exceptions import (
     SpeechGenerationError,
     DatabaseOverloadedError,
 )
+
+
+def _lemmas_or_empty(get_lemmas, *args) -> list[str]:
+    """get_lemmas(*args), or [] if there are no words yet, e.g. as nothing has been processed."""
+    try:
+        return get_lemmas(*args)
+    except NotFound:
+        return []
 
 
 def _make_error(
@@ -83,7 +92,9 @@ def get_flashcard_landing_data(
                 (Sourcedir.slug == sourcedir_slug)
                 & (Sourcedir.target_language_code == target_language_code)
             )
-            lemmas = get_sourcedir_lemmas(target_language_code, sourcedir_slug)
+            lemmas = _lemmas_or_empty(
+                get_sourcedir_lemmas, target_language_code, sourcedir_slug
+            )
             lemma_count = len(lemmas) if lemmas else 0
         except DoesNotExist:
             error = "Sourcedir not found"
@@ -106,8 +117,11 @@ def get_flashcard_landing_data(
                 )
                 .get()
             )
-            lemmas = get_sourcefile_lemmas(
-                target_language_code, sourcefile_entry.sourcedir.slug, sourcefile_slug
+            lemmas = _lemmas_or_empty(
+                get_sourcefile_lemmas,
+                target_language_code,
+                sourcefile_entry.sourcedir.slug,
+                sourcefile_slug,
             )
             lemma_count = len(lemmas) if lemmas else 0
         except DoesNotExist:
@@ -197,7 +211,9 @@ def get_flashcard_sentence_data(
                 (Sourcedir.slug == sourcedir_slug)
                 & (Sourcedir.target_language_code == target_language_code)
             )
-            lemmas = get_sourcedir_lemmas(target_language_code, sourcedir_slug)
+            lemmas = _lemmas_or_empty(
+                get_sourcedir_lemmas, target_language_code, sourcedir_slug
+            )
             lemma_count = len(lemmas)
         except DoesNotExist:
             return {"error": "Sourcedir not found"}
@@ -220,8 +236,11 @@ def get_flashcard_sentence_data(
                 )
                 .get()
             )
-            lemmas = get_sourcefile_lemmas(
-                target_language_code, sourcefile_entry.sourcedir.slug, sourcefile_slug
+            lemmas = _lemmas_or_empty(
+                get_sourcefile_lemmas,
+                target_language_code,
+                sourcefile_entry.sourcedir.slug,
+                sourcefile_slug,
             )
             lemma_count = len(lemmas)
         except DoesNotExist:
@@ -355,7 +374,9 @@ def get_random_flashcard_data(
                 (Sourcedir.slug == sourcedir_slug)
                 & (Sourcedir.target_language_code == target_language_code)
             )
-            lemmas = get_sourcedir_lemmas(target_language_code, sourcedir_slug)
+            lemmas = _lemmas_or_empty(
+                get_sourcedir_lemmas, target_language_code, sourcedir_slug
+            )
             if not lemmas:
                 return _make_error(
                     error_code="sourcedir_has_no_vocabulary",
@@ -395,8 +416,11 @@ def get_random_flashcard_data(
                 )
                 .get()
             )
-            lemmas = get_sourcefile_lemmas(
-                target_language_code, sourcefile_entry.sourcedir.slug, sourcefile_slug
+            lemmas = _lemmas_or_empty(
+                get_sourcefile_lemmas,
+                target_language_code,
+                sourcefile_entry.sourcedir.slug,
+                sourcefile_slug,
             )
             if not lemmas:
                 return _make_error(

@@ -262,12 +262,6 @@ def test_rename_sentence(client, test_sentence):
     assert response.status_code == 404
 
 
-@pytest.mark.skip(reason="Audio generation requires complex db binding setup - tested via manual/integration")
-def test_ensure_sentence_audio(client, test_sentence):
-    """Test ensuring variants for a sentence."""
-    pass
-
-
 def test_sentence_word_links(client, test_sentence):
     """Test that word links are correctly generated in sentence view."""
     url = build_url_with_query(

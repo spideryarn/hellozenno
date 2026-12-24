@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData } from './$types';
+  import { uploadProblem } from '$lib/upload-problem';
   import { getApiUrl, apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
   import Trash from 'phosphor-svelte/lib/Trash';
@@ -373,7 +374,7 @@
     
     // Track successful uploads count
     let successCount = 0;
-    let errorCount = 0;
+    const problems: string[] = [];
     const totalFiles = files.length;
     
     try {
@@ -411,14 +412,15 @@
           // Parse the response JSON
           const responseData = await response.json().catch(() => ({}));
           
-          if (response.ok) {
-            successCount++;
+          const problem = uploadProblem(file.name, response.status, responseData);
+          if (problem) {
+            problems.push(problem);
           } else {
-            errorCount++;
-            console.error(`Error uploading ${file.name}: ${responseData.error || response.statusText}`);
+            successCount++;
           }
         } catch (fileError) {
-          errorCount++;
+          // Vercel's own refusals look like this too
+          problems.push(`${file.name} couldn't be uploaded. It may be too big.`);
           console.error(`Error uploading ${file.name}:`, fileError);
         }
       }
@@ -428,14 +430,14 @@
       
       // Report results and reload if any files were uploaded successfully
       if (successCount > 0) {
-        if (errorCount > 0) {
-          alert(`Uploaded ${successCount} file(s) successfully. ${errorCount} file(s) failed.`);
+        if (problems.length > 0) {
+          alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
         }
         // Successful upload - reload the page to show newly uploaded files
         window.location.reload();
       } else {
         // All files failed
-        throw new Error(`Failed to upload any files. Please try again with smaller files.`);
+        throw new Error(problems.join('\n'));
       }
     } catch (error) {
       // Only show alerts for errors since they're important
