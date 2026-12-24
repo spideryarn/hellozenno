@@ -2,6 +2,8 @@
 Utility functions for the flashcard system.
 """
 
+import random
+
 from peewee import JOIN, DoesNotExist
 
 from db_models import (
@@ -25,10 +27,12 @@ from utils.audio_utils import ensure_sentence_audio_variants
 from utils.sentence_utils import get_random_sentence
 from utils.vocab_llm_utils import extract_tokens, create_interactive_word_data
 from flask import url_for
+from loguru import logger
 
 # Import the exception
 from utils.exceptions import (
     AuthenticationRequiredForGenerationError,
+    SpeechGenerationError,
     DatabaseOverloadedError,
 )
 
@@ -160,20 +164,27 @@ def get_flashcard_sentence_data(
         return {"error": "Sentence not found"}
 
     audio_requires_login = False
+    audio_error = None
     variants = []
 
     try:
-        variants, _ = ensure_sentence_audio_variants(sentence)
+        # One is enough: the page waits for this
+        variants, _ = ensure_sentence_audio_variants(sentence, n=1)
     except AuthenticationRequiredForGenerationError:
-        audio_requires_login = True
         variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
+        # Any recording will do: logging in would only add more voices
+        audio_requires_login = not variants
     except DatabaseOverloadedError:
         # Don't fall back to another query we also can't get a connection for -
         # let overload reach the 503 handler with a useful message.
         raise
     except Exception as e:
-        print(f"Error getting/generating audio for Sentence {sentence.id}: {e}")
+        logger.opt(exception=True).error(
+            "No audio for flashcard sentence {}: {}", sentence.id, e
+        )
         variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
+        if isinstance(e, SpeechGenerationError):
+            audio_error = e.user_message
 
     sourcefile_entry = None
     sourcedir_entry = None
@@ -280,11 +291,14 @@ def get_flashcard_sentence_data(
                 "sentence_api.get_sentence_audio_api",
                 target_language_code=target_language_code,
                 sentence_id=sentence.id,
+                # A particular one, as the browser may fetch it in several parts
+                variant_id=random.choice(variants).id,
             )
             if variants
             else None
         ),  # Only provide URL if audio data exists or could be generated
         "audio_requires_login": audio_requires_login,
+        "audio_error": audio_error,  # Why there is no audio, in words for the reader
         "metadata": {
             "target_language_code": target_language_code,
             "language_name": language_name,

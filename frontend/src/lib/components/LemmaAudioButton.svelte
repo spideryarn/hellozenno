@@ -6,7 +6,13 @@
   import { RouteName } from '$lib/generated/routes';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { LEMMA_AUDIO_SAMPLES } from '$lib/config';
-  import { shuffle, playAudioSequence, type PlaybackHandle } from '$lib/audioSequence';
+  import {
+    generationErrorMessage,
+    needsAnotherClick,
+    playAudioSequence,
+    shuffle,
+    type PlaybackHandle,
+  } from '$lib/audioSequence';
 
   export let target_language_code: string;
   export let lemma: string;
@@ -21,9 +27,22 @@
   let errorMessage: string | null = null;
   let playbackHandle: PlaybackHandle | null = null;
 
-  onDestroy(() => {
+  // Recordings the browser refused to play. The next click plays them without fetching anything
+  // first, or it could refuse again.
+  let blockedUrls: string[] = [];
+
+  // Changes when the button is given other text or removed, so that a recording still being made
+  // for the old text isn't played
+  let version = 0;
+  function reset() {
+    version += 1;
     playbackHandle?.cancel();
-  });
+    blockedUrls = [];
+    errorMessage = null;
+    isGeneratingAudio = false;
+  }
+  $: target_language_code, lemma, reset();
+  onDestroy(reset);
 
   type Variant = { id: number; provider: string; metadata: Record<string, any>; url: string };
 
@@ -41,7 +60,7 @@
 
   async function ensureVariants(
     n: number,
-  ): Promise<{ success: boolean; isAuthError: boolean; variants: Variant[] | null }> {
+  ): Promise<{ variants: Variant[] | null; error: string | null }> {
     try {
       const res = await apiFetch({
         supabaseClient: supabaseClient,
@@ -57,87 +76,106 @@
       // after this write reports "no audio" for audio we just generated.
       // null (rather than []) means an older backend that doesn't send them yet.
       const variants = Array.isArray(res?.variants) ? res.variants : null;
-      return { success: true, isAuthError: false, variants };
-    } catch (e: any) {
-      const isAuthError = e?.status === 401;
-      console.warn('LemmaAudioButton: failed to ensure audio', isAuthError ? '(auth required)' : '', e);
-      return { success: false, isAuthError, variants: null };
+      return { variants, error: null };
+    } catch (e) {
+      console.warn('LemmaAudioButton: failed to ensure audio', e);
+      return { variants: null, error: generationErrorMessage(e) };
     }
+  }
+
+  function play(urls: string[]) {
+    blockedUrls = [];
+    isPlayingAudio = true;
+    totalToPlay = urls.length;
+    
+    let playbackFailures = 0;
+    let playbackError: Error | null = null;
+    playbackHandle = playAudioSequence(urls, {
+      onProgress: (current, total) => {
+        progressCount = current;
+      },
+      onError: (err, index) => {
+        // Without this the sequence advances silently, so a run of failed
+        // loads looks identical to successful playback with no sound.
+        playbackFailures += 1;
+        playbackError = err;
+        console.warn(`LemmaAudioButton: playback failed for variant ${index}`, err);
+      },
+      onComplete: () => {
+        isPlayingAudio = false;
+        playbackHandle = null;
+        if (playbackFailures === urls.length) {
+          if (needsAnotherClick(playbackError)) {
+            blockedUrls = urls;
+            errorMessage = 'The audio is ready: press again to play it.';
+          } else {
+            errorMessage = 'Audio failed to play.';
+          }
+        }
+      },
+      onCancel: () => {
+        isPlayingAudio = false;
+        playbackHandle = null;
+      },
+    });
+  }
+
+  async function loadUrls(): Promise<{ urls: string[]; error: string | null }> {
+    const startedVersion = version;
+    // 1) Get existing variants
+    let variants = await fetchVariants();
+    
+    // 2) Ensure up to N exist if needed (best-effort, don't block playback on failure)
+    const needed = LEMMA_AUDIO_SAMPLES - variants.length;
+    if (needed > 0) {
+      // Don't pay for a recording that is no longer wanted
+      if (version !== startedVersion) return { urls: [], error: null };
+      if (supabaseClient) {
+        const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
+        if (!error) {
+          // Only reached against a backend too old to return the variants
+          // itself; skip the cache so that fallback can't read the stale list.
+          variants = ensured ?? (await fetchVariants(true));
+        } else if (variants.length === 0) {
+          return { urls: [], error };
+        }
+      } else if (variants.length === 0) {
+        return { urls: [], error: 'Login required to generate audio.' };
+      }
+    }
+    
+    // 3) Build URLs
+    const urls = variants.slice(0, LEMMA_AUDIO_SAMPLES).map((v) => resolveApiPath(v.url));
+    if (!urls.length) {
+      return { urls: [], error: 'No audio available.' };
+    }
+    return { urls: urls.length >= LEMMA_AUDIO_SAMPLES ? shuffle(urls) : urls, error: null };
   }
 
   async function handleClick() {
     if (!lemma || !target_language_code) return;
     errorMessage = null;
+    if (blockedUrls.length) {
+      play(blockedUrls);
+      return;
+    }
     progressCount = 0;
     totalToPlay = LEMMA_AUDIO_SAMPLES;
     isGeneratingAudio = true;
     
+    const startedVersion = version;
+    let result;
     try {
-      // 1) Get existing variants
-      let variants = await fetchVariants();
-      
-      // 2) Ensure up to N exist if needed (best-effort, don't block playback on failure)
-      const needed = LEMMA_AUDIO_SAMPLES - variants.length;
-      if (needed > 0) {
-        if (supabaseClient) {
-          const { success, isAuthError, variants: ensured } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
-          if (success) {
-            // Only reached against a backend too old to return the variants
-            // itself; skip the cache so that fallback can't read the stale list.
-            variants = ensured ?? (await fetchVariants(true));
-          } else if (variants.length === 0) {
-            errorMessage = isAuthError ? 'Login required to generate audio.' : 'Failed to generate audio.';
-            isGeneratingAudio = false;
-            return;
-          }
-        } else if (variants.length === 0) {
-          errorMessage = 'Login required to generate audio.';
-          isGeneratingAudio = false;
-          return;
-        }
-      }
-      
-      // 3) Build URLs and play
-      const urls = variants.slice(0, LEMMA_AUDIO_SAMPLES).map((v) => resolveApiPath(v.url));
-      if (!urls.length) {
-        errorMessage = 'No audio available.';
-        isGeneratingAudio = false;
-        return;
-      }
-      
-      const toPlay = urls.length >= LEMMA_AUDIO_SAMPLES ? shuffle(urls) : urls;
-      isGeneratingAudio = false;
-      isPlayingAudio = true;
-      totalToPlay = toPlay.length;
-      
-      let playbackFailures = 0;
-      playbackHandle = playAudioSequence(toPlay, {
-        onProgress: (current, total) => {
-          progressCount = current;
-        },
-        onError: (err, index) => {
-          // Without this the sequence advances silently, so a run of failed
-          // loads looks identical to successful playback with no sound.
-          playbackFailures += 1;
-          console.warn(`LemmaAudioButton: playback failed for variant ${index}`, err);
-        },
-        onComplete: () => {
-          isPlayingAudio = false;
-          playbackHandle = null;
-          if (playbackFailures === toPlay.length) {
-            errorMessage = 'Audio failed to play.';
-          }
-        },
-        onCancel: () => {
-          isPlayingAudio = false;
-          playbackHandle = null;
-        },
-      });
+      result = await loadUrls();
     } catch (e) {
       console.warn('LemmaAudioButton error:', e);
-      errorMessage = 'Failed to load audio.';
-      isGeneratingAudio = false;
+      result = { urls: [], error: 'Failed to load audio.' };
     }
+    if (version !== startedVersion) return;
+
+    isGeneratingAudio = false;
+    errorMessage = result.error;
+    if (!errorMessage) play(result.urls);
   }
 </script>
 

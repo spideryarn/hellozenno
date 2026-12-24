@@ -14,10 +14,16 @@ The tests are organized into the following directories:
 ## Test Environment Configuration
 
 - Test configuration and environment variables are managed through `.env.testing` (gitignored, so each machine needs its own copy), e.g. `source .env.testing && pytest ...`
-- Run tests from the repo root (e.g. `pytest backend/tests/backend/test_blah.py`), not from `backend/`. From `backend/`, `test_typescript_routes_match_flask_routes` cannot find the routes file and silently skips
+- Run tests from the repo root (e.g. `pytest backend/tests/backend/test_blah.py`)
 - Safety checks ensure we only connect to test databases (names must end with `_test`)
 - Test client/configuration/database, setup & teardown, fixtures etc are handled in `tests/backend/conftest.py`, `tests/frontend/conftest.py`, `pytest.ini`, and `tests/fixtures_for_tests.py`
 - Environment variables are validated using `env_config.getenv()`
+
+## In CI
+
+The "Backend tests" job in `.github/workflows/lint-and-typecheck.yml` runs this suite on every
+pull request to `main`, on plain Postgres 15 with no Supabase and no real keys. It also shows the smallest
+`.env.testing` that works. It installs `requirements-test.txt`.
 
 ## One run at a time
 
@@ -29,10 +35,9 @@ with the code.
 
 - Before trusting a result, check that nobody else is running the suite: `ps aux | grep pytest`.
 - There is nothing to repair afterwards. The next run on its own rebuilds the tables.
-- Don't reach for `./scripts/local/migrate.sh`. The test tables come from the Peewee models, not
-  from migrations, and that script migrates the **dev** database named in `.env.local`. The one
-  exception is `test_migrations.py`, which runs the migrations on a database of its own. It creates
-  and drops that database, so the user in `.env.testing` needs the `CREATEDB` privilege.
+- Don't reach for `./scripts/local/migrate.sh`. Each run builds the test tables by
+  running every migration itself, and that script migrates the **dev** database named in
+  `.env.local`. `test_migrations.py` also creates and drops databases of its own, so the user in `.env.testing` needs the `CREATEDB` privilege.
 - To compare before and after while others are working, use a separate git worktree with its own
   test database (its name must end in `_test`).
 
@@ -64,14 +69,14 @@ Test fixtures are defined in `tests/fixtures_for_tests.py` and `tests/backend/co
 ## Test Mocks
 
 Test mocks are organized in the `tests/mocks/` directory:
-- `audio_mocks.py`: Mocks for audio-related functionality (ElevenLabs, MP3 playback, Whisper)
+- `audio_mocks.py`: Mocks for audio-related functionality (ElevenLabs, Whisper)
 - `gpt_mocks.py`: Mocks for GPT and LLM functionality
 - `youtube_mocks.py`: Mocks for YouTube download functionality
 - `search_mocks.py`: Mocks for search functionality
 
 Common mocks are exported through `tests/mocks/__init__.py` for easy importing:
 ```python
-from tests.mocks import mock_quick_search_for_wordform, mock_elevenlabs
+from tests.mocks import mock_quick_search_for_wordform, mock_openai_whisper
 ```
 
 Test-specific mocks should remain in their respective test files.
@@ -132,20 +137,12 @@ When writing or fixing backend tests, watch for these common issues:
 
 3) External services called during tests (Medium impact)
    - Never call ElevenLabs/Whisper/YouTube in tests. Use mocks from `tests/mocks/`.
-   - Prefer module/fixture-level mocking so route-level tests don’t accidentally hit the network:
-     ```python
-     # Example: ensure TTS is mocked across tests that might trigger audio generation
-     @pytest.fixture(autouse=True)
-     def mock_tts(monkeypatch):
-         def _fake_outloud(*args, **kwargs):
-             mp3_filen = kwargs.get("mp3_filen")
-             if mp3_filen:
-                 with open(mp3_filen, "wb") as f:
-                     f.write(b"test audio data")
-         monkeypatch.setattr(
-             "gjdutils.outloud_text_to_speech.outloud_elevenlabs", _fake_outloud
-         )
-     ```
+   - A test that tries to reach another server fails with "Tried to reach ...", even if our code
+     catches the error: see `tests/network_guard.py`. Mark a check that is run on purpose, and
+     skipped otherwise, with `@pytest.mark.uses_network`.
+   - ElevenLabs is already faked for every test, by the `elevenlabs` fixture in `conftest.py`. It
+     replaces their server, not their SDK or our code, so a test fails if we call the SDK wrongly.
+     Take the fixture as an argument to see what was requested, or to make it fail.
 
 4) Language segmentation resources (Low impact)
    - Chinese/Japanese ICU dictionaries may be unavailable in CI. Related tests skip when dictionaries are missing; that’s expected.

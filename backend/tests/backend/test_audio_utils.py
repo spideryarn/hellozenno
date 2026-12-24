@@ -1,38 +1,17 @@
-from pathlib import Path
 import pytest
-from unittest.mock import MagicMock
-from tests.mocks.audio_mocks import mock_openai_whisper, mock_elevenlabs
 
+from config import MAX_AUDIO_SIZE_FOR_STORAGE
+from tests.mocks.audio_mocks import (
+    FAKE_MP3,
+    mock_openai_whisper,
+)  # noqa: F401 (a fixture)
 from utils.audio_utils import (
-    validate_audio_file,
     add_delays,
-    transcribe_audio,
     ensure_audio_data,
-    ensure_model_audio_data,
-    ensure_sentence_audio_variants,
-    ensure_lemma_audio_variants,
-    stream_random_sentence_audio,
+    transcribe_audio,
+    validate_audio_file,
 )
-from db_models import (
-    Sourcefile,
-    Sourcedir,
-    Sentence,
-    Lemma,
-    SentenceAudio,
-    LemmaAudio,
-)
-from config import ELEVENLABS_VOICE_POOL, MAX_AUDIO_SIZE_FOR_STORAGE
-from utils.exceptions import AuthenticationRequiredForGenerationError
-
-
-@pytest.fixture
-def test_sourcedir(fixture_for_testing_db):
-    """Create a test sourcedir."""
-    sourcedir = Sourcedir.create(
-        path="test_dir",
-        target_language_code="el",
-    )
-    return sourcedir
+from utils.exceptions import SpeechGenerationError
 
 
 def test_validate_audio_file(tmp_path):
@@ -119,50 +98,18 @@ def test_transcribe_audio(mock_openai_whisper, tmp_path):
     assert text == "-"
 
 
-def test_ensure_audio_data(mock_elevenlabs):
-    """Test core audio generation function."""
-    # Test basic generation without delays
-    audio_data = ensure_audio_data("Test text", should_add_delays=False)
-    assert audio_data == b"fake mp3 data"
-    mock_elevenlabs.assert_called_once()
-    assert mock_elevenlabs.call_args[1]["text"] == "Test text"
+def test_ensure_audio_data(elevenlabs):
+    assert ensure_audio_data("One, two", should_add_delays=False) == FAKE_MP3
+    assert ensure_audio_data("One, two", voice_settings={"stability": 0.9}) == FAKE_MP3
 
-    # Verify voice selection (display name passed into resolver)
-    assert mock_elevenlabs.call_args[1]["bot_name"] in ELEVENLABS_VOICE_POOL
-
-    # Test with delays - use text that will trigger delays
-    mock_elevenlabs.reset_mock()
-    audio_data = ensure_audio_data(
-        "Test text, with commas. And periods.\nAnd newlines.", should_add_delays=True
-    )
-    assert audio_data == b"fake mp3 data"
-    text_with_delays = mock_elevenlabs.call_args[1]["text"]
-    assert (
-        text_with_delays != "Test text, with commas. And periods.\nAnd newlines."
-    )  # Text should be modified
-    assert "<break" in text_with_delays  # Should have delay markers
-
-    # Verify voice selection again
-    assert mock_elevenlabs.call_args[1]["bot_name"] in ELEVENLABS_VOICE_POOL
+    plain, slow = elevenlabs.requests
+    assert plain["text"] == "One, two"
+    assert "voice_settings" not in plain
+    assert "<break" in slow["text"]
+    assert slow["voice_settings"]["stability"] == 0.9
 
 
-@pytest.mark.skip(reason="Low-value unit test - requires complex db binding; audio tested via API")
-def test_ensure_model_audio_data_for_sourcefiles(
-    mock_elevenlabs, fixture_for_testing_db, test_sourcedir, client
-):
-    """Ensure legacy sourcefile audio generation behaves as expected."""
-    pass
-
-
-@pytest.mark.skip(reason="Low-value unit test - requires complex db binding; audio tested via API")
-def test_ensure_sentence_audio_variants(
-    mock_elevenlabs, fixture_for_testing_db, client
-):
-    """Test sentence audio variant generation."""
-    pass
-
-
-@pytest.mark.skip(reason="Low-value unit test - requires complex db binding; audio tested via API")
-def test_ensure_lemma_audio_variants(mock_elevenlabs, fixture_for_testing_db, client):
-    """Test lemma audio variant generation."""
-    pass
+def test_recording_too_large_to_store_is_refused(elevenlabs, monkeypatch):
+    monkeypatch.setattr("utils.audio_utils.MAX_AUDIO_SIZE_FOR_STORAGE", 3)
+    with pytest.raises(SpeechGenerationError, match="too large"):
+        ensure_audio_data("One")

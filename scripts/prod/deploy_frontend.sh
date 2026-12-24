@@ -76,12 +76,6 @@ fi
 # Change to SvelteKit directory
 cd frontend
 
-# Install dependencies if needed
-if [ ! -d "node_modules" ]; then
-    echo "Installing SvelteKit dependencies..."
-    npm install
-fi
-
 # echo "ENV_ARGS: $ENV_ARGS"
 # exit 1
 

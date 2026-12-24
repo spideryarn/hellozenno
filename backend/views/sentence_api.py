@@ -21,7 +21,11 @@ from utils.audio_utils import (
     ensure_sentence_audio_variants,
     stream_random_sentence_audio,
 )
-from utils.exceptions import AuthenticationRequiredForGenerationError
+from utils.exceptions import (
+    AuthenticationRequiredForGenerationError,
+    SpeechGenerationError,
+    UserInputError,
+)
 from utils.auth_utils import api_auth_required
 from utils.error_utils import safe_error_message
 from utils.cache_utils import (
@@ -270,8 +274,13 @@ def ensure_sentence_audio_api(target_language_code: str, slug: str):
             jsonify({"error": "Authentication required to generate audio"}),
             401,
         )
-    except ValueError as exc:
-        return jsonify({"error": safe_error_message(exc, "ensure sentence audio")}), 400
+    except UserInputError as exc:
+        return jsonify({"error": "Invalid request", "message": exc.user_message}), 400
+    except SpeechGenerationError as exc:
+        return (
+            jsonify({"error": "Audio generation failed", "message": exc.user_message}),
+            502,
+        )
     except Exception as exc:
         logger.exception(f"Failed to ensure audio variants for sentence '{slug}'")
         return jsonify({"error": safe_error_message(exc, "ensure sentence audio")}), 500

@@ -19,7 +19,11 @@ from utils.audio_utils import ensure_lemma_audio_variants
 
 # Import the auth decorators and the new exception
 from utils.auth_utils import api_auth_required, api_auth_optional
-from utils.exceptions import AuthenticationRequiredForGenerationError
+from utils.exceptions import (
+    AuthenticationRequiredForGenerationError,
+    SpeechGenerationError,
+    UserInputError,
+)
 from utils.error_utils import generation_error_message, safe_error_message
 from utils.cache_utils import (
     cache_publicly,
@@ -212,8 +216,13 @@ def ensure_lemma_audio_api(target_language_code: str, lemma: str):
             jsonify({"error": "Authentication required to generate audio"}),
             401,
         )
-    except ValueError as exc:
-        return jsonify({"error": safe_error_message(exc, "ensure lemma audio")}), 400
+    except UserInputError as exc:
+        return jsonify({"error": "Invalid request", "message": exc.user_message}), 400
+    except SpeechGenerationError as exc:
+        return (
+            jsonify({"error": "Audio generation failed", "message": exc.user_message}),
+            502,
+        )
     except Exception as exc:
         logger.exception(f"Failed to ensure audio variants for lemma '{lemma}'")
         # Don't echo raw exception text: persistence failures now propagate here,

@@ -144,39 +144,34 @@ RECOGNITION_KNOWN_WORD_SEARCH_DEFAULT: bool = True
 # Thai tokenizer engine default for PyThaiNLP when no env PYTHAINLP_ENGINE is provided
 PYTHAINLP_ENGINE_DEFAULT: str = "newmm"
 
-# Text-to-speech voices
-# Centralized pool used for both sentences and lemma pronunciations
-ELEVENLABS_VOICE_POOL: list[str] = [
-    "Adam",
-    "Alice",
-    "Bill",
-    "Brian",
-    "Callum",
-    "Charlie",
-    "Chris",
-    "Daniel",
-    "Eric",
-    "George",
-    "Harry",
-    "Jessica",
-    "Laura",
-    "Liam",
-    "Lily",
-    "Matilda",
-    "River",
-    "Roger",
-    "Sarah",
-    "Will",
-]
+# Text-to-speech, for both sentences and lemmas. The voices are ElevenLabs "Infinity" voices, which
+# they say have no end date. Their "Default" voices, which we used before, stop working on
+# 31 December 2026. ElevenLabs retires voices and models, so see docs/reference/AUDIO.md,
+# "Checking against the real ElevenLabs".
+ELEVENLABS_MODEL: str = "eleven_multilingual_v2"
+ELEVENLABS_VOICE_POOL: dict[str, str] = {
+    "Alicia": "BFd5oBc2DDna33pSi4Gf",
+    "Baxter": "jSuBIjxMKhqIfb0wCK1F",
+    "Caleb": "AaOhDHYJ1XLZk74lXhdE",
+    "Darian": "gOupLcAkjEnguROwi4oS",
+    "Eddie": "l7kNoIfnJKPg7779LI2t",
+    "Elara": "WQP7cQUF5aAS6Axh5yaa",
+    "Eldrin": "6WwXjDDEMyNmFG95zycZ",
+    "Elowen": "dvbL7qkNGZY1IqPGZAjM",
+    "Finley": "fnYMz3F5gMEDGMWcH1ex",
+    "Florence": "22N9cF8z0o7y23njdyaY",
+    "Jade": "g7LVvkPWALzPxOQbF6OE",
+    "Kaelen": "10NkTYmU7tSz3Kkl3Lex",
+    "Lawrence": "ktkP7Nsj67dw2zcplQYt",
+    "Maisie": "QtY3JBOUKEB5xzrRfOKc",
+    "Sawyer": "8dEUmyPMdDdK91vboYih",
+    "Talia": "OZ0L6eISlOejga3XjDFt",
+    "Warren": "7QN34D2r3hCNwbOYIeK0",
+    "Wyatt": "FrS6cKLB1wg4WYgPa9GW",
+}
 
-# Deterministic default TTS voice configuration
-# Global default voice used when no per-language override is specified
 # Number of distinct audio samples to store per lemma (server default)
 LEMMA_AUDIO_SAMPLES: int = 3
 
 # Number of distinct audio samples to store per sentence (server default)
 SENTENCE_AUDIO_SAMPLES: int = 3
-
-# Auto-generation policy: public never auto-generates; authenticated may auto-generate 1 sample
-# TODO remove this. we don't ever want to allow non-logged-in users to be able to generate
-PUBLIC_AUTO_GENERATE_SENTENCE_AUDIO_SAMPLES: int = 1
