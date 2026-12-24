@@ -52,11 +52,17 @@ echo "Output is also saved in $RELEASE_LOG"
 
 # Killing the command that started this may leave this part running, so never run two at once
 LOCK="$OUT_DIR/release_running.pid"
-if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
-    echo_error "A release is still running, as process $(cat "$LOCK"). Follow its log in $OUT_DIR"
-    exit 1
+take_lock() {
+    (set -o noclobber; echo $$ > "$LOCK") 2>/dev/null # fails if the file is there
+}
+if ! take_lock; then
+    if kill -0 "$(cat "$LOCK")" 2>/dev/null; then
+        echo_error "A release is still running, as process $(cat "$LOCK"). Follow its log in $OUT_DIR"
+        exit 1
+    fi
+    rm -f "$LOCK" # left by one that was killed
+    take_lock || { echo_error "Another release has just started"; exit 1; }
 fi
-echo $$ > "$LOCK"
 step "1 of 4: Checking this checkout, and what is live now"
 ./scripts/prod/check_ready.sh
 
@@ -91,7 +97,8 @@ elif [ "$(cat "$RECORD")" != "$OLD_API $OLD_SITE" ]; then
     echo_error "An earlier run of this release got part way, so this one has changed nothing."
     echo "Live before the release: $(cat "$RECORD")"
     echo "Live now:                $OLD_API $OLD_SITE"
-    echo "If only the first of the two has changed, finish with: ./scripts/prod/deploy_frontend.sh"
+    echo "If only the first of the two has changed, finish with:"
+    echo "  cd $PWD && source .venv/bin/activate && ./scripts/prod/check_health.sh && ./scripts/prod/deploy_frontend.sh"
     echo "Then run: python3 scripts/prod/check_live_site.py"
     echo "To roll back instead, see docs/plans/261224a_release_runbook.md"
     exit 1
