@@ -24,8 +24,8 @@ two have drifted apart. CI does not run pytest, so run it yourself after changin
 migration, `peewee-migrate` replays the ones already recorded, to rebuild its picture of the schema.
 It means to block their SQL, but doesn't for our database class, so any `database.execute_sql()` in
 an old migration runs again. On a populated database that cleared `lemma.example_usage` (014) and
-regenerated sourcedir slugs (008). Fix this in `backend/utils/migrate.py` before adding a migration.
-With nothing pending, it does not happen.
+regenerated sourcedir slugs (008). Rolling back does the same. Fix this in `backend/utils/migrate.py`
+before adding a migration or rolling one back. `migrate` with nothing pending is safe.
 
 ## Core Principles
 
