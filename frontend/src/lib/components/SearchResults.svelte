@@ -7,8 +7,10 @@
   $: suggestions =
     results?.status === 'multiple_matches'
       ? [
-          ...(results.data.target_language_results?.possible_misspellings ?? []),
-          ...(results.data.english_results?.possible_misspellings ?? [])
+          ...new Set([
+            ...(results.data.target_language_results?.possible_misspellings ?? []),
+            ...(results.data.english_results?.possible_misspellings ?? [])
+          ])
         ]
       : [];
   

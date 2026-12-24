@@ -16,21 +16,15 @@
 
   // The box follows a suggestion or the Back button, unless the reader has typed something since
   let lastSearch = initialQuery;
-  let pendingSearch = '';
-  let searches = 0;
-  let isSearching = false;
   function follow(query: string) {
     if (searchQuery.trim() === lastSearch) searchQuery = query;
     lastSearch = query;
-    // Results have arrived, so SvelteKit has dropped any search that was still going
-    searches++;
-    pendingSearch = '';
-    isSearching = false;
   }
   $: follow(initialQuery);
 
   let searchInput: HTMLInputElement;
   let searchButton: HTMLAnchorElement;
+  let isSearching = false;
   
   onMount(() => {
     if (autofocus && searchInput) {
@@ -70,19 +64,12 @@
     if (!url) return;
 
     if (isOnSearchPage()) {
-      if (query === pendingSearch) return;
-      const thisSearch = ++searches;
-      pendingSearch = query;
       isSearching = true;
       lastSearch = query;
       try {
         await goto(url);
       } finally {
-        // Unless a later search is still going
-        if (thisSearch === searches) {
-          pendingSearch = '';
-          isSearching = false;
-        }
+        isSearching = false;
       }
     } else {
       window.open(url, '_blank', 'noopener');
