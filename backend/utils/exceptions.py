@@ -16,13 +16,14 @@ class UserInputError(UserFacingError, ValueError):
 
 
 class SpeechGenerationError(UserFacingError):
-    """ElevenLabs couldn't make a recording. `reason` is shown to the user, so keep it our own words
-    or one of ElevenLabs' short codes, never its full message.
-    """
+    """ElevenLabs couldn't make a recording. `reason`, e.g. "quota_exceeded", is for the log."""
 
     def __init__(self, reason: str):
-        super().__init__(f"The speech service couldn't make this recording ({reason}).")
+        super().__init__("New audio isn't available at the moment.")
         self.reason = reason
+
+    def __str__(self) -> str:
+        return f"ElevenLabs couldn't make a recording: {self.reason}"
 
 
 class AuthenticationRequiredForGenerationError(Exception):

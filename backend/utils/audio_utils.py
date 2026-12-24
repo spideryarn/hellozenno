@@ -150,7 +150,7 @@ def _elevenlabs_client() -> ElevenLabs:
 
 
 def _speech_error_code(error: Exception) -> str:
-    """Why ElevenLabs refused, in a form that is safe to show: never its own message."""
+    """Why ElevenLabs refused, as one of its short codes if it gave one."""
     body = getattr(error, "body", None)
     detail = body.get("detail") if isinstance(body, dict) else None
     if isinstance(detail, dict):
