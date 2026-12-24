@@ -2,6 +2,8 @@
 Utility functions for the flashcard system.
 """
 
+import random
+
 from peewee import JOIN, DoesNotExist
 
 from db_models import (
@@ -289,6 +291,8 @@ def get_flashcard_sentence_data(
                 "sentence_api.get_sentence_audio_api",
                 target_language_code=target_language_code,
                 sentence_id=sentence.id,
+                # A particular one, as the browser may fetch it in several parts
+                variant_id=random.choice(variants).id,
             )
             if variants
             else None

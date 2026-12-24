@@ -175,7 +175,3 @@ LEMMA_AUDIO_SAMPLES: int = 3
 
 # Number of distinct audio samples to store per sentence (server default)
 SENTENCE_AUDIO_SAMPLES: int = 3
-
-# Auto-generation policy: public never auto-generates; authenticated may auto-generate 1 sample
-# TODO remove this. we don't ever want to allow non-logged-in users to be able to generate
-PUBLIC_AUTO_GENERATE_SENTENCE_AUDIO_SAMPLES: int = 1

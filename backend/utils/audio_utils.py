@@ -200,6 +200,8 @@ def ensure_audio_data(
 
 
 DEFAULT_AUDIO_PROVIDER = "elevenlabs"
+# How many other voices to try when ElevenLabs refuses some
+MAX_REFUSED_VOICES = 2
 
 
 def select_random_voices(n: int, exclude: set[str] | None = None) -> list[str]:
@@ -275,8 +277,9 @@ def _ensure_audio_variants(
     """Top up the recordings that `owner_field` links to `owner`, to n different voices.
 
     Returns all of them, and how many are new. Each one is saved before the next is generated,
-    so a failure never wastes recordings we have already paid for. If there is anything to play,
-    a failure is logged rather than raised.
+    so a failure never wastes recordings we have already paid for. If ElevenLabs refuses a voice,
+    e.g. because they retired it, another is tried. If there is anything to play, a failure is
+    logged rather than raised.
 
     Holds no database connection while waiting for ElevenLabs, as the pool is small.
     """
@@ -300,9 +303,10 @@ def _ensure_audio_variants(
     variants = load()
     voices = {(v.metadata or {}).get("voice_name") for v in variants} - {None}
     missing = min(n, len(ELEVENLABS_VOICE_POOL)) - len(voices)
-    new_voices = select_random_voices(missing, voices)
-    if not new_voices:
+    if missing <= 0:
         return variants, 0
+    # With spares, in case ElevenLabs refuses some
+    new_voices = select_random_voices(missing + MAX_REFUSED_VOICES, voices)
 
     if enforce_auth and getattr(g, "user", None) is None:
         raise AuthenticationRequiredForGenerationError(
@@ -310,9 +314,11 @@ def _ensure_audio_variants(
         )
     created_by = getattr(g, "user_id", None)
 
-    created = 0
+    done = created = refused = 0
     failure: Exception | None = None
     for voice_name in new_voices:
+        if done == missing:
+            break
         try:
             audio_data = ensure_audio_data(
                 text=text,
@@ -331,6 +337,7 @@ def _ensure_audio_variants(
                     )
                     .exists()
                 ):
+                    done += 1
                     continue
                 audio_model.create(
                     **{kind: owner},
@@ -339,6 +346,7 @@ def _ensure_audio_variants(
                     metadata=_build_metadata(voice_name, voice_settings),
                     created_by=created_by,
                 )
+                done += 1
                 created += 1
         except Exception as e:
             # Pass the error as an argument, never in an f-string: with keyword arguments,
@@ -351,7 +359,14 @@ def _ensure_audio_variants(
                 e,
             )
             failure = e
-            break  # the next voice would most likely fail too, and may cost money
+            # Only a problem with this voice, e.g. "voice_not_found", is worth trying another for.
+            # After anything else that would most likely fail too, and could cost time or money.
+            refused += 1
+            about_the_voice = isinstance(e, SpeechGenerationError) and (
+                "voice" in e.reason
+            )
+            if not about_the_voice or refused > MAX_REFUSED_VOICES:
+                break
 
     # Read them again, as a concurrent request may have added some
     variants = load()

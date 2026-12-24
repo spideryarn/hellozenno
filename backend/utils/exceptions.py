@@ -22,6 +22,7 @@ class SpeechGenerationError(UserFacingError):
 
     def __init__(self, reason: str):
         super().__init__(f"The speech service couldn't make this recording ({reason}).")
+        self.reason = reason
 
 
 class AuthenticationRequiredForGenerationError(Exception):
