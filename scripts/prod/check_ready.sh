@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks this checkout and machine have what a deploy needs, before anything changes.
-# deploy.sh runs it first. It contacts nothing and prints no values.
+# deploy.sh runs it first. It prints no values.
+#
+#     ./scripts/prod/check_ready.sh [--skip-build]
 
 set -e
 cd "$(dirname "$0")/../.."
@@ -41,6 +43,11 @@ if [ -z "$VIRTUAL_ENV" ]; then
     need "No virtual environment is active"
 elif ! python scripts/utils/check_requirements.py backend/requirements.txt; then
     need "Run: python -m pip install -r backend/requirements.txt"
+fi
+
+# Last, as it takes the longest
+if [ "$ready" = true ] && [ "$1" != "--skip-build" ]; then
+    ./scripts/prod/check_frontend_build.sh || need "The built frontend doesn't work"
 fi
 
 if [ "$ready" = false ]; then

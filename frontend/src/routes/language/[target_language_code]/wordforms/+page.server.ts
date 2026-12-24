@@ -11,7 +11,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
         const provider = supabaseDataProvider({
             table: 'wordform',
-            selectableColumns: 'id,wordform,part_of_speech,translations',
+            selectableColumns: 'id,wordform,part_of_speech,translations,created_by_id',
             client: locals.supabase,
             jsonArrayColumns: ['translations'] // Explicitly specify JSON array columns
         });
@@ -19,8 +19,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         const { rows: wordforms, total } = await provider({
             page: 1,
             pageSize: 100,
-            filterField: 'target_language_code',
-            filterValue: target_language_code
+            sortField: 'wordform',
+            sortDir: 'asc',
+            queryModifier: (query) => query.eq('target_language_code', target_language_code)
         });
 
         return {

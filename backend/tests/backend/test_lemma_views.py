@@ -39,7 +39,7 @@ def test_lemma_model_defaults(fixture_for_testing_db):
     assert data["easily_confused_with"] is None
 
 
-def test_delete_lemma(client, fixture_for_testing_db):
+def test_delete_lemma(as_admin, client, fixture_for_testing_db):
     """Test deleting a lemma via API."""
     # Create a test lemma
     lemma = Lemma.create(
@@ -185,6 +185,7 @@ def test_unreadable_answer_leaves_the_word_as_it_was(
     )
 
     assert response.status_code == 500
+    assert "couldn't be read" in response.get_json()["reason"]
     lemma = Lemma.get_by_id(lemma.id)
     assert not lemma.is_complete  # so it is tried again
     assert lemma.etymology == "from λιμήν"

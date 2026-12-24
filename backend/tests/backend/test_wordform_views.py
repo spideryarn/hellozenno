@@ -11,7 +11,7 @@ from tests.fixtures_for_tests import (
 from tests.backend.utils_for_testing import build_url_with_query
 
 
-def test_delete_wordform(client, fixture_for_testing_db):
+def test_delete_wordform(as_admin, client, fixture_for_testing_db):
     """Test deleting a wordform."""
     # Create test data
     lemma = create_test_lemma(fixture_for_testing_db)

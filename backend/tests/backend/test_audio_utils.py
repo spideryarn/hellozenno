@@ -101,8 +101,11 @@ def test_transcribe_audio(mock_openai_whisper, tmp_path):
 
 
 def test_ensure_audio_data(elevenlabs):
-    assert ensure_audio_data("One, two", should_add_delays=False) == FAKE_MP3
-    assert ensure_audio_data("One, two", voice_settings={"stability": 0.9}) == FAKE_MP3
+    assert ensure_audio_data("One, two", "es", should_add_delays=False) == FAKE_MP3
+    assert (
+        ensure_audio_data("One, two", "es", voice_settings={"stability": 0.9})
+        == FAKE_MP3
+    )
 
     plain, slow = elevenlabs.requests
     assert plain["text"] == "One, two"
@@ -111,13 +114,21 @@ def test_ensure_audio_data(elevenlabs):
     assert slow["voice_settings"]["stability"] == 0.9
 
 
+def test_a_language_the_usual_model_garbles_uses_one_that_supports_it(elevenlabs):
+    ensure_audio_data("một, hai", "vi")
+    [request] = elevenlabs.requests
+    assert request["model_id"] == "eleven_v4"
+    assert request["language_code"] == "vi"
+    assert request["text"] == "một, hai", "this model would misread <break>"
+
+
 def test_recording_too_large_to_store_is_refused(elevenlabs, monkeypatch):
     monkeypatch.setattr("utils.audio_utils.MAX_AUDIO_SIZE_FOR_STORAGE", 3)
     logged = []
     handler = logger.add(logged.append, level="ERROR")
     try:
         with pytest.raises(SpeechGenerationError, match="too large"):
-            ensure_audio_data("One")
+            ensure_audio_data("One", "el")
     finally:
         logger.remove(handler)
     assert "too large" in logged[0]
@@ -149,7 +160,7 @@ def test_whether_another_voice_might_work(
         lambda request: httpx.Response(status_code, json={"detail": detail}),
     )
     with pytest.raises(SpeechGenerationError) as error:
-        ensure_audio_data("One")
+        ensure_audio_data("One", "el")
     assert error.value.about_the_voice is about_the_voice
 
 
@@ -161,5 +172,5 @@ def test_an_error_is_logged_by_its_more_specific_code(elevenlabs, monkeypatch):
         lambda request: httpx.Response(401, json={"detail": detail}),
     )
     with pytest.raises(SpeechGenerationError) as error:
-        ensure_audio_data("One")
+        ensure_audio_data("One", "el")
     assert error.value.reason == "quota_exceeded"

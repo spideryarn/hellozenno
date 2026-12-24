@@ -8,13 +8,16 @@
   import Trash from 'phosphor-svelte/lib/Trash';
   import type { SupabaseClient, Session } from '@supabase/supabase-js';
   import { sanitizeHtml } from '$lib/utils/sanitize';
+  import { trackPresence } from '$lib/still-here';
   
   // Props for the Sentence component
+  const ifStillHere = trackPresence();
   export let sentence: Sentence;
   export let metadata: SentenceMetadata = {};
   export let enhanced_sentence_text: string = '';
   export let supabase: SupabaseClient | null = null;
   export let session: Session | null = null;
+  export let canDelete: boolean = false;
   
   // State for audio player
   let audioPlayer;
@@ -28,7 +31,7 @@
   
   // Function to handle sentence deletion
   async function deleteSentence() {
-    if (!confirm('Are you sure you want to delete this sentence?')) {
+    if (!confirm('Are you sure you want to delete this sentence? Its recordings will also be deleted.')) {
       return;
     }
     
@@ -51,13 +54,15 @@
           target_language_code: sentence.target_language_code,
           slug: sentence.slug
         },
+        // Several sentences can share a slug
+        searchParams: { id: sentence.id },
         options: { method: 'DELETE' }
       });
       
       // Redirect to sentences list after successful deletion
-      goto(`/language/${sentence.target_language_code}/sentences`);
+      ifStillHere(() => goto(`/language/${sentence.target_language_code}/sentences`));
     } catch (error: any) {
-      alert(`Error deleting sentence: ${error.message || 'Unknown error'}`);
+      ifStillHere(() => alert(`Error deleting sentence: ${error.message || 'Unknown error'}`));
       isDeleting = false;
     }
   }
@@ -70,6 +75,7 @@
       <div class="d-flex justify-content-between align-items-start mb-3">
         <!-- Delete Button for individual sentence -->
         <div>
+          {#if canDelete}
           <button 
             type="button" 
             class="btn btn-outline-warning btn-sm"
@@ -84,6 +90,7 @@
               Delete sentence
             {/if}
           </button>
+          {/if}
         </div>
         
         <!-- Metadata -->

@@ -3,9 +3,11 @@
     import DataGrid from '$lib/components/DataGrid.svelte';
     import RowDeleteButton from '$lib/components/RowDeleteButton.svelte';
     import { SITE_NAME } from '$lib/config';
+    import { trackPresence } from '$lib/still-here';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
     // import { page } from '$app/stores'; // page store not used, can be removed or commented if planned for future
     
+    const ifStillHere = trackPresence();
     export let data: PageData;
     
     // Destructure data for easier access
@@ -22,6 +24,7 @@
     import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
     // import { supabase } from '$lib/supabaseClient'; // page store not used, can be removed or commented if planned for future
     import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { onMount } from 'svelte';
@@ -69,10 +72,10 @@
             options: { method: 'POST' }
           });
           
-          window.location.reload(); // Reload to reflect changes
+          ifStillHere(() => window.location.reload()); // Reload to reflect changes
         } catch (error: any) {
           console.error('Error deleting phrase (DataGrid):', error);
-          alert(`Failed to delete phrase: ${error.message || 'Unknown error'}. Please try again.`);
+          ifStillHere(() => alert(`Failed to delete phrase: ${error.message || 'Unknown error'}. Please try again.`));
         }
       }
     }
@@ -107,6 +110,7 @@
         component: RowDeleteButton,
         componentProps: (row: PhraseRow) => ({
           label: 'Delete phrase',
+          allowed: canChange(row.created_by_id, data),
           onDelete: () => handleDeletePhrase(row.slug, row.canonical_form)
         })
       }

@@ -15,7 +15,12 @@ from utils.word_utils import get_word_preview
 from utils.lang_utils import get_language_name
 
 # Import auth decorator
-from utils.auth_utils import api_auth_optional, api_auth_required
+from utils.auth_utils import (
+    api_auth_optional,
+    api_auth_required,
+    may_change,
+    not_yours_response,
+)
 
 # Import exception
 from utils.exceptions import AuthenticationRequiredForGenerationError
@@ -179,6 +184,8 @@ def delete_wordform_api(target_language_code: str, wordform: str):
             Wordform.wordform == wordform,
             Wordform.target_language_code == target_language_code,
         )
+        if not may_change(wordform_model):
+            return not_yours_response()
         wordform_model.delete_instance()
         # Return 204 No Content on successful deletion
         return "", 204

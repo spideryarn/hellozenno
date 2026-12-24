@@ -7,7 +7,9 @@
   import { apiFetch } from '$lib/api';
   import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
   import { Breadcrumbs, type BreadcrumbItem } from '$lib';
+  import { trackPresence } from '$lib/still-here';
   
+  const ifStillHere = trackPresence();
   export let data: PageData;
   
   // Extract data with reactive declarations
@@ -37,7 +39,7 @@
     table: 'sourcedir',
     selectableColumns: 'id,path,slug,description,created_by_id,updated_at', 
     client: data.supabase
-  }) : null;
+  }) : undefined;
 
   // Function to generate URLs for each row
   function getSourcedirUrl(row: any): string {
@@ -77,14 +79,14 @@
       
       // Navigate to the new sourcedir using the slug from the response
       if (response && response.slug) {
-        window.location.href = `/language/${languageCode}/source/${response.slug}`;
+        ifStillHere(() => (window.location.href = `/language/${languageCode}/source/${response.slug}`));
       } else {
         // Fallback to reload if slug is not available
-        window.location.reload();
+        ifStillHere(() => window.location.reload());
       }
       
     } catch (error) {
-      alert('Error creating directory: ' + (error instanceof Error ? error.message : String(error)));
+      ifStillHere(() => alert('Error creating directory: ' + (error instanceof Error ? error.message : String(error))));
     }
   }
 </script>
@@ -123,7 +125,7 @@
   </div>
   
   <!-- DataGrid with built-in loading indicator -->
-  {#if sources !== undefined && loadData}
+  {#if sources && sources.length > 0}
     <DataGrid 
       {columns}
       loadData={loadData}
@@ -135,7 +137,7 @@
       defaultSortDir="desc"
       queryModifier={(query) => query.eq('target_language_code', languageCode)}
     />
-  {:else if sources === undefined}
+  {:else}
     <div class="alert alert-info">
       No sources found for {languageName}.
     </div>

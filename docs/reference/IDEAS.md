@@ -56,4 +56,72 @@ Suggestion from Claude, after a quick look at both suites:
 
 The preference itself is in [TESTING.md](TESTING.md), where someone writing a test will see it.
 
+## 5. Pay the AI only when somebody needs the answer
+
+From reading the code (2026-12-24). No amounts of money worked out. The AI never writes text for signed-out readers.
+
+**When Learn starts work.** Opening a text's Learn page, before pressing "Start practice", already:
+
+- asks the AI to fill in the details of words that lack them
+- if any of the 10 practice cards has no saved sentence, has it write a whole batch, and keeps only as many as are missing
+- fetches the audio for the first 3 cards.
+
+This makes practice start quickly. Waiting for the button would save paying for people who only look, but
+everybody else would wait after pressing it. Left as it is for now: few people use the site, and the choice is Greg's.
+
+**Searches that pay again.** When the AI finds one match for a word we don't have, we save it. When it finds several,
+or suggests other spellings, we save nothing. So the same search, a reload, or the Back button asks the AI again. Opening
+such a word's page asks twice: once there, and once on the search page it leads to. Saving the AI's answer for each
+language and search would fix all of these. It needs a new table, and a rule for when an answer is too old.
+
+## 6. Read fewer columns straight from the database
+
+Suggestion from Claude. The list pages read five tables themselves, through Supabase, and can read every column of
+them: see "New Tables" in `backend/docs/MIGRATIONS.md`. They don't need all of these:
+
+- **`created_by_id`**, who added an item, as an ID. The lists use it for "Created By" and to decide who sees a delete
+  button. Closing it breaks both, and the queries that ask for it, until the lists come from our API instead.
+- **`sentence.generation_metadata`**, how a sentence was generated. No page reads it from the database, so closing it
+  should break nothing.
+- **`sentence.audio_data`**, old recordings that the app no longer plays. No page reads it. Deleting the column would
+  do instead, once the recordings are copied or no longer wanted.
+
+Postgres can grant some columns of a table. But then a query for `*` fails, and so does one for any column that was
+left out, so check every query first. New columns would also need their own grant.
+
+## 7. A "Write this entry again" button
+
+Suggestion from Claude. When a word's translation or details are poor, the only way to correct them is to delete the
+word and open it again. That also deletes its word forms, so they disappear from texts until those are processed
+again. And if other people added some of the word forms, only an admin can do it.
+
+A button on the lemma page, for the person who added it or an admin, would have the AI write the entry again. It would
+replace only what the AI wrote, and keep the word forms, their links to texts, and the recordings.
+
+## 8. Translate a whole text again
+
+Suggestion from Claude. A text is translated once, and processing it again keeps that translation. If it's poor, the
+only way to get another is to upload the text again. A button like the one in 7 could replace just the translation,
+for the person who added the text or an admin.
+
+## 9. Small fixes for the next batch
+
+From Claude, 2026-12-24. None is a new fault.
+
+- **Say when a text wasn't made, even after the reader has left the page.** Refused uploads and typed texts
+  already do. Generating a text with AI (on a source's page and on the Generate page) and adding a web link
+  show the error only in their form, so a reader who has left may believe that it worked. The message should name the
+  text or link, and not reload or redirect the page the reader is on.
+- **The admin's list of users.** If the database query fails, `backend/views/admin_api.py` answers with an empty list
+  or a total of 0, so the page says "No data". It should answer with an error, which the page already shows. The order
+  also needs the user's id as a second key, or users with equal values can repeat or go missing between pages. And the
+  "Target Lang" heading can be clicked, but sorts by when users joined.
+- **Saving a description.** When it fails, the reader sees two alerts, from the page's header and from the editor.
+  One is enough.
+- **Starting a second text while the first is being sent.** The reader can close the box, open it again and begin
+  another. When the first is created, its page opens and the second draft is lost. The box shouldn't open again until
+  the first is done.
+- **A text that is too large.** Vercel refuses it with a 413 that isn't JSON, so the reader is told that we couldn't
+  confirm whether it was created. Check for 413 before reading the answer, and say that the text is too large.
+
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.

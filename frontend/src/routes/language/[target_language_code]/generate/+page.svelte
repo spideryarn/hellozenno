@@ -3,12 +3,14 @@
   import { apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
   import { goto } from '$app/navigation';
+  import { trackPresence } from '$lib/still-here';
   // Use the Supabase client provided via root layout data (SSR-aware)
 
   export let data: PageData;
 
   $: ({ target_language_code: languageCode, languageName, sourcedirs, session } = data);
 
+  const ifStillHere = trackPresence();
   let title: string = '';
   let level: string = '';
   let selectedSourcedir: string = '';
@@ -53,7 +55,7 @@
       });
 
       const url = resp?.url_text_tab || `/language/${languageCode}/sources`;
-      await goto(url);
+      await ifStillHere(() => goto(url));
     } catch (e: any) {
       errorMessage = e?.message || 'Failed to generate content';
     } finally {

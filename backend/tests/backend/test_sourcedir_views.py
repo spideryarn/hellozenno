@@ -26,7 +26,7 @@ TEST_IMAGE_PATH = Path("tests/fixtures/large_image_el.jpg")
 
 
 
-def test_update_sourcedir_language(client, test_data):
+def test_update_sourcedir_language(as_admin, client, test_data):
     """Test updating a source directory's language."""
     # Create test sourcedir
     sourcedir = Sourcedir.create(
@@ -184,7 +184,7 @@ def test_slug_generation(client):
     assert len(data["slug"]) <= 100  # SOURCEDIR_SLUG_MAX_LENGTH
 
 
-def test_delete_sourcedir(client, test_data):
+def test_delete_sourcedir(as_admin, client, test_data):
     """Test deleting a source directory."""
     # Test deleting empty directory
     empty_dir = Sourcedir.get(
@@ -241,7 +241,7 @@ def test_delete_sourcedir(client, test_data):
     assert response.status_code == 404
 
 
-def test_rename_sourcedir(client):
+def test_rename_sourcedir(as_admin, client):
     """Test renaming a source directory."""
     # Create test sourcedir
     sourcedir = Sourcedir.create(

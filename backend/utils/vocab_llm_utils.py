@@ -7,7 +7,6 @@ from openai import OpenAI
 from pprint import pprint
 import re
 from typing import Any, Optional
-from slugify import slugify
 from loguru import logger
 from config import (
     CLAUDE_MODEL_NAME,
@@ -17,6 +16,7 @@ from config import (
 from gjdutils.llm_utils import (
     generate_gpt_from_template as _generate_gpt_from_template,
 )
+from utils.exceptions import UserFacingError
 from utils.prompt_utils import get_prompt_template_path
 from utils.env_config import CLAUDE_API_KEY, OPENAI_API_KEY
 from utils.lang_utils import get_language_name, get_target_language_code
@@ -24,9 +24,6 @@ from db_models import (
     Lemma,
     Phrase,
     SourcefilePhrase,
-    Sentence,
-    LemmaExampleSentence,
-    SentenceLemma,
 )
 
 
@@ -231,19 +228,22 @@ def metadata_for_lemma_full(
     lemma: str,
     target_language_name: str,
     *,
+    lemma_id: Optional[int] = None,
     verbose: int = 0,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Get full metadata for a lemma, including translations, etymology, etc.
+    """Get full metadata for a lemma, including translations, etymology, etc, and save it.
 
     Args:
         lemma: The dictionary form of the word
         target_language_name: The full name of the target language (e.g. "Greek")
+        lemma_id: The entry to finish, if the lemma already has one
         verbose: Verbosity level
 
     Returns:
         Tuple of (metadata, extra_info)
 
     Raises:
+        DoesNotExist: If the entry to finish was deleted in the meantime
         Exception: If there's an error generating the metadata or processing the API response
     """
     # Call Claude API to generate metadata
@@ -267,7 +267,9 @@ def metadata_for_lemma_full(
     # gjdutils returns this when the JSON doesn't parse. Saving it would blank the word's entry
     # and mark it complete, so nothing would try again.
     if "raw_response" in out:
-        raise ValueError("Claude's answer wasn't valid JSON")
+        raise UserFacingError(
+            "The AI service's answer couldn't be read. Please try again."
+        )
 
     # Claude sometimes answers with another form of the word. Using that would attach the examples
     # to a different entry, and leave this one without any.
@@ -295,61 +297,8 @@ def metadata_for_lemma_full(
         if key not in out or out[key] is None:
             out[key] = default_value
 
-    # Create sentence records for example usage
     target_language_code = get_target_language_code(target_language_name)
-    example_usage = out.get("example_usage", [])
-
-    # Get or create the lemma record first
-    lemma_model, _ = Lemma.get_or_create(
-        lemma=lemma,
-        target_language_code=target_language_code,
-        defaults={
-            "part_of_speech": out.get("part_of_speech", "unknown"),
-            "translations": out.get("translations", []),
-        },
-    )
-
-    # Add all metadata fields to the lemma model
-    for key, value in out.items():
-        setattr(lemma_model, key, value)
-
-    # Save the updated model
-    lemma_model.save()
-
-    # Process each example sentence
-    for example in example_usage:
-        if not example.get("phrase") or not example.get("translation"):
-            continue
-
-        # Generate the slug for the sentence
-        phrase = example["phrase"]
-        slug = slugify(phrase)
-        if len(slug) > 255:
-            slug = slug[:255]
-
-        # Create sentence if it doesn't exist or update if it does
-        # Use sourcefile_id=None, sourcedir_id=None to distinguish from "learn" sentences
-        sentence, created = Sentence.get_or_create(
-            target_language_code=target_language_code,
-            sentence=phrase,
-            sourcefile_id=None,
-            sourcedir_id=None,
-            defaults={
-                "translation": example["translation"],
-                "slug": slug,
-            },
-        )
-        if not created and sentence.translation != example["translation"]:
-            sentence.translation = example["translation"]
-            sentence.save()
-
-        # Create both the example sentence link and the lemma-sentence relationship
-        LemmaExampleSentence.update_or_create(
-            lookup={"lemma": lemma_model, "sentence": sentence}, updates={}
-        )
-        SentenceLemma.update_or_create(
-            lookup={"lemma": lemma_model, "sentence": sentence}, updates={}
-        )
+    Lemma.save_generated(lemma, target_language_code, out, lemma_id=lemma_id)
 
     return out, extra
 
@@ -940,7 +889,6 @@ def get_or_create_wordform_metadata(
         load_wordform_metadata,
         save_wordform_metadata,
         load_or_generate_lemma_metadata,
-        save_lemma_metadata,
         get_lemma_for_wordform,
     )
 
@@ -1014,8 +962,6 @@ def get_or_create_wordform_metadata(
         lemma_metadata, _ = metadata_for_lemma_full(
             lemma=lemma, target_language_name=target_language_name
         )
-        # Use language code for saving to DB, not language name
-        save_lemma_metadata(lemma, lemma_metadata, target_language_code)
 
     # Update wordform metadata with additional info from lemma if needed
     field_fallbacks = {
@@ -1132,12 +1078,12 @@ def process_phrases_from_text(
     # Process phrases
     for phrase_counter, phrase_d in enumerate(phrases_d):
         # Create or get the phrase
-        phrase, phrase_created = Phrase.update_or_create(
+        phrase, _ = Phrase.create_or_fill(
             lookup={
                 "canonical_form": phrase_d["canonical_form"],
                 "target_language_code": target_language_code,
             },
-            updates={
+            values={
                 "raw_forms": phrase_d.get("raw_forms", [phrase_d["canonical_form"]]),
                 "translations": phrase_d.get("translations", []),
                 "literal_translation": phrase_d.get("literal_translation", ""),
@@ -1158,12 +1104,12 @@ def process_phrases_from_text(
 
         # Create SourcefilePhrase entry if we have a sourcefile
         if sourcefile_entry is not None:
-            SourcefilePhrase.update_or_create(
+            SourcefilePhrase.create_or_fill(
                 lookup={
                     "sourcefile": sourcefile_entry,
                     "phrase": phrase,
                 },
-                updates={
+                values={
                     "centrality": phrase_d.get("centrality", 0.5),
                     "ordering": phrase_counter + 1,
                 },

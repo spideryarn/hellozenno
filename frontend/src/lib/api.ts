@@ -9,7 +9,6 @@ import type {
     Sentence,
     SentenceMetadata,
     Wordform,
-    SearchResult,
 } from "./types";
 
 /**
@@ -285,25 +284,6 @@ export async function getLemmasForLanguage(
 }
 
 /**
- * Fetch all phrases for a language
- */
-export async function getPhrasesForLanguage(
-    supabaseClient: SupabaseClient | null,
-    target_language_code: string,
-    sort: string = "alpha", // Sort param likely needs adding to API/RouteParams if used
-) {
-    return apiFetch({ 
-        supabaseClient,
-        routeName: RouteName.PHRASE_API_PHRASES_LIST_API, 
-        params: { target_language_code }, // Add sort param if needed
-        options: {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-        } 
-    });
-}
-
-/**
  * Fetch all wordforms for a language
  */
 export async function getWordformsForLanguage(
@@ -340,94 +320,6 @@ export async function getSearchLandingData(
         }
     });
     return response;
-}
-
-/**
- * Search for a word in a language using the search API
- * (Simple redirect method - DEPRECATED, use unifiedSearch instead)
- */
-export async function searchWord(
-    supabaseClient: SupabaseClient | null,
-    target_language_code: string,
-    wordform: string,
-) {
-    return apiFetch({
-        supabaseClient,
-        routeName: RouteName.SEARCH_API_SEARCH_WORD_API,
-        params: { target_language_code, wordform },
-        options: {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-        }
-    });
-}
-
-/**
- * Search for a word using the unified search API
- * 
- * @param supabaseClient Supabase client instance
- * @param langCode Language code (e.g. 'el')
- * @param query Search query
- * @returns Search results
- */
-export async function unifiedSearch(
-    supabaseClient: SupabaseClient | null,
-    langCode: string, 
-    query: string
-): Promise<SearchResult> {
-    if (!query.trim()) {
-        return { 
-            status: 'empty_query',
-            query: '',
-            target_language_code: langCode,
-            target_language_name: '',
-            data: {}
-        };
-    }
-    
-    try {
-        // unified_search might not be in RouteName, construct URL manually
-        const url = `${API_BASE_URL}/api/lang/${langCode}/unified_search?q=${encodeURIComponent(query)}`;
-        
-        // Use the passed supabaseClient to get the token
-        const headers = new Headers();
-        
-        if (supabaseClient) {
-            try {
-                // Get session from the passed client to extract the token
-                const { data: { session } } = await supabaseClient.auth.getSession(); 
-                // Note: While this still calls getSession, it uses the potentially validated 
-                // client instance passed from the load function. The warning might still appear 
-                // here, but it aligns the pattern with apiFetch.
-                if (session?.access_token) {
-                    // Trim any whitespace or newlines from the token
-                    const cleanToken = session.access_token.trim();
-                    headers.set('Authorization', `Bearer ${cleanToken}`);
-                }
-            } catch (sessionError) {
-                console.warn('Error getting session in unifiedSearch:', sessionError);
-                // Continue without auth token
-            }
-        }
-
-        const response = await fetch(url, { headers });
-        
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        return await response.json();
-    } catch (error) {
-        console.error('Search error:', error);
-        return {
-            status: 'error',
-            query,
-            target_language_code: langCode,
-            target_language_name: '',
-            error: error instanceof Error ? error.message : 'Unknown error',
-            data: {}
-        };
-    }
 }
 
 /**

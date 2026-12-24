@@ -29,6 +29,8 @@ for arg in "$@"; do
     esac
 done
 
+check_project frontend https://www.hellozenno.com
+
 if [[ "$PREVIEW" == "true" ]]; then
     echo "Starting Frontend preview deployment..."
 else
@@ -109,29 +111,16 @@ if [[ "$PREVIEW" == "true" ]]; then
     echo "Note: Skipping health check for preview deployment"
 else
     echo "Deploying Frontend to Vercel production..."
-    DEPLOY_CMD="vercel --prod $ENV_ARGS"
+    DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
     
-    # Run health checks for production deployment
-    echo "Waiting for Frontend deployment to complete..."
-    sleep 30  # Initial wait for deployment to start
-    
-    # Use production URL for health check
-    HEALTH_CHECK_URL="https://www.hellozenno.com"
-    
-    # Run health checks
-    echo "Running Frontend health checks on $HEALTH_CHECK_URL..."
-    HTTP_STATUS=$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" "$HEALTH_CHECK_URL")
-    HTTP_HEADERS=$(curl -sS --max-time 30 -I "$HEALTH_CHECK_URL")
-    
-    if [[ $HTTP_STATUS -ge 200 && $HTTP_STATUS -lt 400 ]]; then
-        echo_success "Frontend health check passed with status code $HTTP_STATUS!"
-    else
-        echo_error "Frontend health check failed! Status code: $HTTP_STATUS"
-        echo "Response headers:"
-        echo "$HTTP_HEADERS"
-        exit 1
-    fi
-    
+    pages_open() {
+        python ../scripts/prod/check_live_site.py --pages-only && return 0
+        echo_warning "Trying once more..."
+        sleep 10
+        python ../scripts/prod/check_live_site.py --pages-only
+    }
+    go_live "$DEPLOY_OUTPUT" https://www.hellozenno.com pages_open
+
     echo_success "Frontend production deployment completed!"
 fi 

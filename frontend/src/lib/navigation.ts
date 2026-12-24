@@ -118,4 +118,9 @@ export function getPageUrl(
   }
   
   return url;
-} 
+}
+
+/** The login page, which afterwards goes back to this address, its search part included */
+export function getLoginUrl(url: Pick<URL, 'pathname' | 'search'>): string {
+  return `/auth?next=${encodeURIComponent(url.pathname + url.search)}`;
+}

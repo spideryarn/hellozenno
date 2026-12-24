@@ -16,6 +16,7 @@ from tests.fixtures_for_tests import (
 from tests.backend.utils_for_testing import build_url_with_query
 from utils.vocab_llm_utils import extract_tokens
 from views.sourcedir_api import upload_sourcedir_new_sourcefile_api
+from utils.error_utils import GENERIC_ERROR_MESSAGE
 from views.sourcefile_api import (
     process_individual_words_api,
     delete_sourcefile_api,
@@ -104,7 +105,7 @@ def test_moving_between_the_files_of_a_folder(client):
     assert navigation("c.txt") == (3, b, None, False, True)
 
 
-def test_delete_sourcefile(client):
+def test_delete_sourcefile(as_admin, client):
     """Test deleting a source file."""
     # Create test sourcedir and sourcefile with language code
     sourcedir = Sourcedir.create(
@@ -193,7 +194,7 @@ def test_extract_tokens():
     assert tokens == {"καλημερα"}  # Should only extract Greek words
 
 
-def test_rename_sourcefile(client):
+def test_rename_sourcefile(as_admin, client):
     """Test renaming a source file."""
     # Create test sourcedir and sourcefile
     sourcedir = Sourcedir.create(
@@ -431,7 +432,7 @@ def test_create_sourcefile_from_text(client, fixture_for_testing_db):
     assert b"already exists" in response.data
 
 
-def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
+def test_generate_sourcefile_audio(as_admin, client, fixture_for_testing_db, elevenlabs):
     """Test generating audio for a sourcefile using ElevenLabs."""
 
     # Create test sourcedir and sourcefile
@@ -511,7 +512,7 @@ def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
     assert bytes(Sourcefile.get_by_id(sourcefile.id).audio_data) == before
 
 
-def test_delete_sourcefile_with_wordforms(client):
+def test_delete_sourcefile_with_wordforms(as_admin, client):
     """Test deleting a source file that has associated wordforms."""
     # Import the view function we need
     from views.sourcefile_api import delete_sourcefile_api
@@ -580,8 +581,14 @@ def test_delete_sourcefile_with_wordforms(client):
     )
 
 
-def test_process_individual_words(client, fixture_for_testing_db):
-    """Test processing individual words in a sourcefile."""
+def test_process_individual_words(client, fixture_for_testing_db, monkeypatch):
+    """One word fails, and the other is still processed."""
+
+    def process(lemma, target_language_code, lemma_id):
+        if lemma == "broken":
+            raise RuntimeError("secret detail")
+
+    monkeypatch.setattr("views.sourcefile_api._process_individual_lemma", process)
     # Create test data
     with fixture_for_testing_db.bind_ctx(
         [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
@@ -600,28 +607,25 @@ def test_process_individual_words(client, fixture_for_testing_db):
             sourcefile_type="text",
         )
 
-        # Create lemma and wordform
-        lemma = Lemma.create(
-            lemma="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="noun",
-            translations=["test"],
-        )
-        wordform = Wordform.create(
-            wordform="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma,
-            part_of_speech="noun",
-            translations=["test"],
-            is_lemma=True,
-        )
-
-        # Link wordform to sourcefile
+        for ordering, word in enumerate(["test", "broken"], start=1):
+            lemma = Lemma.create(
+                lemma=word, target_language_code=TEST_TARGET_LANGUAGE_CODE
+            )
+            wordform = Wordform.create(
+                wordform=word,
+                target_language_code=TEST_TARGET_LANGUAGE_CODE,
+                lemma_entry=lemma,
+            )
+            SourcefileWordform.create(
+                sourcefile=sourcefile, wordform=wordform, ordering=ordering
+            )
+        # A wordform needn't have a lemma
         SourcefileWordform.create(
             sourcefile=sourcefile,
-            wordform=wordform,
-            centrality=0.5,
-            ordering=1,
+            wordform=Wordform.create(
+                wordform="orphan", target_language_code=TEST_TARGET_LANGUAGE_CODE
+            ),
+            ordering=3,
         )
 
         # Process individual words using build_url_with_query
@@ -634,7 +638,12 @@ def test_process_individual_words(client, fixture_for_testing_db):
         )
 
         response = client.post(url)
-        assert response.status_code == 204
+        assert response.status_code == 200
+        assert response.get_json() == {
+            "success": False,
+            "processed": ["test"],
+            "failed": [{"lemma": "broken", "reason": GENERIC_ERROR_MESSAGE}],
+        }
 
 
 def test_upload_png_file(client, fixture_for_testing_db):

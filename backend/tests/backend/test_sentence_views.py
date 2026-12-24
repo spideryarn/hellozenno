@@ -160,7 +160,7 @@ def test_get_sentence_by_slug(client, test_sentence):
     assert response.status_code == 404
 
 
-def test_delete_sentence(client, test_sentence):
+def test_delete_sentence(as_admin, client, test_sentence):
     """Test deleting a sentence."""
     url = build_url_with_query(
         client,
@@ -192,7 +192,7 @@ def test_delete_sentence(client, test_sentence):
     assert response.status_code == 404
 
 
-def test_rename_sentence(client, test_sentence):
+def test_rename_sentence(as_admin, client, test_sentence):
     """Test renaming a sentence."""
     new_text = "New sentence text"
     url = build_url_with_query(

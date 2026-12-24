@@ -2,6 +2,7 @@
   import type { PageData } from './$types';
   import { uploadProblem } from '$lib/upload-problem';
   import { getApiUrl, apiFetch } from '$lib/api';
+  import { getLoginUrl } from '$lib/navigation';
   import { RouteName } from '$lib/generated/routes';
   import Trash from 'phosphor-svelte/lib/Trash';
   import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
@@ -10,11 +11,13 @@
   import User from 'phosphor-svelte/lib/User';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import { onMount } from 'svelte';
+  import { trackPresence } from '$lib/still-here';
   import { Breadcrumbs, DescriptionFormatted, SourcedirHeader, type BreadcrumbItem } from '$lib';
   import { page } from '$app/stores';
   import DataGrid from '$lib/components/DataGrid.svelte';
   import AiGeneratedIcon from '$lib/components/AiGeneratedIcon.svelte';
   import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+  import { canChange } from '$lib/user-utils';
   // PDF rendering library (browser-side)
   // We use a worker distributed with pdfjs-dist via Vite's ?url import to produce a URL string
   // @ts-ignore - types for GlobalWorkerOptions are not available in our env
@@ -27,7 +30,7 @@
   let { data }: { data: PageData } = $props();
   
   // Define login URL with redirect back to current page using $derived
-  const loginUrl = $derived(`/auth?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`);
+  const loginUrl = $derived(getLoginUrl($page.url));
   
   // Helper function to create headers with auth token
   // TODO: Consider merging this with apiFetch functionality since apiFetch already handles auth headers
@@ -59,6 +62,7 @@
   }
   
   // Initialize tooltips when the component is mounted
+  const ifStillHere = trackPresence();
   onMount(() => {
     // Initialize Bootstrap tooltips
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
@@ -183,12 +187,12 @@
       
       if (response.ok) {
         // Reload the page to show the updated list
-        window.location.reload();
+        ifStillHere(() => window.location.reload());
       } else {
         throw new Error('Failed to delete sourcefile');
       }
     } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
   
@@ -213,12 +217,13 @@
       );
       
       if (response.ok) {
-        window.location.href = `/language/${newLanguage}/source/${sourcedir.slug}`;
+        ifStillHere(() => (window.location.href = `/language/${newLanguage}/source/${sourcedir.slug}`));
       } else {
-        throw new Error('Failed to update language');
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.message || body?.error || 'Failed to update language');
       }
     } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
   
@@ -252,7 +257,7 @@
       if (pdfCancelRequested) {
         // User cancelled; do not upload
         isPdfConverting = false;
-        alert('PDF conversion cancelled.');
+        ifStillHere(() => alert('PDF conversion cancelled.'));
         return;
       }
 
@@ -265,7 +270,7 @@
       await uploadFiles(dt.files);
     } catch (err: any) {
       const message = err?.message || String(err) || 'Unknown error';
-      alert(`PDF conversion failed: ${message}`);
+      alert(`${file.name} wasn't uploaded, because it couldn't be converted: ${message}`);
     } finally {
       isPdfConverting = false;
       pdfProgressValue = 0;
@@ -425,22 +430,12 @@
       // Final progress update
       uploadProgressValue = 100;
       
-      // Report results and reload if any files were uploaded successfully
-      if (successCount > 0) {
-        if (problems.length > 0) {
-          alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
-        }
-        // Successful upload - reload the page to show newly uploaded files
-        window.location.reload();
-      } else {
-        // All files failed
-        throw new Error(problems.join('\n'));
+      // Said even if the reader has left the page, or they would believe that the files were saved
+      if (problems.length > 0) {
+        alert(`Uploaded ${successCount} of ${totalFiles} files to "${sourcedir.path}".\n\n${problems.join('\n')}`);
       }
-    } catch (error) {
-      // Only show alerts for errors since they're important
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error("Upload error:", errorMessage);
-      alert(`Error: ${errorMessage}`);
+      // Show the newly uploaded files
+      if (successCount > 0) await ifStillHere(() => window.location.reload());
     } finally {
       uploadProgress = false;
     }
@@ -458,44 +453,48 @@
     showCreateTextModal = false;
   }
   
+  /**
+   * Asks the API to create a text, and opens it if the reader is still here.
+   * They are told of a failure even if they have left, or they would believe that the text was saved.
+   * Returns whether it was created. The caller's button then stays disabled while the text opens.
+   */
+  async function createText(name: string, routeName: RouteName, body: object): Promise<boolean> {
+    const headers = await createAuthHeaders('application/json');
+    let response: Response;
+    let answer: { slug?: string; error?: string };
+    try {
+      response = await fetch(
+        getApiUrl(routeName, { target_language_code, sourcedir_slug: sourcedir.slug }),
+        { method: 'POST', headers, body: JSON.stringify(body) }
+      );
+      answer = await response.json();
+    } catch (error) {
+      // It may have been created, and only the answer lost
+      console.error('No readable answer about a new text:', error);
+      alert(`We couldn't confirm whether ${name} was created. Please check "${sourcedir.path}" before trying again.`);
+      return false;
+    }
+    if (!response.ok) {
+      alert(`We couldn't create ${name}: ${answer.error || 'something went wrong'}`);
+      return false;
+    }
+    await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${answer.slug}`));
+    return true;
+  }
+
   async function submitCreateText() {
     if (!textTitle.trim() || !textContent.trim() || isCreatingText) {
       return; // Validation should prevent this, but double-check
     }
     
     isCreatingText = true;
-    
-    try {
-      // Get headers with auth token
-      const headers = await createAuthHeaders('application/json');
-      
-      const response = await fetch(
-        getApiUrl(RouteName.SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API, {
-          target_language_code: target_language_code,
-          sourcedir_slug: sourcedir.slug
-        }),
-        {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({
-            title: textTitle.trim(),
-            text_target: textContent.trim(),
-            description: textDescription.trim() || null
-          })
-        }
-      );
-      
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to create text file');
-      }
-      
-      const data = await response.json();
-      window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
-    } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
-      isCreatingText = false; // Reset only on error, since on success we navigate away
-    }
+    // Read together, before any wait: the reader may close the box and start on another text
+    const body = {
+      title: textTitle.trim(),
+      text_target: textContent.trim(),
+      description: textDescription.trim() || null
+    };
+    isCreatingText = await createText(`the text "${body.title}"`, RouteName.SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API, body);
   }
 
   // Generate AI Content submit
@@ -523,7 +522,7 @@
       });
 
       const url = (result as any)?.url_text_tab || `/language/${target_language_code}/source/${sourcedir.slug}`;
-      window.location.href = url;
+      await ifStillHere(() => (window.location.href = url));
     } catch (e: any) {
       genError = e?.message || 'Failed to generate content';
     } finally {
@@ -581,7 +580,7 @@
       urlToUpload = '';
       setTimeout(() => {
         isUrlModalOpen = false;
-        window.location.reload();
+        ifStillHere(() => window.location.reload());
       }, 1500);
 
     } catch (error: any) {
@@ -610,6 +609,7 @@
     {supported_languages} 
     metadata={data.metadata} 
     data={{ supabase: data.supabase ?? undefined }}
+    canEdit={canChange(sourcedir.created_by_id, data)}
     on:languageChange={handleHeaderLanguageChange} 
   />
 

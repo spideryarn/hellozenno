@@ -3,6 +3,7 @@
 HelloZenno now stores multiple text-to-speech variants for both sentences and lemmas. Each variant keeps a short metadata payload describing how the audio was produced so that we can regenerate, audit, or experiment with different providers safely.
 
 ### See also
+- `VOICE_ACCENTS.md` – the check for foreign accents that the Greek voices passed, and how to check another voice
 - `../../backend/utils/audio_utils.py` – generation helpers (`ensure_sentence_audio_variants`, `ensure_lemma_audio_variants`)
 - `../../backend/views/sentence_api.py` / `../../backend/views/lemma_api.py` – streaming & ensure endpoints
 - `../../backend/docs/MODELS.md` – model reference for `SentenceAudio` and `LemmaAudio`
@@ -11,7 +12,7 @@ HelloZenno now stores multiple text-to-speech variants for both sentences and le
 
 ### Core principles
 - **Auth**: streaming endpoints remain public; generation (`POST /audio/ensure`) requires authentication.
-- **Variants-first**: both sentences and lemmas keep up to three cached variants chosen from a shared ElevenLabs pool; deleting rows is safe as variants regenerate lazily.
+- **Variants-first**: both sentences and lemmas keep up to three cached variants in voices chosen at random from those for the language; deleting rows is safe as variants regenerate lazily.
 - **Metadata over columns**: provider details (`voice_name`, `model`, tuning) live inside a JSON `metadata` field rather than dedicated columns.
 - **Unified playback**: front-end components fetch the variant list, ensure the desired count exists, then play the stored URLs sequentially (shuffled each press).
 
@@ -49,12 +50,14 @@ ensure_lemma_audio_variants(lemma, n=3)
 
 Both helpers:
 - Inspect existing variants and build a set of distinct `voice_name`s from metadata.
-- Choose additional voices from `ELEVENLABS_VOICE_POOL` until the min(`n`, pool size) target is met.
+- Choose additional voices from `speech_for(language).voices` until the min(`n`, number of voices) target is met.
 - Call `ensure_audio_data(...)` for each missing voice, and save each recording before generating the next, so a failure never wastes the ones already paid for.
 - If ElevenLabs refuses a voice, e.g. because they retired it, log it and try another, up to two extra. Stop at any other failure. If there is at least one recording to play, the failure is logged and the call succeeds; if there are none, it raises.
 - Return `(variants, created_count)` for convenience. They raise `AuthenticationRequiredForGenerationError` when new audio is needed and the Flask `g.user` is missing (scripts can disable the check via `enforce_auth=False`).
 
 Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and pass a stable ElevenLabs setting (`{"stability": 0.92}`).
+
+ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So `SPEECH_BY_LANGUAGE` in `backend/config.py` gives 11 languages `eleven_v4` instead. It also gives Greek that model, with voices of its own. `eleven_v4` doesn't understand the pauses, so those sentences have none. Saved recordings count whichever voice or model made them. When adding a language to the app, run the live check below.
 
 ---
 
@@ -100,20 +103,20 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 | Code in the log | What to do |
 | --- | --- |
 | `insufficient_credits` or `quota_exceeded` | Out of ElevenLabs credit |
-| `voice_not_found`, or another about the voice | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` in `backend/config.py` |
+| `voice_not_found`, or another about the voice | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` or `GREEK_VOICES` in `backend/config.py` |
 | `unauthorized` or `invalid_api_key` | Fix `ELEVENLABS_API_KEY` in `.env.prod` and redeploy |
 
 "An internal error occurred" or "Failed to generate audio" means the fault is ours, e.g. the recording couldn't be saved.
 
 ### Checking against the real ElevenLabs
 
-The test suite fakes ElevenLabs' server but uses its real SDK and tables built from the migrations. So it notices an SDK or database change, but not ElevenLabs retiring a voice or model. This does, for about 100 characters of credit:
+The test suite fakes ElevenLabs' server but uses its real SDK and tables built from the migrations. So it notices an SDK or database change, but not ElevenLabs retiring a voice or model, or a language that a model doesn't support. This does, for about 120 characters of credit:
 
 ```bash
 ELEVENLABS_LIVE_API_KEY=... pytest backend/tests/backend/test_elevenlabs_live.py
 ```
 
-`deploy.sh` makes the same recordings with production's key (`scripts/prod/check_paid_services.py`), and stops if any voice fails. Run the test above when you change the voices, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
+`deploy.sh` makes similar recordings with production's key (`scripts/prod/check_paid_services.py`), and stops if any voice or model fails. Run the test above when you change the voices, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
 
 The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so that a deploy uses the one that was tested. Voices are used by ID, so they needn't be in the account's "My Voices", but that needs a paid ElevenLabs plan.
 
@@ -123,7 +126,7 @@ The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so tha
 
 - Update both `SentenceAudio` and `LemmaAudio` tables if schema changes are required.
 - Keep the metadata payload shaped like `{ provider, voice_name, model, settings }` so downstream tooling can reason about audio provenance.
-- When changing `ELEVENLABS_VOICE_POOL`, `ELEVENLABS_MODEL` or the `elevenlabs` version, run the live check above.
+- When changing the voices or models in `backend/config.py`, or the `elevenlabs` version, run the live check above.
 - Remember to adapt the front-end constants in `frontend/src/lib/config.ts` (`LEMMA_AUDIO_SAMPLES`, `SENTENCE_AUDIO_SAMPLES`) if default counts change.
 
 

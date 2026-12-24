@@ -6,19 +6,21 @@
   import X from 'phosphor-svelte/lib/X';
   import FunnelSimple from 'phosphor-svelte/lib/FunnelSimple';
   import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
-  import { getPageUrl } from '$lib/navigation';
+  import { getLoginUrl, getPageUrl } from '$lib/navigation';
   import { getApiUrl, apiFetch } from '$lib/api';
   import { page } from '$app/stores'; // Import page store for current URL
   import Alert from '$lib/components/Alert.svelte'; // Import Alert
   import { AudioPlayer } from '$lib';
   import { RouteName } from '$lib/generated/routes';
+  import { trackPresence } from '$lib/still-here';
   import EnhancedText from '$lib/components/EnhancedText.svelte';
   
   export let data;
   
   // Define login URL with redirect back to current page
-  $: loginUrl = `/auth?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`;
+  $: loginUrl = getLoginUrl($page.url);
   
+  const ifStillHere = trackPresence();
   let currentStage = 1; // 1: Audio only, 2: Show sentence, 3: Show translation
   let isIgnoring = false; // Track if we're currently ignoring a lemma
   let ignoreError = ''; // Store any error messages during ignore operation
@@ -145,14 +147,14 @@
         
         // After a short delay, load a new flashcard
         setTimeout(() => {
-          nextSentence();
+          ifStillHere(nextSentence);
         }, 500);
       } catch (error: any) {
         // Handle 401 unauthorized error
         if (error.status === 401) {
           ignoreError = 'Please login to ignore words';
           setTimeout(() => {
-            window.location.href = loginUrl;
+            ifStillHere(() => (window.location.href = loginUrl));
           }, 1500);
           return;
         }

@@ -26,7 +26,7 @@ from utils.exceptions import (
     SpeechGenerationError,
     UserInputError,
 )
-from utils.auth_utils import api_auth_required
+from utils.auth_utils import api_auth_required, may_change, not_yours_response
 from utils.error_utils import safe_error_message
 from utils.cache_utils import (
     cache_publicly,
@@ -200,15 +200,38 @@ def get_sentence_audio_by_language_api(target_language_code: str, sentence_id: i
     return get_sentence_audio_api(target_language_code, sentence_id)
 
 
+def _get_sentence_to_change(target_language_code: str, slug: str) -> Sentence | None:
+    """Find the sentence to delete or rename.
+
+    Sentences from different texts can share an address, so the page also sends the `id`.
+    Without one, returns None if there are several.
+    """
+    query = Sentence.select().where(
+        Sentence.target_language_code == target_language_code, Sentence.slug == slug
+    )
+    if "id" in request.args:
+        query = query.where(Sentence.id == request.args.get("id", -1, type=int))
+    sentences = list(query.limit(2))
+    if not sentences:
+        raise DoesNotExist
+    return sentences[0] if len(sentences) == 1 else None
+
+
+def _several_sentences_response():
+    message = "Several sentences have this address, so please say which by its id."
+    return jsonify({"error": message, "message": message}), 409
+
+
 @sentence_api_bp.route("/<target_language_code>/<slug>", methods=["DELETE"])
 @api_auth_required
 def delete_sentence_api(target_language_code: str, slug: str):
     """Delete a sentence."""
     try:
-        sentence = Sentence.get(
-            (Sentence.target_language_code == target_language_code)
-            & (Sentence.slug == slug)
-        )
+        sentence = _get_sentence_to_change(target_language_code, slug)
+        if sentence is None:
+            return _several_sentences_response()
+        if not may_change(sentence):
+            return not_yours_response()
         sentence.delete_instance()
         return "", 204
     except DoesNotExist:
@@ -227,17 +250,24 @@ def rename_sentence_api(target_language_code: str, slug: str):
         new_text = data["new_text"].strip()
         if not new_text:
             return jsonify({"error": "Invalid sentence text"}), 400
+        if not slugify(new_text):
+            return (
+                jsonify({"error": "The sentence needs at least one letter or number"}),
+                400,
+            )
 
-        sentence = Sentence.get(
-            (Sentence.target_language_code == target_language_code)
-            & (Sentence.slug == slug)
-        )
+        sentence = _get_sentence_to_change(target_language_code, slug)
+        if sentence is None:
+            return _several_sentences_response()
+
+        if not may_change(sentence):
+            return not_yours_response()
 
         # Update the sentence text - this will trigger slug regeneration in save()
         sentence.sentence = new_text
         sentence.slug = slugify(new_text)  # Manually update slug
 
-        sentence.save()
+        sentence.save(only=["sentence", "slug", "updated_at"])
 
         return jsonify({"new_text": new_text, "new_slug": sentence.slug}), 200
 
