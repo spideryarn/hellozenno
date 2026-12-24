@@ -60,7 +60,9 @@ def ask_api(path, pick=lambda answer: answer):
 def needs_api(needs):
     """If a page fails, see whether that is because the API doesn't give it what it needs.
 
-    `needs` has the paths that the page asks, each with something to take from the answer.
+    `needs` has the paths that the page asks, each with something to take from the answer. This finds an
+    API that is down or has nothing, not every malformed answer. For those the page gets the blame, and
+    the deploy puts the old frontend back, which does no harm.
     """
     try:
         yield
@@ -229,26 +231,32 @@ for name, needs in {
             return len(list_rows(content, name))
 
 
+WORD = "καλός"
+WORD_PAGE = f"/language/el/wordform/{urllib.parse.quote(WORD)}"
+
+
 @check("Search leads to the word's page", page=True)
 def _():
-    word = urllib.parse.quote("καλός")
-    page_path = f"/language/el/wordform/{word}"
+    path = f"/api/lang/el/search/{urllib.parse.quote(WORD)}"
+    leads_to = ask_api(path, lambda answer: answer["redirect_url"])
+    if leads_to != WORD_PAGE:
+        raise ApiProblem(f"it leads to {leads_to}")
+    return WORD
 
-    def leads_there(answer):
-        expect(answer["redirect_url"] == page_path, f"it leads to {answer}")
 
-    ask_api(f"/api/lang/el/search/{word}", leads_there)
-
+@check("A word's page opens", page=True)
+def _():
     def has_the_word(answer):
-        text = json.dumps(answer["data"], ensure_ascii=False)
-        return "καλός" in text and "good" in text
+        return "good" in ", ".join(answer["data"]["wordform_metadata"]["translations"])
 
-    with needs_api({f"/api/lang/word/el/wordform/{word}": has_the_word}):
-        status, _, content = fetch(f"{SITE}{page_path}?{fresh}")
+    with needs_api(
+        {f"/api/lang/word/el/wordform/{urllib.parse.quote(WORD)}": has_the_word}
+    ):
+        status, _, content = fetch(f"{SITE}{WORD_PAGE}?{fresh}")
         page = content.decode()
         expect(status == 200, f"status {status}")
-        expect("καλός" in page and "good" in page, "the word or its meaning is missing")
-    return "καλός"
+        expect(WORD in page and "good" in page, "the word or its meaning is missing")
+    return WORD
 
 
 @check("A text opens, with words to click on", page=True)
