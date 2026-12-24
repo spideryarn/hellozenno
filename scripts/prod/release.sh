@@ -57,6 +57,7 @@ if ! python -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/
     echo_error "Another release is still running. Follow the newest release_....log in $OUT_DIR"
     exit 1
 fi
+
 step "1 of 4: Checking this checkout, and what is live now"
 ./scripts/prod/check_ready.sh
 
