@@ -6,7 +6,7 @@
   import X from 'phosphor-svelte/lib/X';
   import FunnelSimple from 'phosphor-svelte/lib/FunnelSimple';
   import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
-  import { getPageUrl } from '$lib/navigation';
+  import { getLoginUrl, getPageUrl } from '$lib/navigation';
   import { getApiUrl, apiFetch } from '$lib/api';
   import { page } from '$app/stores'; // Import page store for current URL
   import Alert from '$lib/components/Alert.svelte'; // Import Alert
@@ -17,7 +17,7 @@
   export let data;
   
   // Define login URL with redirect back to current page
-  $: loginUrl = `/auth?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`;
+  $: loginUrl = getLoginUrl($page.url);
   
   let currentStage = 1; // 1: Audio only, 2: Show sentence, 3: Show translation
   let isIgnoring = false; // Track if we're currently ignoring a lemma

@@ -152,6 +152,22 @@ PYTHAINLP_ENGINE_DEFAULT: str = "newmm"
 # 31 December 2026. ElevenLabs retires voices and models, so see docs/reference/AUDIO.md,
 # "Checking against the real ElevenLabs".
 ELEVENLABS_MODEL: str = "eleven_multilingual_v2"
+# For the languages that ELEVENLABS_MODEL doesn't support. It garbles Vietnamese, Thai, Telugu and
+# Punjabi, for example, without any error.
+ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES: str = "eleven_v4"
+ELEVENLABS_OTHER_LANGUAGES: set[str] = {
+    "bn",
+    "ha",
+    "hu",
+    "mr",
+    "no",
+    "pa",
+    "sw",
+    "te",
+    "th",
+    "ur",
+    "vi",
+}
 ELEVENLABS_VOICE_POOL: dict[str, str] = {
     "Alicia": "BFd5oBc2DDna33pSi4Gf",
     "Baxter": "jSuBIjxMKhqIfb0wCK1F",
