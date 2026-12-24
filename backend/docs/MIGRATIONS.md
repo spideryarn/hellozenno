@@ -319,7 +319,7 @@ See `migrations/033_add_user_reference_fields.py` and `migrations/034_add_userle
 ## 2024-09-16 Sentence audio variants refresh
 
 - **045_add_metadata_drop_voice_name_from_lemma_audio**
-  - Adds a JSON (not JSONB) `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and was meant to remove the dedicated `voice_name` column (it did not: 049 does).
+  - Adds a JSON (not JSONB) `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and was meant to remove the dedicated `voice_name` column (it did not: 049 does). The backfill fails if the table already has rows, because it runs before the column is added; the rollback has the same fault.
   - Creates a `(lemma_id, created_at)` index to support ordered variant lookups. Rollback re-introduces `voice_name` (best-effort) while keeping metadata.
 - **046_create_sentence_audio_table**
   - Introduces `sentenceaudio` for variant storage (FK → `sentence`, optional FK → `auth.users`). Adds indexes on `sentence_id` and `(sentence_id, created_at)` and enforces cascading deletes.

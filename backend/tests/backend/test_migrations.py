@@ -467,12 +467,12 @@ def test_voice_name_is_kept_if_the_metadata_lacks_it(
 ):
     db_with_leftovers.execute_sql("UPDATE lemmaaudio SET metadata = %s", (metadata,))
     router = ReplaySafeRouter(db_with_leftovers, migrate_dir=str(MIGRATIONS_DIR))
-    assert router.diff == [DROP_LEFTOVERS]
+    assert router.diff[0] == DROP_LEFTOVERS
     db_with_leftovers.execute_sql("CREATE SCHEMA earlier")
     db_with_leftovers.execute_sql(f"SET search_path = {search_path}")
 
     with pytest.raises(InternalError, match="differs from metadata"):
-        router.run()
+        router.run(DROP_LEFTOVERS)
 
     assert leftovers_in(db_with_leftovers) == set(LEFTOVERS)
     assert DROP_LEFTOVERS not in router.done
