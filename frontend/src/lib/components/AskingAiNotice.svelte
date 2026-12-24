@@ -40,7 +40,7 @@
 		<div class="alert alert-info d-flex align-items-center gap-3 mb-0 shadow">
 			<div class="spinner-border spinner-border-sm flex-shrink-0" aria-hidden="true"></div>
 			<span>
-				Still loading. If we don't have all of this word's details yet, we're asking the AI for
+				Still loading. If we don't have all of this word's details yet, we may be asking the AI for
 				them, which can take a minute.
 			</span>
 		</div>
