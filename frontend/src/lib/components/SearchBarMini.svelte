@@ -16,15 +16,16 @@
 
   // The box follows a suggestion or the Back button, unless the reader has typed something since
   let lastSearch = initialQuery;
+  let isSearching = false;
   function follow(query: string) {
     if (searchQuery === lastSearch) searchQuery = query;
     lastSearch = query;
+    isSearching = false; // these results have replaced any search still going
   }
   $: follow(initialQuery);
 
   let searchInput: HTMLInputElement;
   let searchButton: HTMLAnchorElement;
-  let isSearching = false;
   
   onMount(() => {
     if (autofocus && searchInput) {
