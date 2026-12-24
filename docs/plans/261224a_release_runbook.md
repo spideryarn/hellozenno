@@ -36,7 +36,7 @@ Everything here can be run by anyone with the production files. None of it uses 
    ./scripts/prod/check_ready.sh
    ```
 
-3. Check that ElevenLabs, OpenAI and Claude work with production's keys. It costs about 1.5 cents, and prints that first. `deploy.sh` runs it again, but it is better to find a problem now.
+3. Check that ElevenLabs, OpenAI and Claude work with production's keys. It costs about 2.5 cents, and prints that first. `deploy.sh` runs it again, but it is better to find a problem now.
 
    ```bash
    python scripts/prod/check_paid_services.py

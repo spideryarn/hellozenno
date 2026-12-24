@@ -16,8 +16,8 @@ The version is in the setting, not here. So are the end dates: look them up on t
 | --- | --- | --- | --- | --- |
 | All text: dictionary entries, translation, finding words and phrases, reading text from images and web pages, generated texts, Learn sentences | Anthropic | `CLAUDE_MODEL_NAME` in `backend/config.py` | No new texts processed, no new dictionary entries, no new Learn sentences. Saved ones still show | [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations) |
 | Turning an uploaded recording into text | OpenAI | `TRANSCRIPTION_MODEL` in `backend/config.py` | Uploaded recordings are saved, but processing them into text fails | [OpenAI](https://developers.openai.com/api/docs/deprecations) |
-| Speaking words and sentences | ElevenLabs | `ELEVENLABS_MODEL` in `backend/config.py` | No new recordings. Saved ones still play | [ElevenLabs models](https://elevenlabs.io/docs/overview/models#deprecated-models) |
-| The voices it speaks in, which retire separately | ElevenLabs | `ELEVENLABS_VOICE_POOL` in `backend/config.py` | The same, for that voice | [ElevenLabs voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices) |
+| Speaking words and sentences | ElevenLabs | Two models in `backend/config.py`: `DEFAULT_SPEECH` for most languages, and `SPEECH_BY_LANGUAGE` for Greek and 11 others | No new recordings. Saved ones still play | [ElevenLabs models](https://elevenlabs.io/docs/overview/models#deprecated-models) |
+| The voices it speaks in, which retire separately | ElevenLabs | `ELEVENLABS_VOICE_POOL` and `GREEK_VOICES` in `backend/config.py` | The same, for that voice | [ElevenLabs voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices) |
 | Developers only: the reviewers in "triple review" | Factory | `model:` in each `.factory/droids/*.md`, repeated in `docs/generic/CHIEF_ENGINEER.md` | That reviewer doesn't run. Readers notice nothing | [Factory](https://docs.factory.ai/cli/user-guides/choosing-your-model) |
 | Developers only: reviews and tasks through the Codex CLI | OpenAI | `DEFAULT_MODEL` in `scripts/run-codex.ts`, and the examples in `AGENTS.md` | The review doesn't run. Readers notice nothing | [OpenAI](https://developers.openai.com/api/docs/deprecations) |
 
@@ -74,8 +74,10 @@ silence, a long recording and every language code we support. It cost about $0.4
 clip to make a long one: the repeats confuse the result. Computer voices are easier than real people,
 so listen to a real recording too.
 
-**Speech.** We haven't compared speech models. Generate the same few sentences with each and listen,
-in more than one language. `docs/reference/AUDIO.md`, "Checking against the real ElevenLabs", has a
+**Speech.** Two models are in use: the default, and another for Greek and 11 languages that the default
+doesn't support. We have checked foreign accents only in Greek, and found no consistent difference
+between the two: see `docs/reference/VOICE_ACCENTS.md`. To compare models, generate the same few
+sentences with each and listen, in more than one language. `docs/reference/AUDIO.md`, "Checking against the real ElevenLabs", has a
 quick check that the current model and voices still work.
 
 ## What past upgrades taught us
@@ -88,7 +90,8 @@ quick check that the current model and voices still work.
 - **Newer models take prompts more literally.** Told to `Use "\n\n" to separate paragraphs`, Sonnet 5.6
   typed a backslash and an n. Read the text, not just whether the JSON parses.
 - **Voices retire too.** Every voice we used was an ElevenLabs default voice, and that whole
-  set ends on one day, 31 December 2026. The ones we use now have no end date.
+  set ends on one day, 31 December 2026. Most of the ones we use now have no end date. Seven of
+  the Greek ones come with two years' notice instead: see `GREEK_VOICES` in `backend/config.py`.
 - **Test with the SDK version production installs.** anthropic 1.x removed `temperature`, so passing it
   failed in production while an older local version worked. That is why `requirements.txt` limits the
   versions.
