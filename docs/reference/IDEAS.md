@@ -71,4 +71,19 @@ them: see "New Tables" in `backend/docs/MIGRATIONS.md`. They don't need all of t
 Postgres can grant some columns of a table. But then a query for `*` fails, and so does one for any column that was
 left out, so check every query first. New columns would also need their own grant.
 
+## 6. A "Write this entry again" button
+
+Suggestion from Claude. When a word's translation or details are poor, the only way to correct them is to delete the
+word and open it again. That also deletes its word forms, so they disappear from texts until those are processed
+again. And if other people added some of the word forms, only an admin can do it.
+
+A button on the lemma page, for the person who added it or an admin, would have the AI write the entry again. It would
+replace only what the AI wrote, and keep the word forms, their links to texts, and the recordings.
+
+## 7. Translate a whole text again
+
+Suggestion from Claude. A text is translated once, and processing it again keeps that translation. If it's poor, the
+only way to get another is to upload the text again. A button like the one in 6 could replace just the translation,
+for the person who added the text or an admin.
+
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
