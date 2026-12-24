@@ -33,6 +33,21 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 ```
 
+## Root-relative /api URLs
+
+A URL such as `/api/lang/lemma/el/x/audio` works in local dev and returns 404 in production. In dev,
+`frontend/vite.config.ts` proxies `/api` to Flask. In production the frontend
+(`www.hellozenno.com`) and the API (`api.hellozenno.com`) are separate Vercel projects, and `www`
+has no `/api` route.
+
+Some endpoints return paths like this, for example the audio `variants` endpoints. Pass them through
+`resolveApiPath()` from `$lib/api` before giving them to `new Audio()`, `<img src>` or a plain
+`fetch()`. `apiFetch` and `getApiUrl` already build full URLs.
+
+If something works locally and is broken in production, look for this first: testing on localhost
+will always show it working. It is why lemma and sentence audio did not play in production until
+2026-08-31.
+
 ## Example Usage
 
 Here's how to fetch data from the API in a SvelteKit component:

@@ -36,6 +36,39 @@ The Flask API runs on port 3000 and generates logs in `logs/backend.log`.
 
 The SvelteKit frontend runs on port 5173 and generates logs in `logs/frontend.log`.
 
+#### Running on the shared Hetzner box
+
+`gjd-remote setup` installs dependencies only. For what the box is and how the repo got there, see
+[the box setup plan](../../docs/plans/260831a_remote_box_gjd_remote_setup.md). To run the app there:
+
+1. **Complete `.env.local`.** `gjd-remote push-env` leaves out `DATABASE_URL` and `FLASK_SECRET_KEY`.
+   Use `postgresql://postgres:postgres@127.0.0.1:54322/postgres` and any random string. Also check
+   `PUBLIC_SUPABASE_ANON_KEY`: it once arrived as a row of asterisks, which shows up as SvelteKit 500s
+   saying "Expected 3 parts in JWT; got 1". The local value is the `ANON_KEY` that
+   `supabase status -o env` prints.
+2. **Use `peewee-migrate` 1.13.0** for the first migration: see [MIGRATIONS.md](MIGRATIONS.md).
+3. **Run the frontend on 5180.** Port 5173 belongs to another repo there. Set
+   `VITE_FRONTEND_URL=http://localhost:5180` in `.env.local`, or the API refuses the browser's calls
+   (CORS).
+
+```bash
+# In each terminal, from the repo root. `set -a` matters: a plain `source .env.local`
+# does not export the values, so SvelteKit never sees them.
+source .venv/bin/activate && set -a && . ./.env.local && set +a
+
+FLASK_PORT=3000 ./scripts/local/run_backend.sh                # terminal 1
+cd frontend && npm run dev -- --port 5180 --strictPort        # terminal 2
+```
+
+`run_frontend.sh` always uses Vite's default port, so don't use it there. Without `--strictPort`,
+Vite quietly moves to the next free port, which may be one another project expects to use.
+
+The box has no `psql`. To create the [local test users](../../docs/reference/LOCAL_TEST_USERS.md):
+
+```bash
+docker exec -i supabase_db_hellozenno psql -U postgres -d postgres < backend/oneoff/create_local_test_auth_users.sql
+```
+
 ### Dependency Management
 
 #### Svelte 5 Compatibility
