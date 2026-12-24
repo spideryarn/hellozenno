@@ -13,10 +13,11 @@ from urllib.parse import urlparse
 
 import psycopg2
 import pytest
-from peewee import CharField, Model
+from peewee import CharField, DatabaseProxy, Model
+from peewee_migrate import Migrator
 from psycopg2 import sql
 
-from db_models import get_models
+from db_models import Sourcedir, get_models
 from utils.db_connection import MonitoredPooledPostgresqlExtDatabase
 from utils.env_config import DATABASE_URL
 from utils.migration_router import ReplaySafeRouter, ReplayTouchedDatabaseError
@@ -238,36 +239,113 @@ def rollback(migrator, database, *, fake=False):
     assert "queued" not in {c.name for c in populated_db.get_columns("lemma")}
 
 
+@pytest.fixture
+def statements(populated_db):
+    """Every statement sent to the database from now on, transactions and reads included."""
+    sent = []
+
+    class RecordingCursor(psycopg2.extensions.cursor):
+        def execute(self, query, params=None):
+            sent.append(query)
+            return super().execute(query, params)
+
+    populated_db.close()
+    populated_db.close_all()
+    populated_db.connect_params["cursor_factory"] = RecordingCursor
+    populated_db.execute_sql("SELECT 1")
+    assert sent == ["SELECT 1"]
+    sent.clear()
+    return sent
+
+
+def _close(database):
+    database.close()
+    database.close_all()
+
+
+@pytest.mark.parametrize("connection_open", [True, False])
+def test_replaying_every_migration_sends_nothing_to_the_database(
+    populated_db, statements, connection_open
+):
+    router = ReplaySafeRouter(populated_db, migrate_dir=str(MIGRATIONS_DIR))
+    migrator = Migrator(populated_db)
+    if not connection_open:
+        _close(populated_db)
+
+    for name in router.todo:
+        router.run_one(name, migrator)
+        assert migrator.__ops__ == []
+
+    assert statements == []
+    assert populated_db.is_closed() is not connection_open
+    # Later migrations use these models for real
+    assert list(migrator.orm)
+    assert {model._meta.database for model in migrator.orm} == {populated_db}
+
+
+UPDATE_SQL = "\"UPDATE lemma SET etymology = 'replayed'\""
+
+
+@pytest.mark.parametrize("connection_open", [True, False])
+@pytest.mark.parametrize("proxied", [True, False])
 @pytest.mark.parametrize(
-    "statement",
+    "code",
     [
         # A model that is still bound to the real database
-        'migrator.orm["userlemma"].update(ignored_dt=None).execute()',
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    migrator.orm['userlemma'].update(ignored_dt=None).execute()",
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    list(migrator.orm['userlemma'].select())",
         # Going round execute_sql
-        "database.connection().cursor().execute(\"UPDATE lemma SET etymology = 'replayed'\")",
-        "database.cursor().execute(\"UPDATE lemma SET etymology = 'replayed'\")",
-        "database.connect()",
+        "def migrate(migrator, database, *, fake=False):\n"
+        f"    database.connection().cursor().execute({UPDATE_SQL})",
+        "def migrate(migrator, database, *, fake=False):\n"
+        f"    database.cursor().execute({UPDATE_SQL})",
+        "def migrate(migrator, database, *, fake=False):\n    database.connect()",
+        # At module level, with a database of its own
+        "from utils.db_connection import get_db_config\n"
+        f"get_db_config().execute_sql({UPDATE_SQL})",
     ],
 )
-@pytest.mark.parametrize("connection_open", [True, False])
 def test_replay_stops_before_a_statement_reaches_the_database(
-    populated_db, migrations_copy, statement, connection_open
+    populated_db, statements, migrations_copy, code, proxied, connection_open
 ):
-    (migrations_copy / "998_old.py").write_text(
-        f"def migrate(migrator, database, *, fake=False):\n    {statement}\n"
-    )
-    (migrations_copy / "999_new.py").write_text(EMPTY_MIGRATION)
-    populated_db.execute_sql(
-        "INSERT INTO migratehistory (name, migrated_at) VALUES ('998_old', now())"
-    )
-    before = snapshot(populated_db)
+    (migrations_copy / "998_old.py").write_text(code + "\n")
+    database = populated_db
+    if proxied:
+        database = DatabaseProxy()
+        database.initialize(populated_db)
+    router = ReplaySafeRouter(database, migrate_dir=str(migrations_copy))
+    migrator = Migrator(database)
+    router.run_one("034_add_userlemma_table", migrator)
     if not connection_open:
-        populated_db.close()
-        populated_db.close_idle()
+        _close(populated_db)
 
-    router = ReplaySafeRouter(populated_db, migrate_dir=str(migrations_copy))
     with pytest.raises(ReplayTouchedDatabaseError):
-        router.run()
+        router.run_one("998_old", migrator)
 
-    assert snapshot(populated_db) == before
-    assert "999_new" not in router.done
+    assert statements == []
+    assert populated_db.is_closed() is not connection_open
+
+
+def test_nothing_from_a_failed_replay_is_run_later(
+    populated_db, statements, migrations_copy
+):
+    new = migrations_copy / "999_new.py"
+    new.write_text(
+        "def migrate(migrator, database, *, fake=False):\n"
+        "    migrator.sql('UPDATE lemma SET commonality = commonality + 1')\n"
+        "    if fake:\n"
+        "        database.connect()\n"
+    )
+    router = ReplaySafeRouter(populated_db, migrate_dir=str(migrations_copy))
+    migrator = router.migrator
+    with pytest.raises(ReplayTouchedDatabaseError):
+        # Replays the pending migration too
+        router.create("generated", auto=[Sourcedir])
+    statements.clear()
+
+    router.run()
+
+    assert router.migrator is not migrator
+    assert len([s for s in statements if "commonality + 1" in s]) == 1

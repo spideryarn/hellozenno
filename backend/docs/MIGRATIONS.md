@@ -25,8 +25,9 @@ two have drifted apart. CI does not run pytest, so run it yourself after changin
 schema. Its own block on their SQL doesn't work for our database class, so use `ReplaySafeRouter`
 (`backend/utils/migration_router.py`), as `utils/migrate.py` does, never the library's `Router`. It
 gives a replayed migration a stand-in database, where SQL is discarded and queries return no rows. If
-an old migration reaches a real connection some other way, it stops with `ReplayTouchedDatabaseError`
-before anything runs. To fix that, make that migration do nothing immediately when `fake` is true.
+an old migration asks Peewee for a real connection some other way, it stops with
+`ReplayTouchedDatabaseError` before sending anything. (A migration that opened its own `psycopg2`
+connection would not be caught; none does.) To fix that, make that migration do nothing immediately when `fake` is true.
 
 ## Core Principles
 

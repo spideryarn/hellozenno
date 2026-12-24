@@ -1,10 +1,11 @@
 """A peewee-migrate Router whose replay of old migrations can't touch the database."""
 
 from contextlib import ExitStack, contextmanager
+from threading import RLock
 from unittest import mock
 
 import peewee as pw
-from peewee_migrate import Router
+from peewee_migrate import Migrator, Router
 from playhouse.postgres_ext import PostgresqlExtDatabase
 
 
@@ -61,10 +62,18 @@ def _refuse(*args, **kwargs):
     )
 
 
+_replay_lock = RLock()
+
+
 @contextmanager
-def _connections_refused(database: pw.Database):
-    """Refuse every connection and cursor on this database, and on others of its classes."""
-    with ExitStack() as patches:
+def _connections_refused(database: pw.Database | pw.Proxy):
+    """Refuse every connection and cursor on this database, and on others of its classes.
+
+    This affects the whole process, so don't replay migrations inside a running web server.
+    """
+    if isinstance(database, pw.Proxy):
+        database = database.obj
+    with _replay_lock, ExitStack() as patches:
         for cls in type(database).__mro__:
             for name in ("connect", "connection", "cursor"):
                 if name in vars(cls):
@@ -80,17 +89,38 @@ class ReplaySafeRouter(Router):
     their SQL doesn't work for `PostgresqlExtDatabase`, which overrides `execute_sql`.
 
     So a replayed migration gets an offline stand-in for `database`, where SQL is discarded and
-    queries return no rows. Anything that reaches a real connection some other way, such as
-    through a model bound to it, raises before it runs.
+    queries return no rows. Anything that asks Peewee for a real connection some other way, such
+    as through a model bound to it, raises before it runs.
     """
 
-    def read(self, name: str):
-        migrate, rollback = super().read(name)
+    def run_one(
+        self,
+        name: str,
+        migrator: Migrator,
+        *,
+        fake: bool = True,
+        downgrade: bool = False,
+        force: bool = False,
+    ) -> str:
+        if not fake:
+            return super().run_one(
+                name, migrator, fake=False, downgrade=downgrade, force=force
+            )
 
-        def replay_safe_migrate(migrator, database, *, fake: bool = False):
-            if not fake:
-                return migrate(migrator, database, fake=False)
-            with _connections_refused(database):
-                return migrate(migrator, _OfflineDatabase(), fake=True)
+        try:
+            with _connections_refused(self.database):
+                # Reading a migration runs its module-level code, so that is guarded too
+                migrate, _ = self.read(name)
+                migrate(migrator, _OfflineDatabase(), fake=True)
+        except Exception:
+            # Its picture of the schema is incomplete, so don't let a later run reuse it
+            self.__dict__.pop("migrator", None)
+            self.logger.exception("Replaying migration failed: %s", name)
+            raise
+        finally:
+            migrator.__ops__ = []
 
-        return replay_safe_migrate, rollback
+        if force:  # record it as applied, without running it
+            self.model.create(name=name)
+            self.logger.info("Done %s", name)
+        return name
