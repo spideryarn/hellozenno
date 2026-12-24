@@ -95,9 +95,9 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 
 ## When it goes wrong
 
-The speaker buttons and the Learn page show the reader why ElevenLabs refused, as a short code, e.g. "The speech service couldn't make this recording (quota_exceeded)". The API answers 502 for these. The full error is in the backend log.
+"New audio isn't available at the moment" means ElevenLabs couldn't make a recording. The API answers 502, and saved recordings still play. The reason is in the backend log: search for "ElevenLabs".
 
-| Code | What to do |
+| Code in the log | What to do |
 | --- | --- |
 | `quota_exceeded` | Out of ElevenLabs credit |
 | `voice_not_found` | They retired several voices. A single one is only logged, as another is used instead. Replace them in `ELEVENLABS_VOICE_POOL` in `backend/config.py` |

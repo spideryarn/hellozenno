@@ -74,7 +74,7 @@ describe.each([
   });
 
   test('says why the speech service refused', async () => {
-    const message = "The speech service couldn't make this recording (quota_exceeded).";
+    const message = "New audio isn't available at the moment.";
     ensure = { status: 502, body: { error: 'Audio generation failed', message } };
     await press();
     expect((await screen.findByRole('alert')).textContent).toBe(message);

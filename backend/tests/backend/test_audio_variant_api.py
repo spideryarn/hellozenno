@@ -54,6 +54,8 @@ class TestSerialiseVariants:
         assert out["metadata"] == {}
 
 
+NO_NEW_AUDIO = "New audio isn't available at the moment."
+
 VARIANT_MODELS = {"lemma": LemmaAudio, "sentence": SentenceAudio}
 
 
@@ -134,17 +136,22 @@ class TestEnsureAudio:
         assert client.post(f"{owner.ensure_url}?n=3").get_json()["created"] == 2
         assert owner.audio.select().count() == 3
 
-    def test_the_reader_is_told_why_elevenlabs_refused(self, client, owner, elevenlabs):
+    def test_out_of_credit_is_plain_to_the_reader_and_explained_in_the_log(
+        self, client, owner, elevenlabs
+    ):
         elevenlabs.credit = 0
-
-        response = client.post(owner.ensure_url)
+        logged = []
+        handler = logger.add(logged.append, level="ERROR")
+        try:
+            response = client.post(f"{owner.ensure_url}?n=3")
+        finally:
+            logger.remove(handler)
 
         assert response.status_code == 502
-        body = response.get_json()
-        assert body["message"] == (
-            "The speech service couldn't make this recording (quota_exceeded)."
-        )
-        assert "private" not in str(body)
+        assert response.get_json()["message"] == NO_NEW_AUDIO
+        assert "quota_exceeded" not in str(response.get_json())
+        assert "quota_exceeded" in logged[0]
+        assert len(elevenlabs.requests) == 1, "another voice wouldn't help"
 
     def test_a_retired_voice_is_replaced_by_another(
         self, client, owner, elevenlabs, monkeypatch
@@ -171,7 +178,7 @@ class TestEnsureAudio:
         elevenlabs.voices.clear()
         response = client.post(f"{owner.ensure_url}?n=3")
         assert response.status_code == 502
-        assert "voice_not_found" in response.get_json()["message"]
+        assert response.get_json()["message"] == NO_NEW_AUDIO
         assert len(elevenlabs.requests) == 3
 
     def test_recordings_in_voices_we_no_longer_use_still_count_and_play(
@@ -206,7 +213,7 @@ class TestEnsureAudio:
         monkeypatch.setattr(elevenlabs, "_respond", time_out)
         response = client.post(owner.ensure_url)
         assert response.status_code == 502
-        assert "no response" in response.get_json()["message"]
+        assert response.get_json()["message"] == NO_NEW_AUDIO
         assert len(elevenlabs.requests) == 1
 
     def test_failure_to_save_is_a_500_and_the_real_error_is_logged(
@@ -254,7 +261,7 @@ class TestLearnAudio:
         elevenlabs.credit = 0
         response = client.post(f"/api/lang/learn/sentence/{sentence.id}/ensure-audio")
         assert response.status_code == 502
-        assert "quota_exceeded" in response.get_json()["message"]
+        assert response.get_json()["message"] == NO_NEW_AUDIO
 
 
 def test_logged_out_visitor_can_play_a_flashcard_with_only_one_recording(
@@ -281,7 +288,7 @@ def test_a_flashcard_without_audio_says_why(client, sentence, elevenlabs):
 
     assert data["audio_url"] is None
     assert not data["audio_requires_login"]
-    assert "quota_exceeded" in data["audio_error"]
+    assert data["audio_error"] == NO_NEW_AUDIO
 
 
 def test_an_old_recording_copied_by_migration_050(client, sentence, elevenlabs):
