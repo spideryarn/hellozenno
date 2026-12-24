@@ -2,6 +2,7 @@
   import type { PageData } from './$types';
   import { uploadProblem } from '$lib/upload-problem';
   import { getApiUrl, apiFetch } from '$lib/api';
+  import { getLoginUrl } from '$lib/navigation';
   import { RouteName } from '$lib/generated/routes';
   import Trash from 'phosphor-svelte/lib/Trash';
   import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
@@ -27,7 +28,7 @@
   let { data }: { data: PageData } = $props();
   
   // Define login URL with redirect back to current page using $derived
-  const loginUrl = $derived(`/auth?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`);
+  const loginUrl = $derived(getLoginUrl($page.url));
   
   // Helper function to create headers with auth token
   // TODO: Consider merging this with apiFetch functionality since apiFetch already handles auth headers

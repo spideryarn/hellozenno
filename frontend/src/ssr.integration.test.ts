@@ -490,6 +490,25 @@ describe('redirects', { timeout: 60_000 }, () => {
 		);
 	});
 
+	it('goes back to the same search or word after login', async () => {
+		const cookie = cookieHeader(makeSession(3600, 'reader'));
+		answers['GET /api/lang/el/search'] = { status: 200, body: { target_language_name: 'Greek' } };
+		const word = encodeURIComponent('a&b?#+ά');
+		answers[`GET /api/lang/word/el/wordform/${word}`] = {
+			status: 401,
+			body: { authentication_required_for_generation: true }
+		};
+		for (const path of [`/language/el/search?q=${word}`, `/language/el/wordform/${word}`]) {
+			const { document } = new JSDOM(await (await get(path)).text()).window;
+			const links = [...document.querySelectorAll('a[href^="/auth?next="]')];
+			expect(links.length).toBeGreaterThan(1); // One is at the top of every page
+			for (const link of links) {
+				const response = await get(link.getAttribute('href')!, { cookie });
+				expect(response.headers.get('location')).toBe(path);
+			}
+		}
+	});
+
 	it('gives the login form the same destination', async () => {
 		const shown = async (next: string) =>
 			/Attempting redirect to: ([^)]*)\)/.exec(

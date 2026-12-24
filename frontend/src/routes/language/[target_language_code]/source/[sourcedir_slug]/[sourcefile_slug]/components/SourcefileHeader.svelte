@@ -10,7 +10,7 @@
   } from '$lib';
   import Info from 'phosphor-svelte/lib/Info';
   import { goto } from '$app/navigation';
-  import { getPageUrl } from '$lib/navigation';
+  import { getLoginUrl, getPageUrl } from '$lib/navigation';
   import { onMount, onDestroy } from 'svelte';
   import Trash from 'phosphor-svelte/lib/Trash';
   import Image from 'phosphor-svelte/lib/Image';
@@ -652,13 +652,13 @@
           <span class="error-message">
             {$myProcessingState.error}
             {#if $myProcessingState.error === LOGIN_NEEDED}
-              Please <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}`}>log in</a> to process this file.
+              Please <a href={getLoginUrl($page.url)}>log in</a> to process this file.
             {/if}
           </span>
         {/if}
       {:else}
         <div class="process-controls login-prompt">
-          <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}`} class="button is-light">
+          <a href={getLoginUrl($page.url)} class="button is-light">
             Login to Process Text
           </a>
         </div>

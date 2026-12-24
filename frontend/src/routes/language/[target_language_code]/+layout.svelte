@@ -2,6 +2,9 @@
     import { page } from '$app/stores';
     import { SITE_NAME } from '$lib/config';
     import { SearchBarMini } from '$lib';
+    import type { LayoutProps } from './$types';
+
+    export let params: LayoutProps['params'];
 </script>
 
 <svelte:head>
@@ -20,5 +23,10 @@
 {/if}
 
 <div class="container">
-    <slot></slot>
+    <!-- SvelteKit keeps a page's component when only a parameter in the address changes, such as the
+         language or the word. Many pages read their data once, so they have to start again.
+         Not $page.params: that changes after the page itself, which would then start twice -->
+    {#key JSON.stringify(params)}
+        <slot></slot>
+    {/key}
 </div>
