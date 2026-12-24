@@ -8,7 +8,6 @@ from utils.flashcard_utils import (
     get_flashcard_sentence_data,
     get_random_flashcard_data,
 )
-from views.flashcard_views import flashcard_views_bp
 
 # Import auth decorator
 from utils.auth_utils import api_auth_optional

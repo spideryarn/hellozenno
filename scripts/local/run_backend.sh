@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
 # Set defaults
-PROD_FRONTEND=false
 DEBUG_MODE=1
 FLASK_MODE="development"
 
@@ -16,7 +15,6 @@ function show_usage {
     echo "Usage: $0 [options]"
     echo ""
     echo "Options:"
-    echo "  --prod-frontend   Run Flask with production frontend (built assets)"
     echo "  --help            Display this help message"
     echo ""
     echo "Environment variables:"
@@ -24,7 +22,6 @@ function show_usage {
     echo ""
     echo "Examples:"
     echo "  $0                      # Run in normal development mode"
-    echo "  $0 --prod-frontend      # Run with production frontend for testing"
 }
 
 # Refuse an occupied port, and say who is holding it.
@@ -50,12 +47,6 @@ function require_free_port {
 # Parse command-line arguments
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --prod-frontend)
-            PROD_FRONTEND=true
-            DEBUG_MODE=0
-            FLASK_MODE="production"
-            shift
-            ;;
         --help)
             show_usage
             exit 0
@@ -93,37 +84,8 @@ if ! pip show gjdutils > /dev/null 2>&1; then
     pip install -e gjdutils
 fi
 
-# Setup environment variables based on mode
-if [ "$PROD_FRONTEND" = true ]; then
-    echo "Starting Flask in production frontend mode (for local testing)"
-    
-    # A Vite dev server on 5173 is the thing this mode exists to avoid serving
-    # from, so it must not be running -- but it may not be ours to stop.
-    require_free_port 5173 "Vite dev server"
-    
-    # The new, more explicit environment variable name
-    export LOCAL_CHECK_OF_PROD_FRONTEND=true
-    
-    # Ensure NODE_ENV is set to production
-    export NODE_ENV=production
-    
-    echo "Building frontend assets..."
-    # Run the build-frontend script
-    ./scripts/prod/build-frontend.sh
-    
-    # Verify the build succeeded by checking for key files
-    if [ ! -f "static/build/js/hz-components.es.js" ]; then
-        echo "Error: Built assets not found. Frontend build may have failed."
-        echo "Check static/build/ directory for missing files."
-        exit 1
-    fi
-    
-    echo "Frontend build successful. Running Flask with production assets..."
-else
-    echo "Starting Flask in development mode"
-    unset LOCAL_CHECK_OF_PROD_FRONTEND
-    export NODE_ENV=development
-fi
+echo "Starting Flask in development mode"
+export NODE_ENV=development
 
 # Ensure logs directory exists
 mkdir -p logs

@@ -11,6 +11,7 @@
     import { onMount } from 'svelte';
     import { browser } from '$app/environment';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
+    import { trackPresence } from '$lib/still-here';
     
     // Define a type for the sentence row data
     interface SentenceRow {
@@ -24,6 +25,7 @@
       created_by_id: string | null;
     }
 
+    const ifStillHere = trackPresence();
     export let data: PageData;
     
     // Destructure data for easier access
@@ -68,10 +70,10 @@
             options: { method: 'DELETE' }
           });
           
-          window.location.reload(); // Reload to reflect changes
+          ifStillHere(() => window.location.reload()); // Reload to reflect changes
         } catch (error: any) {
           console.error('Error deleting sentence (DataGrid):', error);
-          alert(`Failed to delete sentence: ${error.message || 'Unknown error'}. Please try again.`);
+          ifStillHere(() => alert(`Failed to delete sentence: ${error.message || 'Unknown error'}. Please try again.`));
         }
       }
     }

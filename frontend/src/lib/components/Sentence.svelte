@@ -8,8 +8,10 @@
   import Trash from 'phosphor-svelte/lib/Trash';
   import type { SupabaseClient, Session } from '@supabase/supabase-js';
   import { sanitizeHtml } from '$lib/utils/sanitize';
+  import { trackPresence } from '$lib/still-here';
   
   // Props for the Sentence component
+  const ifStillHere = trackPresence();
   export let sentence: Sentence;
   export let metadata: SentenceMetadata = {};
   export let enhanced_sentence_text: string = '';
@@ -58,9 +60,9 @@
       });
       
       // Redirect to sentences list after successful deletion
-      goto(`/language/${sentence.target_language_code}/sentences`);
+      ifStillHere(() => goto(`/language/${sentence.target_language_code}/sentences`));
     } catch (error: any) {
-      alert(`Error deleting sentence: ${error.message || 'Unknown error'}`);
+      ifStillHere(() => alert(`Error deleting sentence: ${error.message || 'Unknown error'}`));
       isDeleting = false;
     }
   }

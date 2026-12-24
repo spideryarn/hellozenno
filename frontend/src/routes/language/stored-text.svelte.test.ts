@@ -20,7 +20,10 @@ vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {} }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
 vi.mock('$app/stores', async () => {
 	const { readable } = await import('svelte/store');
-	return { page: readable({ url: new URL('http://localhost/language/el'), params: {}, data: {} }) };
+	return {
+		navigating: readable(null),
+		page: readable({ url: new URL('http://localhost/language/el'), params: {}, data: {} })
+	};
 });
 
 /** Different for each field, so that a missing one is noticed. Has what HTML and URLs treat specially. */

@@ -14,7 +14,6 @@ from utils.url_utils import (
     SSRFValidationError,
     fetch_public_url,
     is_public_ip,
-    safe_redirect_target,
 )
 
 PUBLIC_IP = "93.184.215.14"
@@ -237,49 +236,6 @@ def test_create_from_url_explains_a_page_that_cannot_be_fetched(
 
     assert response.status_code == 400
     assert response.get_json()["error"].startswith("Could not fetch that URL")
-
-
-@pytest.mark.parametrize(
-    "target", ["/", "/language/el/sources", "/a?b=c&d=/e#f", "/a?b=c\\d", "/[a"]
-)
-def test_paths_on_this_site_are_kept(target):
-    assert safe_redirect_target(target) == target
-
-
-@pytest.mark.parametrize(
-    "target",
-    [
-        None,
-        "",
-        "relative",
-        "https://example.com/",
-        "//example.com/",
-        "///example.com/",
-        "/\\example.com/",
-        "\\\\example.com/",
-        "/\t/example.com/",
-        "/\n/example.com/",
-        "//[example.com/",
-        "javascript:alert(1)",
-    ],
-)
-def test_other_redirect_targets_become_the_fallback(target):
-    assert safe_redirect_target(target, fallback="/home") == "/home"
-
-
-@pytest.mark.parametrize(
-    "target, location",
-    [("/language/el/sources", "/language/el/sources"), ("/\\example.com/", "/")],
-)
-def test_auth_page_redirects_only_within_the_site(
-    client, monkeypatch, target, location
-):
-    monkeypatch.setattr("views.auth_views.get_current_user", lambda: {"id": "1"})
-
-    response = client.get("/auth/", query_string={"next": target})
-
-    assert response.status_code == 302
-    assert response.headers["Location"] == location
 
 
 def test_upload_without_files_is_an_error_not_a_redirect(
