@@ -86,6 +86,16 @@ wait_until_live() {
     return 1
 }
 
+# Prints the ID of what an address serves now, trying a few times
+now_live() {
+    local attempt
+    for attempt in 1 2 3; do
+        deployment_id . "$1" 2>/dev/null && return 0
+        sleep 5
+    done
+    echo "an unknown version"
+}
+
 # Gives a site's address to a deployment that was made with --skip-domain, waits until it has it, then
 # runs a check. If that fails, puts the version from before back. Always fails unless the new one is
 # live and passed. The check should try again by itself, as one failure may mean nothing. If it returns
@@ -94,7 +104,7 @@ wait_until_live() {
 # Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
 #   go_live <what vercel printed> <the site's address> <command that checks it>, in the part's folder
 go_live() {
-    local url new old new_project old_project team status now attempt address=$2
+    local url new old new_project old_project team status now address=$2
     url=$(echo "$1" | grep -oE 'https://[^ "]+\.vercel\.app' | head -1)
     shift 2
     if [ -z "$url" ] || ! new=$(deployment_info . "$url") || ! old=$(deployment_info . "$address"); then
@@ -121,20 +131,16 @@ go_live() {
 
     status=0
     "$@" || status=$?
+    # Someone may have made another version live since, and that one must stay
+    now=$(now_live "$address")
+    if [ "$now" != "$new" ]; then
+        echo_error "$address now has $now instead of $new, so nothing was put back. Before this it was $old"
+        return 1
+    fi
     [ $status -ne 0 ] || return 0
     if [ $status -eq 3 ]; then
         echo_error "Couldn't check $new fully, for the reason above, so it is still live at $address"
         echo "To put the old one back: vercel rollback $old --scope $team"
-        return 1
-    fi
-
-    # Someone may have made another version live since, and that one must stay
-    for attempt in 1 2 3; do
-        now=$(deployment_id . "$address") && break
-        sleep 5
-    done
-    if [ "$now" != "$new" ]; then
-        echo_error "$new doesn't work, but $address now has ${now:-an unknown version}, so nothing was put back. Before this it was $old"
         return 1
     fi
     echo_error "$new doesn't work. Putting $old back..."

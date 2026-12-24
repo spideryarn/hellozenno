@@ -46,6 +46,12 @@ def fetch(url, method="GET", body=None, headers=None):
         return error.code, error.headers, error.read()
 
 
+def visible(page):
+    """The text that a page shows, without spaces, because words in the middle of it may be links."""
+    text = re.sub(r"(?s)<(head|script|style)\b.*?</\1>|<[^>]*>", "", page.decode())
+    return "".join(html.unescape(text).split())
+
+
 def ask_api(path, pick=lambda answer: answer):
     """What `pick` takes from the API's answer, for checks that need it to know which page to open."""
     try:
@@ -169,29 +175,36 @@ def _():
     return "yes"
 
 
+# What these pages ask the API. The other lists come straight from the database
+NEEDS = {
+    "sources": {"/api/lang/language_name/el": lambda answer: answer["name"]},
+    "phrases": {"/api/lang/phrase/el/phrases": lambda answer: answer[0]["id"]},
+    "flashcards": {
+        "/api/lang/el/flashcards/landing": lambda answer: answer["language_name"]
+    },
+}
+
 # `pattern` shows that the page has its content, and isn't only an empty frame
 for path, pattern in {
-    "/": "Hello Zenno",
+    "/": "TryHelloZenno",
     "/languages": "Greek",
-    "/language/el/lemmas": r"[1-9]\d* rows",
-    "/language/el/sentences": r"[1-9]\d* rows",
-    "/language/el/flashcards": "lashcard",
-    "/auth?next=/languages": "assword",
+    "/language/el/sources": "NewSourceDirectory",
+    "/language/el/lemmas": r"[1-9]\d*rows",
+    "/language/el/wordforms": "WordformsinGreek",
+    "/language/el/sentences": r"[1-9]\d*rows",
+    "/language/el/phrases": r"[1-9]\d*rows",
+    "/language/el/flashcards": "StartFlashcards",
+    "/auth?next=/languages": "Password",
     "/sitemap.xml": "sitemap-generated-",
 }.items():
 
     @check(f"Page {path}", page=True)
     def _():
         joiner = "&" if "?" in path else "?"
-        needs = {}
-        if "flashcards" in path:
-            needs["/api/lang/el/flashcards/landing"] = lambda answer: answer[
-                "language_name"
-            ]
-        with needs_api(needs):
+        with needs_api(NEEDS.get(path.split("/")[-1], {})):
             status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
             expect(status == 200, f"status {status}")
-            expect(re.search(pattern, content.decode()), f"'{pattern}' is not on it")
+            expect(re.search(pattern, visible(content)), f"'{pattern}' is not on it")
         return f"{len(content) // 1024} KB"
 
 
@@ -214,18 +227,11 @@ def list_rows(page_data, name):
     raise AssertionError(f"it was sent no '{name}'")
 
 
-# The API is needed by two of them. The others come straight from the database
-for name, needs in {
-    "sources": {"/api/lang/language_name/el": lambda answer: answer["name"]},
-    "lemmas": {},
-    "wordforms": {},
-    "sentences": {},
-    "phrases": {"/api/lang/phrase/el/phrases": lambda answer: answer[0]["id"]},
-}.items():
+for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
 
     @check(f"The list of {name} has rows", page=True)
     def _():
-        with needs_api(needs):
+        with needs_api(NEEDS.get(name, {})):
             status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
             expect(status == 200, f"status {status}")
             return len(list_rows(content, name))
@@ -253,7 +259,7 @@ def _():
         {f"/api/lang/word/el/wordform/{urllib.parse.quote(WORD)}": has_the_word}
     ):
         status, _, content = fetch(f"{SITE}{WORD_PAGE}?{fresh}")
-        page = content.decode()
+        page = visible(content)
         expect(status == 200, f"status {status}")
         expect(WORD in page and "good" in page, "the word or its meaning is missing")
     return WORD
@@ -306,10 +312,7 @@ def _():
     with needs_api({f"/api/lang/sentence/el/{slug}": has_the_sentence}):
         status, _, content = fetch(f"{SITE}{path}?{fresh}")
         expect(status == 200, f"{path}: status {status}")
-        # Only what a reader sees, as text, because its words may be links
-        page = re.sub(r"(?s)<(head|script)\b.*?</\1>|<[^>]*>", "", content.decode())
-        page = html.unescape(page)
-        expect(text in "".join(page.split()), f"{path}: the sentence is not on it")
+        expect(text in visible(content), f"{path}: the sentence is not on it")
     return path
 
 
