@@ -411,6 +411,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 		[2, true]
 	])('offers flashcards for a folder with %i words: %s', async (lemma_count, offered) => {
 		answers['GET /api/lang/el/flashcards/landing'] = {
+			status: 200,
 			body: {
 				target_language_code: 'el',
 				language_name: 'Greek',

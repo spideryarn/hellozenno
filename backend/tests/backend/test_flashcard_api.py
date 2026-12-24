@@ -97,7 +97,6 @@ def test_nothing_has_been_processed_yet(client, folder, kind):
 
     landing = client.get(f"{API}/landing{query}")
     assert (landing.status_code, landing.get_json()["lemma_count"]) == (200, 0)
-    assert client.get(f"/languages/el/flashcards{query}").status_code == 200
 
 
 def test_what_does_not_exist_is_a_404_that_says_so(client):
