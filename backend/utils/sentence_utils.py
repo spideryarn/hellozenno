@@ -37,7 +37,7 @@ def generate_sentence(
 ) -> tuple[Sentence, dict]:
     """Get or create a sentence record without generating audio.
 
-    An existing sentence keeps its translation and level, and only gains them if missing.
+    An existing sentence keeps what it has, and only gains what is missing.
 
     Args:
         sourcefile_id: Optional FK to Sourcefile for sourcefile-level learn sentences.
@@ -57,32 +57,15 @@ def generate_sentence(
         "sourcedir_id": sourcedir_id,
     }
 
-    db_sentence, created = Sentence.get_or_create(
-        **lookup,
-        defaults={
+    db_sentence, _ = Sentence.create_or_fill(
+        lookup=lookup,
+        values={
             "translation": translation,
             "language_level": language_level,
             "provenance": provenance or "manual",
             "generation_metadata": generation_metadata,
         },
     )
-
-    if not created:
-        updated = []
-        if translation and not db_sentence.translation:
-            db_sentence.translation = translation
-            updated.append("translation")
-        if language_level and not db_sentence.language_level:
-            db_sentence.language_level = language_level
-            updated.append("language_level")
-        if provenance and db_sentence.provenance != provenance:
-            db_sentence.provenance = provenance
-            updated.append("provenance")
-        if generation_metadata and not db_sentence.generation_metadata:
-            db_sentence.generation_metadata = generation_metadata
-            updated.append("generation_metadata")
-        if updated:
-            db_sentence.save(only=[*updated, "updated_at"])
 
     # Add lemma relationships if provided
     if lemma_words:

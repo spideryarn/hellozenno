@@ -42,6 +42,15 @@ class AuthUser(Model):
         schema = "auth"
 
 
+def is_blank(value) -> bool:
+    """Whether a generated value says nothing."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("", "unknown")
+    if isinstance(value, list):
+        return all(is_blank(item) for item in value)
+    return value is None or value == {}
+
+
 class BaseModel(Model):
     """Base model class that should be used for all models."""
 
@@ -116,8 +125,6 @@ class BaseModel(Model):
                 # Create new record with combined lookup and updates
                 return cls.create(**lookup, **updates), True
 
-    BLANKS = (None, "", "unknown", [], {})
-
     @classmethod
     def create_or_fill(cls, lookup: dict, values: dict):
         """Create the entry, or fill in only what an existing one is missing.
@@ -130,7 +137,11 @@ class BaseModel(Model):
         """
         with cls._meta.database.atomic():  # type: ignore
             # Locked, so that two people filling it in at once don't undo each other
-            existing = cls.select().filter(**lookup).for_update()
+            existing = (
+                cls.select()
+                .where(*(getattr(cls, field) == value for field, value in lookup.items()))
+                .for_update()
+            )
             instance = existing.first()
             if instance is None:
                 try:
@@ -144,7 +155,7 @@ class BaseModel(Model):
             missing = [
                 field
                 for field, value in values.items()
-                if getattr(instance, field) in cls.BLANKS and value not in cls.BLANKS
+                if is_blank(getattr(instance, field)) and not is_blank(value)
             ]
             if missing:
                 for field in missing:
@@ -222,7 +233,7 @@ class Lemma(BaseModel):
             )
             if not instance.is_complete:
                 for field, value in values.items():
-                    if value not in cls.BLANKS or getattr(instance, field) is None:
+                    if not is_blank(value) or getattr(instance, field) is None:
                         setattr(instance, field, value)
                 instance.is_complete = is_complete
                 instance.save(only=[*values, "is_complete", "updated_at"])

@@ -598,15 +598,9 @@ def delete_lemma_api(target_language_code: str, lemma: str):
                     Wordform.lemma_entry == lemma_model
                 )
             ):
-                message = (
+                return not_yours_response(
                     "Other people have added word forms to this, "
                     "so only an admin can delete it."
-                )
-                return (
-                    jsonify(
-                        {"error": "Forbidden", "reason": "has_others", "message": message}
-                    ),
-                    403,
                 )
             lemma_model.delete_instance()
         # Return 204 No Content on successful deletion

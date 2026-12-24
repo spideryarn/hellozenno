@@ -164,6 +164,18 @@ def update_sourcedir_language_api(target_language_code: str, sourcedir_slug: str
         if not may_change(sourcedir_entry):
             return not_yours_response()
 
+        # Its files go to the new language too, so they have to be ours as well
+        if not all(
+            may_change(sourcefile)
+            for sourcefile in Sourcefile.select(Sourcefile.created_by).where(
+                Sourcefile.sourcedir == sourcedir_entry
+            )
+        ):
+            return not_yours_response(
+                "Other people have added files to this, "
+                "so only an admin can change its language."
+            )
+
         # Check if a sourcedir with the same path already exists for the new language
         if (
             Sourcedir.select()

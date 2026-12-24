@@ -6,7 +6,6 @@ from openai import OpenAI
 from pprint import pprint
 import re
 from typing import Any, Optional
-from slugify import slugify
 from loguru import logger
 from config import (
     CLAUDE_MODEL_NAME,
@@ -306,28 +305,17 @@ def metadata_for_lemma_full(
         if not example.get("phrase") or not example.get("translation"):
             continue
 
-        # Generate the slug for the sentence
-        phrase = example["phrase"]
-        slug = slugify(phrase)
-        if len(slug) > 255:
-            slug = slug[:255]
-
         # Create sentence if it doesn't exist, or add its translation if that's missing
         # Use sourcefile_id=None, sourcedir_id=None to distinguish from "learn" sentences
-        sentence, _ = Sentence.get_or_create(
-            target_language_code=target_language_code,
-            sentence=phrase,
-            sourcefile_id=None,
-            sourcedir_id=None,
-            defaults={
-                "translation": example["translation"],
-                "slug": slug,
+        sentence, _ = Sentence.create_or_fill(
+            lookup={
+                "target_language_code": target_language_code,
+                "sentence": example["phrase"],
+                "sourcefile_id": None,
+                "sourcedir_id": None,
             },
+            values={"translation": example["translation"]},
         )
-
-        if not sentence.translation:
-            sentence.translation = example["translation"]
-            sentence.save(only=["translation", "updated_at"])
 
         # Create both the example sentence link and the lemma-sentence relationship
         LemmaExampleSentence.update_or_create(

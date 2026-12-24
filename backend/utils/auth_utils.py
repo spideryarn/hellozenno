@@ -249,16 +249,12 @@ def may_change(item) -> bool:
     return item.created_by_id is not None and str(item.created_by_id) == str(g.user_id)
 
 
-def not_yours_response():
+def not_yours_response(
+    message: str = "Only the person who added this, or an admin, can do that.",
+):
     """The answer for somebody `may_change` turned down."""
     return (
-        jsonify(
-            {
-                "error": "Forbidden",
-                "reason": "not_creator",
-                "message": "Only the person who added this, or an admin, can do that.",
-            }
-        ),
+        jsonify({"error": "Forbidden", "reason": "not_creator", "message": message}),
         403,
     )
 

@@ -211,6 +211,24 @@ def test_a_folder_with_files_cannot_be_deleted_even_by_an_admin(client, items, s
     assert row(items["sourcefile"])
 
 
+@pytest.mark.parametrize("file_creator", [ME, SOMEONE_ELSE, None])
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_other_peoples_files_need_an_admin_to_change_language(
+    client, items, sign_in, is_admin, file_creator
+):
+    sign_in(is_admin)
+    items["empty_dir"] = items["sourcedir"]
+    set_creator(items["sourcedir"], ME)
+    set_creator(items["sourcefile"], file_creator)
+    response = call(client, sourcedir_api.update_sourcedir_language_api, items)
+    if is_admin or file_creator == ME:
+        assert response.status_code == 204
+    else:
+        assert response.status_code == 403
+        assert "Other people have added files" in response.get_json()["message"]
+        assert row(items["sourcedir"])["target_language_code"] == "el"
+
+
 def test_deleting_a_file_keeps_its_words_and_phrases(client, items, sign_in):
     sign_in()
     set_creator(items["sourcefile"], ME)
@@ -510,13 +528,14 @@ def test_finishing_a_lemma_saves_only_what_belongs_in_it(items, monkeypatch):
     assert after["is_complete"] is True
 
 
-def test_a_blank_answer_does_not_replace_what_is_there(fixture_for_testing_db):
+@pytest.mark.parametrize("blank", ["", "  ", "Unknown"])
+def test_a_blank_answer_does_not_replace_what_is_there(fixture_for_testing_db, blank):
     lemma = create_test_lemma(
         fixture_for_testing_db, translations=["good"], part_of_speech="adjective"
     )
     answer = {
-        "translations": [],
-        "part_of_speech": "unknown",
+        "translations": [blank] if blank else [],
+        "part_of_speech": blank,
         "etymology": "",
         "register": "formal",
     }
