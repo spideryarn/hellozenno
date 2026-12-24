@@ -53,8 +53,11 @@ describe.each([
 ])('%s button', (_name, component, props) => {
   const press = async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    render(component as any, { props: { target_language_code: 'el', supabaseClient, ...props } });
+    const view = render(component as any, {
+      props: { target_language_code: 'el', supabaseClient, ...props }
+    });
     await fireEvent.click(screen.getByRole('button'));
+    return view;
   };
 
   test('plays the recordings that were just made', async () => {
@@ -72,6 +75,17 @@ describe.each([
     ensure = { status: 502, body: { error: 'Audio generation failed', message } };
     await press();
     expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  test("doesn't play a recording that arrives after the text has changed", async () => {
+    ensure = { status: 200, body: { variants: VARIANTS } };
+    play.mockResolvedValue(undefined);
+    const { rerender } = await press();
+    await rerender({ lemma: 'νερό', sentenceSlug: 'nero' });
+    expect(screen.getByRole('button')).toHaveProperty('disabled', false);
+    await vi.waitFor(() => expect(requests.some((url) => url.includes('/ensure'))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(play).not.toHaveBeenCalled();
   });
 

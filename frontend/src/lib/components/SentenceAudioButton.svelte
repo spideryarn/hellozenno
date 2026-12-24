@@ -33,11 +33,19 @@
   // Recordings the browser refused to play. The next click plays them without fetching anything
   // first, or it could refuse again.
   let blockedUrls: string[] = [];
-  $: target_language_code, sentenceSlug, (blockedUrls = []);
 
-  onDestroy(() => {
+  // Changes when the button is given other text or removed, so that a recording still being made
+  // for the old text isn't played
+  let version = 0;
+  function reset() {
+    version += 1;
     playbackHandle?.cancel();
-  });
+    blockedUrls = [];
+    errorMessage = null;
+    isGeneratingAudio = false;
+  }
+  $: target_language_code, sentenceSlug, reset();
+  onDestroy(reset);
 
   async function ensureSentenceInfo(): Promise<{ id: string; has_audio: boolean } | null> {
     // Use provided id/hasAudio if available
@@ -106,7 +114,6 @@
 
   function play(urls: string[]) {
     blockedUrls = [];
-    isGeneratingAudio = false;
     isPlayingAudio = true;
     
     let playbackFailures = 0;
@@ -141,6 +148,55 @@
     });
   }
 
+  async function loadUrls(): Promise<{ urls: string[]; error: string | null }> {
+    const info = await ensureSentenceInfo();
+    if (!info) {
+      return { urls: [], error: 'Failed to load audio.' };
+    }
+
+    const { id } = info;
+
+    let variants = await apiFetch({
+      supabaseClient: null,
+      routeName: RouteName.SENTENCE_API_GET_SENTENCE_AUDIO_VARIANTS_API,
+      params: { target_language_code, sentence_id: id },
+      options: { method: 'GET' },
+    });
+
+    // The variants list is the authority. has_audio only means "at least one
+    // row exists", so letting it veto generation both left users staring at
+    // "No audio available." when the list was empty, and stopped a
+    // one-variant sentence ever reaching the full set.
+    const variantsSoFar = Array.isArray(variants) ? variants.length : 0;
+    if (variantsSoFar < SENTENCE_AUDIO_SAMPLES) {
+      const { variants: ensured, error } = await ensureVariants(sentenceSlug);
+      if (!error) {
+        // Only reached against a backend too old to return the variants
+        // itself; no-store keeps that fallback off the stale cached list.
+        variants = ensured ?? (await apiFetch({
+          supabaseClient: null,
+          routeName: RouteName.SENTENCE_API_GET_SENTENCE_AUDIO_VARIANTS_API,
+          params: { target_language_code, sentence_id: id },
+          options: { method: 'GET', cache: 'no-store' },
+        }));
+      } else if (!Array.isArray(variants) || variants.length === 0) {
+        // Only error if we have no variants to play at all
+        return { urls: [], error };
+      }
+      // Otherwise proceed with existing variants (best-effort, don't block playback)
+    }
+
+    const variantList = Array.isArray(variants) ? variants : [];
+    if (!variantList.length) {
+      console.warn('SentenceAudioButton: no audio variants available');
+      return { urls: [], error: 'No audio available.' };
+    }
+
+    const urls = buildVariantUrls(id, variantList);
+    variantCountDisplay = Math.min(urls.length, SENTENCE_AUDIO_SAMPLES);
+    return { urls: urls.length >= SENTENCE_AUDIO_SAMPLES ? shuffle(urls) : urls, error: null };
+  }
+
   async function handleClick() {
     if (!target_language_code || !sentenceSlug) return;
     errorMessage = null;
@@ -151,66 +207,19 @@
     isGeneratingAudio = true;
     progressCount = 0;
     
+    const startedVersion = version;
+    let result;
     try {
-      const info = await ensureSentenceInfo();
-      if (!info) {
-        errorMessage = 'Failed to load audio.';
-        isGeneratingAudio = false;
-        return;
-      }
-
-      const { id } = info;
-
-      let variants = await apiFetch({
-        supabaseClient: null,
-        routeName: RouteName.SENTENCE_API_GET_SENTENCE_AUDIO_VARIANTS_API,
-        params: { target_language_code, sentence_id: id },
-        options: { method: 'GET' },
-      });
-
-      // The variants list is the authority. has_audio only means "at least one
-      // row exists", so letting it veto generation both left users staring at
-      // "No audio available." when the list was empty, and stopped a
-      // one-variant sentence ever reaching the full set.
-      const variantsSoFar = Array.isArray(variants) ? variants.length : 0;
-      if (variantsSoFar < SENTENCE_AUDIO_SAMPLES) {
-        const { variants: ensured, error } = await ensureVariants(sentenceSlug);
-        if (!error) {
-          // Only reached against a backend too old to return the variants
-          // itself; no-store keeps that fallback off the stale cached list.
-          variants = ensured ?? (await apiFetch({
-            supabaseClient: null,
-            routeName: RouteName.SENTENCE_API_GET_SENTENCE_AUDIO_VARIANTS_API,
-            params: { target_language_code, sentence_id: id },
-            options: { method: 'GET', cache: 'no-store' },
-          }));
-        } else if (!Array.isArray(variants) || variants.length === 0) {
-          // Only error if we have no variants to play at all
-          errorMessage = error;
-          isGeneratingAudio = false;
-          return;
-        }
-        // Otherwise proceed with existing variants (best-effort, don't block playback)
-      }
-
-      const variantList = Array.isArray(variants) ? variants : [];
-      if (!variantList.length) {
-        console.warn('SentenceAudioButton: no audio variants available');
-        errorMessage = 'No audio available.';
-        isGeneratingAudio = false;
-        return;
-      }
-
-      const urls = buildVariantUrls(id, variantList);
-      variantCountDisplay = Math.min(urls.length, SENTENCE_AUDIO_SAMPLES);
-      const toPlay = urls.length >= SENTENCE_AUDIO_SAMPLES ? shuffle(urls) : urls;
-      
-      play(toPlay);
+      result = await loadUrls();
     } catch (e) {
       console.warn('SentenceAudioButton error:', e);
-      errorMessage = 'Failed to load audio.';
-      isGeneratingAudio = false;
+      result = { urls: [], error: 'Failed to load audio.' };
     }
+    if (version !== startedVersion) return;
+
+    isGeneratingAudio = false;
+    errorMessage = result.error;
+    if (!errorMessage) play(result.urls);
   }
 </script>
 

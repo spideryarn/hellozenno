@@ -166,7 +166,8 @@ def get_flashcard_sentence_data(
     variants = []
 
     try:
-        variants, _ = ensure_sentence_audio_variants(sentence)
+        # One is enough: the page waits for this
+        variants, _ = ensure_sentence_audio_variants(sentence, n=1)
     except AuthenticationRequiredForGenerationError:
         variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
         # Any recording will do: logging in would only add more voices

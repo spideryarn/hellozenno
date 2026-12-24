@@ -30,11 +30,19 @@
   // Recordings the browser refused to play. The next click plays them without fetching anything
   // first, or it could refuse again.
   let blockedUrls: string[] = [];
-  $: target_language_code, lemma, (blockedUrls = []);
 
-  onDestroy(() => {
+  // Changes when the button is given other text or removed, so that a recording still being made
+  // for the old text isn't played
+  let version = 0;
+  function reset() {
+    version += 1;
     playbackHandle?.cancel();
-  });
+    blockedUrls = [];
+    errorMessage = null;
+    isGeneratingAudio = false;
+  }
+  $: target_language_code, lemma, reset();
+  onDestroy(reset);
 
   type Variant = { id: number; provider: string; metadata: Record<string, any>; url: string };
 
@@ -77,7 +85,6 @@
 
   function play(urls: string[]) {
     blockedUrls = [];
-    isGeneratingAudio = false;
     isPlayingAudio = true;
     totalToPlay = urls.length;
     
@@ -113,6 +120,35 @@
     });
   }
 
+  async function loadUrls(): Promise<{ urls: string[]; error: string | null }> {
+    // 1) Get existing variants
+    let variants = await fetchVariants();
+    
+    // 2) Ensure up to N exist if needed (best-effort, don't block playback on failure)
+    const needed = LEMMA_AUDIO_SAMPLES - variants.length;
+    if (needed > 0) {
+      if (supabaseClient) {
+        const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
+        if (!error) {
+          // Only reached against a backend too old to return the variants
+          // itself; skip the cache so that fallback can't read the stale list.
+          variants = ensured ?? (await fetchVariants(true));
+        } else if (variants.length === 0) {
+          return { urls: [], error };
+        }
+      } else if (variants.length === 0) {
+        return { urls: [], error: 'Login required to generate audio.' };
+      }
+    }
+    
+    // 3) Build URLs
+    const urls = variants.slice(0, LEMMA_AUDIO_SAMPLES).map((v) => resolveApiPath(v.url));
+    if (!urls.length) {
+      return { urls: [], error: 'No audio available.' };
+    }
+    return { urls: urls.length >= LEMMA_AUDIO_SAMPLES ? shuffle(urls) : urls, error: null };
+  }
+
   async function handleClick() {
     if (!lemma || !target_language_code) return;
     errorMessage = null;
@@ -124,46 +160,19 @@
     totalToPlay = LEMMA_AUDIO_SAMPLES;
     isGeneratingAudio = true;
     
+    const startedVersion = version;
+    let result;
     try {
-      // 1) Get existing variants
-      let variants = await fetchVariants();
-      
-      // 2) Ensure up to N exist if needed (best-effort, don't block playback on failure)
-      const needed = LEMMA_AUDIO_SAMPLES - variants.length;
-      if (needed > 0) {
-        if (supabaseClient) {
-          const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
-          if (!error) {
-            // Only reached against a backend too old to return the variants
-            // itself; skip the cache so that fallback can't read the stale list.
-            variants = ensured ?? (await fetchVariants(true));
-          } else if (variants.length === 0) {
-            errorMessage = error;
-            isGeneratingAudio = false;
-            return;
-          }
-        } else if (variants.length === 0) {
-          errorMessage = 'Login required to generate audio.';
-          isGeneratingAudio = false;
-          return;
-        }
-      }
-      
-      // 3) Build URLs and play
-      const urls = variants.slice(0, LEMMA_AUDIO_SAMPLES).map((v) => resolveApiPath(v.url));
-      if (!urls.length) {
-        errorMessage = 'No audio available.';
-        isGeneratingAudio = false;
-        return;
-      }
-      
-      const toPlay = urls.length >= LEMMA_AUDIO_SAMPLES ? shuffle(urls) : urls;
-      play(toPlay);
+      result = await loadUrls();
     } catch (e) {
       console.warn('LemmaAudioButton error:', e);
-      errorMessage = 'Failed to load audio.';
-      isGeneratingAudio = false;
+      result = { urls: [], error: 'Failed to load audio.' };
     }
+    if (version !== startedVersion) return;
+
+    isGeneratingAudio = false;
+    errorMessage = result.error;
+    if (!errorMessage) play(result.urls);
   }
 </script>
 
