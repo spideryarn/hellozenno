@@ -172,7 +172,12 @@ it('a second search shows what the server found, and does not search again', asy
 	};
 	await arrive('second');
 	expect(screen.queryByText('like-first')).toBeNull();
+	vi.mocked(goto).mockReturnValueOnce(new Promise(() => {})); // a slow search
+	await type('slow');
+	await fireEvent.click(button);
+	expect(button).toHaveClass('disabled');
 	await arrive('third'); // as a suggestion or the Back button would
+	expect(button).not.toHaveClass('disabled');
 	expect(box).toHaveValue('third');
 	await type('fourth');
 	await fireEvent.click(button);
