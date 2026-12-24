@@ -144,6 +144,7 @@ From Claude, 2026-12-24. All but the rough translations (#52) are older faults.
   that came with a word form stay (such as "they landed"), and the entry is marked finished. Before #52 an empty
   translation was saved instead. Accepted for the December release. Leaving the entry unfinished could mean paying the
   AI each time somebody opens the word, so a fix needs a limit on how often it tries again.
+  A check of production in December 2026 found that finished entries without a translation are rare, and none is recent.
 - **Paying twice for one word.** Two requests at the same moment can both ask the AI, as the lock only covers saving
   the answer. See `complete_lemma_metadata` in `sourcefile_utils.py`, and `store_utils.py`.
 - **Learn can show an empty translation** when its summary runs out of time. The details that arrive afterwards are
