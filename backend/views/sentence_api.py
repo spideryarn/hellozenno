@@ -26,7 +26,7 @@ from utils.exceptions import (
     SpeechGenerationError,
     UserInputError,
 )
-from utils.auth_utils import api_auth_required
+from utils.auth_utils import api_auth_required, may_change, not_yours_response
 from utils.error_utils import safe_error_message
 from utils.cache_utils import (
     cache_publicly,
@@ -209,6 +209,8 @@ def delete_sentence_api(target_language_code: str, slug: str):
             (Sentence.target_language_code == target_language_code)
             & (Sentence.slug == slug)
         )
+        if not may_change(sentence):
+            return not_yours_response()
         sentence.delete_instance()
         return "", 204
     except DoesNotExist:
@@ -232,6 +234,9 @@ def rename_sentence_api(target_language_code: str, slug: str):
             (Sentence.target_language_code == target_language_code)
             & (Sentence.slug == slug)
         )
+
+        if not may_change(sentence):
+            return not_yours_response()
 
         # Update the sentence text - this will trigger slug regeneration in save()
         sentence.sentence = new_text

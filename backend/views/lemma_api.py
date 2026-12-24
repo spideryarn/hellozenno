@@ -18,7 +18,12 @@ from utils.sourcefile_utils import complete_lemma_metadata
 from utils.audio_utils import ensure_lemma_audio_variants
 
 # Import the auth decorators and the new exception
-from utils.auth_utils import api_auth_required, api_auth_optional
+from utils.auth_utils import (
+    api_auth_optional,
+    api_auth_required,
+    may_change,
+    not_yours_response,
+)
 from utils.exceptions import (
     AuthenticationRequiredForGenerationError,
     SpeechGenerationError,
@@ -308,6 +313,7 @@ def get_lemma_metadata_api(target_language_code: str, lemma: str):
                 "created_at": lemma_model.created_at.strftime("%Y-%m-%d %H:%M:%S"),
                 "updated_at": lemma_model.updated_at.strftime("%Y-%m-%d %H:%M:%S"),
             },
+            "created_by_id": lemma_model.created_by_id,
         }
         # Anonymous callers can only reach here without generating: an incomplete
         # or missing lemma raises AuthenticationRequiredForGenerationError below,
@@ -330,6 +336,7 @@ def get_lemma_metadata_api(target_language_code: str, lemma: str):
                 Lemma.target_language_code == target_language_code,
             )
             error_data["partial_lemma_metadata"] = lemma_model.to_dict()
+            error_data["created_by_id"] = lemma_model.created_by_id
             error_data["metadata"] = {
                 "created_at": lemma_model.created_at.strftime("%Y-%m-%d %H:%M:%S"),
                 "updated_at": lemma_model.updated_at.strftime("%Y-%m-%d %H:%M:%S"),
@@ -575,6 +582,8 @@ def delete_lemma_api(target_language_code: str, lemma: str):
             Lemma.lemma == lemma,
             Lemma.target_language_code == target_language_code,
         )
+        if not may_change(lemma_model):
+            return not_yours_response()
         # Simply delete the lemma - wordforms will be deleted by cascade
         lemma_model.delete_instance()
         # Return 204 No Content on successful deletion

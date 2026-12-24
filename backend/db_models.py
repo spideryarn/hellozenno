@@ -115,6 +115,32 @@ class BaseModel(Model):
                 # Create new record with combined lookup and updates
                 return cls.create(**lookup, **updates), True
 
+    @classmethod
+    def create_or_fill(cls, lookup: dict, values: dict):
+        """Create the entry, or fill in only what an existing one is missing.
+
+        For entries that everybody shares, so that processing one person's text doesn't replace
+        what is already there.
+
+        Returns:
+            Tuple of (instance, created)
+        """
+        blanks = (None, "", "unknown", [], {})
+        with cls._meta.database.atomic():  # type: ignore
+            instance = cls.get_or_none(**lookup)
+            if instance is None:
+                return cls.create(**lookup, **values), True
+            missing = {
+                field: value
+                for field, value in values.items()
+                if getattr(instance, field, None) in blanks and value not in blanks
+            }
+            if missing:
+                for field, value in missing.items():
+                    setattr(instance, field, value)
+                instance.save()
+            return instance, False
+
 
 class Lemma(BaseModel):
     lemma = CharField()  # the dictionary form
@@ -385,12 +411,12 @@ class Wordform(BaseModel):
                 if key in lemma_metadata:
                     del lemma_metadata[key]
 
-            lemma_entry, _ = Lemma.update_or_create(
+            lemma_entry, _ = Lemma.create_or_fill(
                 lookup=lemma_lookup,
-                updates=lemma_metadata,
+                values=lemma_metadata,
             )
 
-        updates = {
+        values = {
             "lemma_entry": lemma_entry,
             "part_of_speech": metadata.get("part_of_speech"),
             "translations": metadata.get("translations", []),
@@ -399,12 +425,12 @@ class Wordform(BaseModel):
             "is_lemma": metadata.get("is_lemma", False),
         }
 
-        return cls.update_or_create(
+        return cls.create_or_fill(
             lookup={
                 "wordform": wordform,
                 "target_language_code": target_language_code,
             },
-            updates=updates,
+            values=values,
         )
 
     def to_dict(self) -> dict:
@@ -1132,9 +1158,9 @@ class UserLemma(BaseModel):
         """
         try:
             user_lemma = cls.get(
-                user_id=user_id,
-                lemma=lemma,
-                ignored_dt__is_null=False,
+                cls.user_id == user_id,
+                cls.lemma == lemma,
+                cls.ignored_dt.is_null(False),
             )
             user_lemma.ignored_dt = None
             user_lemma.save()

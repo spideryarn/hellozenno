@@ -239,6 +239,30 @@ def api_admin_required(f: Callable) -> Callable:
     return decorated
 
 
+def may_change(item) -> bool:
+    """Whether this request may delete, rename or move `item`: its creator or an admin may.
+
+    An item with no recorded creator can only be changed by an admin.
+    """
+    if getattr(g, "is_admin", False):
+        return True
+    return item.created_by_id is not None and str(item.created_by_id) == str(g.user_id)
+
+
+def not_yours_response():
+    """The answer for somebody `may_change` turned down."""
+    return (
+        jsonify(
+            {
+                "error": "Forbidden",
+                "reason": "not_creator",
+                "message": "Only the person who added this, or an admin, can do that.",
+            }
+        ),
+        403,
+    )
+
+
 # Remove the old complex implementation of api_auth_required that handled required=False
 
 

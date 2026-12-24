@@ -301,7 +301,7 @@ def test_sourcefile_sentences(client, test_data, monkeypatch):
         )
 
 
-def test_delete_sourcefile(client):
+def test_delete_sourcefile(as_admin, client):
     """Test deleting a source file."""
     # Create test sourcedir and sourcefile with language code
     sourcedir = Sourcedir.create(
@@ -561,7 +561,7 @@ def test_auto_linking_preserves_existing(client, fixture_for_testing_db):
         assert b"Good morning!" in response.data
 
 
-def test_rename_sourcefile(client):
+def test_rename_sourcefile(as_admin, client):
     """Test renaming a source file."""
     # Create test sourcedir and sourcefile
     sourcedir = Sourcedir.create(
@@ -1148,7 +1148,7 @@ def test_add_sourcefile_from_youtube(client, monkeypatch, fixture_for_testing_db
     assert b"Test error" in response.data
 
 
-def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
+def test_generate_sourcefile_audio(as_admin, client, fixture_for_testing_db, elevenlabs):
     """Test generating audio for a sourcefile using ElevenLabs."""
 
     # Create test sourcedir and sourcefile
@@ -1228,7 +1228,7 @@ def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
     assert bytes(Sourcefile.get_by_id(sourcefile.id).audio_data) == before
 
 
-def test_delete_sourcefile_with_wordforms(client):
+def test_delete_sourcefile_with_wordforms(as_admin, client):
     """Test deleting a source file that has associated wordforms."""
     # Import the view function we need
     from views.sourcefile_api import delete_sourcefile_api

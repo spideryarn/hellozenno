@@ -6,6 +6,7 @@
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { onMount } from 'svelte';
     import { browser } from '$app/environment';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
@@ -119,6 +120,7 @@
         sortable: false,
         filterable: false,
         accessor: (row: SentenceRow) => {
+          if (!canChange(row.created_by_id, data)) return '';
           return `
             <button 
               class="btn btn-sm btn-danger delete-sentence-btn" 

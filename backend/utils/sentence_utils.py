@@ -35,7 +35,9 @@ def generate_sentence(
     sourcefile_id: Optional[int] = None,
     sourcedir_id: Optional[int] = None,
 ) -> tuple[Sentence, dict]:
-    """Create or update a sentence record without generating audio.
+    """Get or create a sentence record without generating audio.
+
+    An existing sentence keeps its translation and level, and only gains them if missing.
 
     Args:
         sourcefile_id: Optional FK to Sourcefile for sourcefile-level learn sentences.
@@ -67,10 +69,10 @@ def generate_sentence(
 
     if not created:
         updated = False
-        if db_sentence.translation != translation:
+        if translation and not db_sentence.translation:
             db_sentence.translation = translation
             updated = True
-        if db_sentence.language_level != language_level:
+        if language_level and not db_sentence.language_level:
             db_sentence.language_level = language_level
             updated = True
         if provenance and db_sentence.provenance != provenance:
@@ -337,6 +339,7 @@ def get_detailed_sentence_data(target_language_code: str, slug: str) -> dict:
         "sentence": str(sentence.sentence),
         "translation": str(sentence.translation) if sentence.translation else None,
         "slug": sentence.slug,
+        "created_by_id": sentence.created_by_id,
         "target_language_code": sentence.target_language_code,
         "has_audio": (
             SentenceAudio.select()

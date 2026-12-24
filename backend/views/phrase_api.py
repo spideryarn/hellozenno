@@ -7,7 +7,7 @@ These endpoints follow the standard pattern:
 
 from flask import Blueprint, jsonify, request
 from peewee import DoesNotExist
-from utils.auth_utils import api_auth_required
+from utils.auth_utils import api_auth_required, may_change, not_yours_response
 from db_models import Phrase
 import urllib.parse
 from utils.phrase_utils import get_phrases_query, get_phrase_by_slug
@@ -109,7 +109,9 @@ def get_phrase_metadata_api(target_language_code: str, slug: str):
         phrase = get_phrase_by_slug(target_language_code, slug)
 
         # Convert the model to a dictionary and return as JSON
-        return cache_publicly(jsonify(phrase.to_dict()))
+        return cache_publicly(
+            jsonify({**phrase.to_dict(), "created_by_id": phrase.created_by_id})
+        )
 
     except DoesNotExist:
         response = jsonify(
@@ -131,6 +133,8 @@ def delete_phrase_api(target_language_code: str, slug: str):
     """
     try:
         phrase = get_phrase_by_slug(target_language_code, slug)
+        if not may_change(phrase):
+            return not_yours_response()
         phrase_text = phrase.canonical_form
         phrase.delete_instance()
 

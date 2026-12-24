@@ -21,6 +21,7 @@
     import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
     // import { supabase } from '$lib/supabaseClient'; // page store not used, can be removed or commented if planned for future
     import { createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { onMount } from 'svelte';
@@ -126,6 +127,7 @@
         sortable: false,
         filterable: false,
         accessor: (row: PhraseRow) => {
+          if (!canChange(row.created_by_id, data)) return '';
           return `
             <button 
               class="btn btn-sm btn-danger delete-phrase-btn" 

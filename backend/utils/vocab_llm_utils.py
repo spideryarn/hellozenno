@@ -326,9 +326,9 @@ def metadata_for_lemma_full(
         if len(slug) > 255:
             slug = slug[:255]
 
-        # Create sentence if it doesn't exist or update if it does
+        # Create sentence if it doesn't exist
         # Use sourcefile_id=None, sourcedir_id=None to distinguish from "learn" sentences
-        sentence, created = Sentence.get_or_create(
+        sentence, _ = Sentence.get_or_create(
             target_language_code=target_language_code,
             sentence=phrase,
             sourcefile_id=None,
@@ -338,7 +338,7 @@ def metadata_for_lemma_full(
                 "slug": slug,
             },
         )
-        if not created and sentence.translation != example["translation"]:
+        if not sentence.translation:
             sentence.translation = example["translation"]
             sentence.save()
 
@@ -1130,12 +1130,12 @@ def process_phrases_from_text(
     # Process phrases
     for phrase_counter, phrase_d in enumerate(phrases_d):
         # Create or get the phrase
-        phrase, phrase_created = Phrase.update_or_create(
+        phrase, _ = Phrase.create_or_fill(
             lookup={
                 "canonical_form": phrase_d["canonical_form"],
                 "target_language_code": target_language_code,
             },
-            updates={
+            values={
                 "raw_forms": phrase_d.get("raw_forms", [phrase_d["canonical_form"]]),
                 "translations": phrase_d.get("translations", []),
                 "literal_translation": phrase_d.get("literal_translation", ""),

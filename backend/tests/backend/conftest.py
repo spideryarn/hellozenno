@@ -274,6 +274,24 @@ def bypass_api_auth(monkeypatch, client):
         _g.profile = {"id": 1}
 
 
+@pytest.fixture
+def as_admin(monkeypatch, bypass_api_auth):
+    """Sign the test user in as an admin, who may change items that somebody else added."""
+    from flask import g
+
+    from utils import auth_utils
+
+    sign_in = auth_utils._attempt_authentication_and_set_g
+
+    def sign_in_as_admin():
+        g.is_admin = True
+        return sign_in()
+
+    monkeypatch.setattr(
+        auth_utils, "_attempt_authentication_and_set_g", sign_in_as_admin
+    )
+
+
 # Note: Avoid pushing a global app or request context here to prevent teardown conflicts
 
 

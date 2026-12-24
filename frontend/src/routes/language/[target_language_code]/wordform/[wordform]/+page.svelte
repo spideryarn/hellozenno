@@ -9,6 +9,7 @@
   import { page } from '$app/stores'; // To access auth session
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
+  import { canChange } from '$lib/user-utils';
   
   export let data: PageData;
 
@@ -155,6 +156,7 @@
       </div>
     </div>
 
+    {#if canChange(wordformData.created_by_id, data)}
     <div class="row mb-4">
       <div class="col">
         <form method="POST" 
@@ -163,6 +165,7 @@
         </form>
       </div>
     </div>
+    {/if}
     
     <div class="row">
       <div class="col-md-6">

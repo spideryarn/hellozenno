@@ -338,23 +338,22 @@ def _store_word_in_database(
     target_language_code: str,
 ):
     """Store a single wordform and its lemma in the database."""
-    lemma, _ = Lemma.update_or_create(
+    lemma, _ = Lemma.create_or_fill(
         lookup={
             "lemma": word_d["lemma"],
             "target_language_code": target_language_code,
         },
-        updates={
+        values={
             "part_of_speech": word_d["part_of_speech"],
             "translations": word_d["translations"],
-            "is_complete": False,
         },
     )
-    wordform, _ = Wordform.update_or_create(
+    wordform, _ = Wordform.create_or_fill(
         lookup={
             "wordform": word_d["wordform"],
             "target_language_code": target_language_code,
         },
-        updates={
+        values={
             "lemma_entry": lemma,
             "part_of_speech": word_d["part_of_speech"],
             "translations": word_d["translations"],

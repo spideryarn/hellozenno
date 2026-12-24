@@ -28,7 +28,7 @@ from utils.sourcedir_utils import (
 )
 from loguru import logger
 from utils.sourcefile_utils import process_uploaded_file
-from utils.auth_utils import api_auth_required
+from utils.auth_utils import api_auth_required, may_change, not_yours_response
 from utils.error_utils import safe_error_message
 from utils.cache_utils import cache_publicly
 
@@ -97,20 +97,31 @@ def create_sourcedir_api(target_language_code: str):
 def delete_sourcedir_api(target_language_code: str, sourcedir_slug: str):
     """Delete a source directory if it's empty."""
     try:
-        sourcedir_entry = Sourcedir.get(
-            Sourcedir.slug == sourcedir_slug,
-            Sourcedir.target_language_code == target_language_code,
-        )
-
-        # Check if the sourcedir has any sourcefiles
-        if Sourcefile.select().where(Sourcefile.sourcedir == sourcedir_entry).exists():
-            return (
-                jsonify({"error": "Cannot delete directory that contains files"}),
-                400,
+        with Sourcedir._meta.database.atomic():  # type: ignore
+            # Locked, so that nobody can add a file between the check and the delete
+            sourcedir_entry = (
+                Sourcedir.select()
+                .where(
+                    Sourcedir.slug == sourcedir_slug,
+                    Sourcedir.target_language_code == target_language_code,
+                )
+                .for_update()
+                .get()
             )
+            if not may_change(sourcedir_entry):
+                return not_yours_response()
 
-        # Delete the sourcedir
-        sourcedir_entry.delete_instance()
+            # Check if the sourcedir has any sourcefiles
+            if (
+                Sourcefile.select()
+                .where(Sourcefile.sourcedir == sourcedir_entry)
+                .exists()
+            ):
+                message = "Cannot delete directory that contains files"
+                return jsonify({"error": message, "message": message}), 400
+
+            # Delete the sourcedir
+            sourcedir_entry.delete_instance()
         return "", 204
 
     except DoesNotExist:
@@ -144,6 +155,9 @@ def update_sourcedir_language_api(target_language_code: str, sourcedir_slug: str
             Sourcedir.slug == sourcedir_slug,
             Sourcedir.target_language_code == target_language_code,
         )
+
+        if not may_change(sourcedir_entry):
+            return not_yours_response()
 
         # Check if a sourcedir with the same path already exists for the new language
         if (
@@ -192,6 +206,9 @@ def rename_sourcedir_api(target_language_code: str, sourcedir_slug: str):
             Sourcedir.slug == sourcedir_slug,
             Sourcedir.target_language_code == target_language_code,
         )
+
+        if not may_change(sourcedir_entry):
+            return not_yours_response()
 
         # Check if a sourcedir with the new name already exists for this language
         if (
@@ -478,6 +495,7 @@ def sourcefiles_for_sourcedir_api(target_language_code: str, sourcedir_slug: str
                 "slug": sourcedir_entry.slug,
                 "description": sourcedir_entry.description,
                 "target_language_code": sourcedir_entry.target_language_code,
+                "created_by_id": sourcedir_entry.created_by_id,
                 "created_at": (
                     sourcedir_entry.created_at.isoformat()
                     if sourcedir_entry.created_at

@@ -9,6 +9,7 @@
   import { SITE_NAME } from '$lib/config';
   import { truncate, generateMetaDescription } from '$lib/utils';
   import { goto } from '$app/navigation';
+  import { canChange } from '$lib/user-utils';
   
   export let data: PageData;
   // Destructure lemmaResult which contains the API response, and the separately passed params
@@ -127,7 +128,7 @@
     </div>
   </div>
 
-  {#if lemma_metadata?.lemma} <!-- Only show delete if we have a lemma to delete -->
+  {#if lemma_metadata?.lemma && canChange(lemmaResult?.created_by_id, data)} <!-- Only show delete if we have a lemma to delete -->
   <div class="mb-4">
     <form on:submit={handleDeleteSubmit}> <!-- Removed action and method, handled by JS -->
       <button type="submit" class="btn btn-danger">Delete lemma</button>

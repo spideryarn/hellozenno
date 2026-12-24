@@ -15,6 +15,7 @@
   export let enhanced_sentence_text: string = '';
   export let supabase: SupabaseClient | null = null;
   export let session: Session | null = null;
+  export let canDelete: boolean = false;
   
   // State for audio player
   let audioPlayer;
@@ -70,6 +71,7 @@
       <div class="d-flex justify-content-between align-items-start mb-3">
         <!-- Delete Button for individual sentence -->
         <div>
+          {#if canDelete}
           <button 
             type="button" 
             class="btn btn-outline-warning btn-sm"
@@ -84,6 +86,7 @@
               Delete sentence
             {/if}
           </button>
+          {/if}
         </div>
         
         <!-- Metadata -->

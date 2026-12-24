@@ -57,7 +57,7 @@ from typing import get_args
 import requests
 from utils.vocab_llm_utils import extract_text_from_html
 from utils.lang_utils import get_language_name
-from utils.auth_utils import api_auth_required
+from utils.auth_utils import api_auth_required, may_change, not_yours_response
 from utils.url_registry import endpoint_for
 from utils.lang_utils import validate_language_level
 import utils.generate_sourcefiles as gen_sf
@@ -456,6 +456,9 @@ def move_sourcefile_api(
             target_language_code, sourcedir_slug, sourcefile_slug
         )
 
+        if not may_change(sourcefile_entry):
+            return not_yours_response()
+
         # Get and validate the new sourcedir from the request
         data = request.get_json()
         if data is None or "new_sourcedir_slug" not in data:
@@ -532,6 +535,9 @@ def delete_sourcefile_api(
         sourcefile_entry = _get_sourcefile_entry(
             target_language_code, sourcedir_slug, sourcefile_slug
         )
+
+        if not may_change(sourcefile_entry):
+            return not_yours_response()
 
         # Log deletion attempt
         current_app.logger.info(
@@ -612,6 +618,9 @@ def rename_sourcefile_api(
         sourcefile_entry = _get_sourcefile_entry(
             target_language_code, sourcedir_slug, sourcefile_slug
         )
+
+        if not may_change(sourcefile_entry):
+            return not_yours_response()
 
         # Keep the original extension
         old_ext = Path(str(sourcefile_entry.filename)).suffix
@@ -943,6 +952,8 @@ def generate_sourcefile_audio_api(
                 Sourcefile.slug,
                 Sourcefile.sourcefile_type,
                 Sourcefile.text_target,
+                Sourcefile.created_by,
+                Sourcefile.audio_data.is_null(False).alias("has_audio"),
             )
             .join(Sourcedir)
             .where(
@@ -958,6 +969,10 @@ def generate_sourcefile_audio_api(
                 jsonify({"error": "No text content available for audio generation"}),
                 400,
             )
+
+        # This would replace the recording
+        if sourcefile_entry.has_audio and not may_change(sourcefile_entry):
+            return not_yours_response()
 
         sourcefile_entry.audio_data = ensure_audio_data(
             str(sourcefile_entry.text_target)

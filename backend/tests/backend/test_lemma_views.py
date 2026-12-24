@@ -196,7 +196,7 @@ def test_lemma_model_defaults(fixture_for_testing_db):
     assert data["easily_confused_with"] is None
 
 
-def test_delete_lemma(client, fixture_for_testing_db):
+def test_delete_lemma(as_admin, client, fixture_for_testing_db):
     """Test deleting a lemma via API."""
     # Create a test lemma
     lemma = Lemma.create(
