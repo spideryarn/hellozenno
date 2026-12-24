@@ -32,7 +32,7 @@ describe('DataGrid', () => {
 		expect(links.map((a) => a.getAttribute('href'))).toEqual(['/items/2', '/items/2', '/items/2']);
 	});
 
-	it('shows markup as text unless the column says it is HTML', () => {
+	it('shows markup as text', () => {
 		render(DataGrid, { columns, rows: rows.slice(0, 1) });
 		expect(screen.getByText('<b>x</b>')).toBeInTheDocument();
 	});

@@ -6,7 +6,6 @@
 
   // Props
   export let buttonText: string = '';
-  export let buttonContent: string = ''; // Alternative to buttonText for icon/HTML content
   // Allow passing a Svelte component for the button content (e.g., an icon)
   // Using Component type from Svelte 5 for proper typing of component constructors
   export let buttonSvelteContent: Component | null = null;
@@ -83,8 +82,6 @@
         <svelte:component this={buttonSvelteContent} size={16} weight="bold" class="me-1" />
         {buttonText}
       </span>
-    {:else if buttonContent}
-      {@html buttonContent}
     {:else}
       {buttonText}
     {/if}
