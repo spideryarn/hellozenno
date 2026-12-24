@@ -4,7 +4,8 @@ The attempt is blocked, and also remembered, because our code often catches a fa
 carries on. A test that really needs the network is marked `@pytest.mark.uses_network`.
 
 This sees every connection made from Python, whichever library makes it, but not one made by another
-program (e.g. ffmpeg) or by a C library (e.g. psycopg2, which conftest.py keeps on localhost).
+program (e.g. ffmpeg), by a C library (e.g. psycopg2, which conftest.py keeps on localhost), or while
+Python is exiting.
 """
 
 import ipaddress
@@ -13,7 +14,8 @@ import sys
 
 import pytest
 
-_attempts: list[str] = []
+_attempts: list[str] = []  # never cleared
+_reported = 0  # how many of them we have failed a test for
 _network_allowed = False
 
 
@@ -55,6 +57,8 @@ def _audit(event: str, args: tuple) -> None:
         "socket.gethostbyaddr",
     ):
         host = args[0]
+    elif event == "socket.getnameinfo":
+        host = args[0][0]
     else:
         return
 
@@ -71,43 +75,44 @@ def _audit(event: str, args: tuple) -> None:
 sys.addaudithook(_audit)
 
 
-def _take_attempts() -> str:
+def _new_attempts() -> str:
     """The hosts tried since the last call, or an empty string."""
-    hosts = ", ".join(sorted(set(_attempts)))
-    _attempts.clear()
-    return hosts
+    global _reported
+    new = _attempts[_reported:]
+    _reported += len(new)
+    return ", ".join(sorted(set(new)))
 
 
 # conftest.py imports the hooks below, which is what registers them
 
 
 def pytest_collection_finish():
-    if hosts := _take_attempts():
+    if hosts := _new_attempts():
         pytest.exit(f"Tried to reach {hosts} while importing the tests", returncode=1)
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_runtest_setup(item):
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
     global _network_allowed
     _network_allowed = item.get_closest_marker("uses_network") is not None
+    try:
+        return (yield)
+    finally:
+        _network_allowed = False
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_teardown():
     """Checks after every fixture has finished, as they can use the network too."""
-    global _network_allowed
-    try:
-        result = yield
-    finally:
-        _network_allowed = False
-    if hosts := _take_attempts():
+    result = yield
+    if hosts := _new_attempts():
         pytest.fail(f"Tried to reach {hosts}", pytrace=False)
     return result
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session):
-    """Catches anything after the last test, e.g. from a thread it left running."""
-    if hosts := _take_attempts():
-        print(f"\nTried to reach {hosts} after the last test")
+    """Any attempt fails the run, even after the last test, or in a test marked xfail."""
+    if _attempts and session.exitstatus == pytest.ExitCode.OK:
+        print(f"\nTried to reach {', '.join(sorted(set(_attempts)))}")
         session.exitstatus = pytest.ExitCode.TESTS_FAILED

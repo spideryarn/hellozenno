@@ -44,6 +44,27 @@ def test_it():
     pass
 """
 
+IN_A_TEST_EXPECTED_TO_FAIL = """
+@pytest.fixture
+def cleans_up():
+    yield
+    swallowed_request()
+
+@pytest.mark.xfail
+def test_it(cleans_up):
+    assert False
+"""
+
+AFTER_A_SKIPPED_LIVE_TEST = """
+@pytest.mark.uses_network
+@pytest.mark.skip
+def test_live():
+    pass
+
+def test_it():
+    swallowed_request()
+"""
+
 ONLY_THIS_MACHINE = """
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "2130706433", "::1"])
 def test_it(host):
@@ -58,6 +79,8 @@ def test_it(host):
         (IN_A_TEST, False),
         (IN_A_FIXTURE_AFTER_THE_TEST, False),
         (WHILE_IMPORTING, False),
+        (IN_A_TEST_EXPECTED_TO_FAIL, False),
+        (AFTER_A_SKIPPED_LIVE_TEST, False),
         (ONLY_THIS_MACHINE, True),
     ],
 )

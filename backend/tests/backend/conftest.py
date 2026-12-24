@@ -11,7 +11,7 @@ os.environ["PYTEST_CURRENT_TEST"] = "1"
 # Next, so that it also covers what the imports below do
 from tests.network_guard import (  # noqa: F401 (pytest finds the hooks here)
     pytest_collection_finish,
-    pytest_runtest_setup,
+    pytest_runtest_call,
     pytest_runtest_teardown,
     pytest_sessionfinish,
 )
