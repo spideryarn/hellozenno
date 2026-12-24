@@ -2,13 +2,14 @@
 
 from functools import wraps
 from typing import Optional, Dict, Any, Callable, Tuple
-from urllib.parse import urlparse, quote
+from urllib.parse import quote
 import jwt
 from jwt import PyJWKClient
 from loguru import logger
 from flask import request, redirect, url_for, g, jsonify, make_response
 
 from utils.url_registry import endpoint_for
+from utils.url_utils import safe_redirect_target
 
 from utils.env_config import SUPABASE_URL
 
@@ -241,21 +242,6 @@ def api_admin_required(f: Callable) -> Callable:
 # Remove the old complex implementation of api_auth_required that handled required=False
 
 
-def is_safe_redirect_url(url: str) -> bool:
-    """Validate that a redirect URL is safe (relative path only).
-    
-    Prevents open redirect attacks by blocking absolute URLs with schemes/netlocs.
-    """
-    if not url:
-        return False
-    # Block protocol-relative URLs like //evil.com/path
-    if url.startswith("//"):
-        return False
-    parsed = urlparse(url)
-    # Only allow relative URLs (no scheme, no netloc) that start with /
-    return not parsed.scheme and not parsed.netloc and url.startswith("/")
-
-
 def page_auth_required(f: Callable) -> Callable:
     """Decorator for page views that require authentication.
 
@@ -266,9 +252,9 @@ def page_auth_required(f: Callable) -> Callable:
     def decorated(*args, **kwargs):
         authenticated = _attempt_authentication_and_set_g()
         if not authenticated:
-            next_url = request.full_path if request.query_string else request.path
-            if not is_safe_redirect_url(next_url):
-                next_url = "/"
+            next_url = safe_redirect_target(
+                request.full_path if request.query_string else request.path
+            )
             return redirect(f"/auth?next={quote(next_url, safe='/')}")
         return f(*args, **kwargs)
 

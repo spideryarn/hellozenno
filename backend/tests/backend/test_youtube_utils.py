@@ -114,7 +114,7 @@ def test_download_audio_download_error(mock_yt_dlp):
     )
 
     url = "https://www.youtube.com/watch?v=nonexistent_video"
-    with pytest.raises(YouTubeDownloadError, match="Failed to download audio"):
+    with pytest.raises(YouTubeDownloadError, match="^Failed to download audio$"):
         download_audio(url)
 
 
