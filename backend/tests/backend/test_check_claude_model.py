@@ -71,6 +71,8 @@ def test_row_without_its_leading_pipe_is_still_read():
         PAGE.replace("| claude-sonnet-5-5 |", "| claude-sonnet-five |"),
         PAGE.replace("| claude-sonnet-5-5 |", "| [claude-sonnet-5-5](/x) |"),
         PAGE.replace("| claude-sonnet-5-5 |", "| Claude Sonnet 5.5 |"),
+        PAGE.replace("| claude-sonnet-5-5 |", "|||||\n| claude-sonnet-5-5 |"),
+        PAGE.replace("| :---- | :---- | :---- | :---- |\n", "", 1),
         PAGE.replace("| claude-sonnet-5-5 |", "| claude-sonnet-5-6 |"),  # twice
     ],
 )
