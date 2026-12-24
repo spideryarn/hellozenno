@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 
 const invalidateAll = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', () => ({
@@ -44,5 +44,22 @@ describe('changes to the session in the browser', () => {
 		expect(invalidateAll).not.toHaveBeenCalled();
 		notify('SIGNED_OUT', null);
 		expect(invalidateAll).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('the profile menu', () => {
+	const session = { access_token: 'a', user: { email: 'reader@example.test' } };
+
+	it.each([
+		[{ target_language_code: 'fr' }, ['My Language: French', '/language/fr/sources']],
+		[{ target_language_code: null }, null],
+		[null, null]
+	])("links to the reader's language, if they have chosen one: %o", async (profile, link) => {
+		render(Layout, { data: { session, user: null, supabase: null, profile } } as never);
+		await fireEvent.click(screen.getByRole('button', { name: 'Profile' }));
+
+		expect(screen.getByText('Edit Profile')).toBeVisible();
+		const found = screen.queryByText(/^My Language/);
+		expect(found && [found.textContent?.trim(), found.getAttribute('href')]).toEqual(link);
 	});
 });

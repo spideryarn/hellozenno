@@ -132,6 +132,15 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		});
 	});
 
+	it("gives every page the reader's profile, for their language in the menu", async () => {
+		const profile = { id: 1, target_language_code: 'fr' };
+		answers['GET /api/profile/current'] = { status: 200, body: { success: true, profile } };
+		const cookie = cookieHeader(makeSession(3600, 'reader'));
+		const html = await (await get('/about', { cookie })).text();
+		expect(html).toContain('profile:{id:1,target_language_code:"fr"}');
+		expect(html).not.toContain('success:true'); // The API's wrapping
+	});
+
 	it('treats a session that Supabase rejects as anonymous', async () => {
 		answers['GET /auth/v1/user'] = {
 			status: 403,
