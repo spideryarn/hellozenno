@@ -248,10 +248,7 @@ def get_detailed_sentence_data(target_language_code: str, slug: str) -> dict:
     Raises:
         DoesNotExist: If the sentence is not found
     """
-    sentence = Sentence.get(
-        (Sentence.target_language_code == target_language_code)
-        & (Sentence.slug == slug)
-    )
+    sentence = Sentence.get_by_slug(target_language_code, slug)
 
     # Extract tokens from the sentence text
     tokens_in_text = extract_tokens(str(sentence.sentence))

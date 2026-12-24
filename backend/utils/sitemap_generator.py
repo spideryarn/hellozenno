@@ -7,6 +7,7 @@ from pathlib import Path
 
 from loguru import logger
 from gjdutils.strings import jinja_render
+from peewee import fn
 
 # Import Peewee models
 from db_models import Phrase, Sourcefile, Sourcedir
@@ -107,9 +108,13 @@ def fetch_sentences_for_language(lang_code: str) -> list[dict]:
 
         sentences = []
         query = (
-            Sentence.select(Sentence.slug, Sentence.updated_at)
+            # Several sentences can share a page
+            Sentence.select(
+                Sentence.slug, fn.MAX(Sentence.updated_at).alias("updated_at")
+            )
             .where(Sentence.target_language_code == lang_code)
-            .order_by(Sentence.updated_at.desc())
+            .group_by(Sentence.slug)
+            .order_by(fn.MAX(Sentence.updated_at).desc())
         )
 
         for sentence in query:

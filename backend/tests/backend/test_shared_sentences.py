@@ -1,0 +1,159 @@
+"""Different texts can contain the same sentence, or two with the same address (slug)."""
+
+import json
+import shutil
+
+import pytest
+from peewee import IntegrityError, InternalError
+
+from db_models import Sentence, SentenceAudio, Sourcefile
+from tests.backend.test_migrations import MIGRATIONS_DIR, fresh_db  # noqa: F401
+from tests.fixtures_for_tests import create_test_sourcefile
+from utils import sitemap_generator
+from utils.migration_router import ReplaySafeRouter
+from utils.sentence_utils import generate_sentence
+
+MIGRATION = "052_allow_shared_sentences"
+
+
+@pytest.fixture
+def files(fixture_for_testing_db):
+    first = create_test_sourcefile(fixture_for_testing_db)
+    second = Sourcefile.create(
+        sourcedir=first.sourcedir,
+        filename="second.txt",
+        text_target="x",
+        text_english="",
+        metadata={},
+        sourcefile_type="text",
+    )
+    return first, second
+
+
+def test_two_files_can_have_the_same_learn_sentence(files):
+    saved = [
+        generate_sentence("el", "Γεια σου", translation, sourcefile_id=file.id)[0]
+        for file, translation in zip(files, ("Hi", "Hello"))
+    ]
+    assert saved[0].id != saved[1].id
+    assert [Sentence.get_by_id(s.id).translation for s in saved] == ["Hi", "Hello"]
+
+
+def test_a_shared_address_always_shows_the_same_sentence(
+    client, files, elevenlabs, monkeypatch
+):
+    in_files = [
+        generate_sentence("el", f"Γεια σου{mark}", mark, sourcefile_id=file.id)[0]
+        for file, mark in zip(files, ("!", "?"))
+    ]
+    slug = in_files[0].slug
+    assert in_files[1].slug == slug
+
+    def shown():
+        page = client.get(f"/api/lang/sentence/el/{slug}").get_json()["sentence"]["id"]
+        card = client.get(f"/api/lang/el/flashcards/sentence/{slug}").get_json()["id"]
+        assert page == card
+        return page
+
+    # Changing a row can move it in the table, and so in an unordered query
+    Sentence.update(language_level="A1").where(Sentence.id == in_files[0].id).execute()
+    assert shown() == in_files[0].id
+    in_no_file, _ = generate_sentence("el", "Γεια σου", "Hi")
+    assert shown() == in_no_file.id
+
+    monkeypatch.setattr(sitemap_generator, "logger", None)
+    listed = sitemap_generator.fetch_sentences_for_language("el")
+    assert [entry["slug"] for entry in listed] == [slug]
+
+    def recorded(**query):
+        SentenceAudio.delete().execute()
+        url = f"/api/lang/sentence/el/{slug}/audio/ensure"
+        assert client.post(url, query_string={"n": 1, **query}).status_code == 200
+        return SentenceAudio.get().sentence_id
+
+    assert recorded(id=in_files[1].id) == in_files[1].id
+    assert recorded() == in_no_file.id
+
+
+def test_finding_a_sentence_uses_an_index(fixture_for_testing_db):
+    db = fixture_for_testing_db
+    db.execute_sql(
+        "INSERT INTO sentence (created_at, updated_at, target_language_code, sentence, "
+        "translation, slug, provenance) SELECT now(), now(), 'el', 's ' || n, 'x', "
+        "'s-' || n, 'manual' FROM generate_series(1, 5000) n"
+    )
+    db.execute_sql("ANALYZE sentence")
+    where = "target_language_code = 'el' AND"
+    for condition in (
+        f"{where} slug = 's-7'",
+        f"{where} sentence = 's 7' AND sourcefile_id IS NULL AND sourcedir_id IS NULL",
+        f"{where} sentence = 's 7' AND sourcefile_id = 1 AND sourcedir_id IS NULL",
+    ):
+        plan = db.execute_sql(f"EXPLAIN (FORMAT JSON) SELECT * FROM sentence WHERE {condition}")
+        assert "Seq Scan" not in json.dumps(plan.fetchone()[0]), condition
+
+
+@pytest.fixture
+def before(fresh_db, tmp_path):  # noqa: F811
+    """A database as it was before the migration, and a router that can run it."""
+    older = tmp_path / "older"
+    older.mkdir()
+    for path in MIGRATIONS_DIR.glob("[0-9]*.py"):
+        if path.stem < MIGRATION:
+            shutil.copy(path, older)
+    ReplaySafeRouter(fresh_db, migrate_dir=str(older)).run()
+    return fresh_db, ReplaySafeRouter(fresh_db, migrate_dir=str(MIGRATIONS_DIR))
+
+
+def indexes(db):
+    found = db.execute_sql(
+        "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'sentence'"
+    )
+    return dict(found.fetchall())
+
+
+def add(db, text):
+    db.execute_sql(
+        "INSERT INTO sentence (created_at, updated_at, target_language_code, sentence, "
+        "translation, slug, provenance, sourcefile_id) "
+        "VALUES (now(), now(), 'el', %s, 'x', 'same', 'learn', NULL)",
+        (text,),
+    )
+
+
+def test_the_migration_also_drops_the_imported_copy_and_can_be_undone(before):
+    db, router = before
+    old = indexes(db)
+    imported = "idx_17604_sentence_sentence_language_code"
+    db.execute_sql(
+        f"CREATE UNIQUE INDEX {imported} ON sentence (sentence, target_language_code)"
+    )
+    router.run(MIGRATION)
+    dropped = {"sentence_sentence_language_code", "sentence_slug_language_code_idx"}
+    assert set(old) - set(indexes(db)) == dropped
+    assert set(indexes(db)) - set(old) == {"sentence_slug_lang_idx"}
+    router.rollback()
+    assert indexes(db) == old
+
+
+def test_the_migration_stops_if_sentences_would_still_have_to_be_unique(before):
+    db, router = before
+    db.execute_sql("CREATE UNIQUE INDEX surprise ON sentence (slug, target_language_code)")
+    old = indexes(db)
+    with pytest.raises(InternalError, match="surprise"):
+        router.run(MIGRATION)
+    assert indexes(db) == old
+    assert MIGRATION not in ReplaySafeRouter(db, migrate_dir=str(MIGRATIONS_DIR)).done
+
+
+def test_it_cannot_be_undone_once_sentences_are_shared(before):
+    db, router = before
+    router.run(MIGRATION)
+    db.execute_sql("SET session_replication_role = replica")  # no files needed
+    db.execute_sql("DROP INDEX sentence_slug_lang_manual")
+    add(db, "one")
+    add(db, "two")
+    old = indexes(db)
+    with pytest.raises(IntegrityError, match="sentence_slug_language_code_idx"):
+        router.rollback()
+    assert indexes(db) == old

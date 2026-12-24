@@ -717,6 +717,22 @@ class Sentence(BaseModel):
                 self.slug = self.slug[:255]
         return super().save(*args, **kwargs)
 
+    @classmethod
+    def get_by_slug(cls, target_language_code: str, slug: str) -> "Sentence":
+        """The sentence that a page's address shows.
+
+        Several can share an address. This always picks the same one: one that belongs to no
+        particular text if there is one, and otherwise the oldest.
+        """
+        return (
+            cls.select()
+            .where(cls.target_language_code == target_language_code, cls.slug == slug)
+            .order_by(
+                (cls.sourcefile.is_null() & cls.sourcedir.is_null()).desc(), cls.id
+            )
+            .get()
+        )
+
     @property
     def lemma_words(self) -> list[str]:
         """For backwards compatibility, return list of lemma words."""

@@ -74,6 +74,7 @@
 
   async function ensureVariants(
     slug: string,
+    id: string,
   ): Promise<{ variants: { url: string }[] | null; error: string | null }> {
     if (!supabaseClient) {
       return { variants: null, error: 'Login required to generate audio.' };
@@ -84,7 +85,8 @@
         routeName: RouteName.SENTENCE_API_ENSURE_SENTENCE_AUDIO_API,
         params: { target_language_code, slug },
         options: { method: 'POST' },
-        searchParams: { n: SENTENCE_AUDIO_SAMPLES },
+        // Several sentences can share a slug
+        searchParams: { n: SENTENCE_AUDIO_SAMPLES, id },
         timeoutMs: 90000, // 90s for audio generation
       });
       // The ensure response carries the full list. Re-reading the variants
@@ -172,7 +174,7 @@
     if (variantsSoFar < SENTENCE_AUDIO_SAMPLES) {
       // Don't pay for a recording that is no longer wanted
       if (version !== startedVersion) return { urls: [], error: null };
-      const { variants: ensured, error } = await ensureVariants(sentenceSlug);
+      const { variants: ensured, error } = await ensureVariants(sentenceSlug, id);
       if (!error) {
         // Only reached against a backend too old to return the variants
         // itself; no-store keeps that fallback off the stale cached list.

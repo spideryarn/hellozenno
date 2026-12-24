@@ -869,23 +869,6 @@ def test_no_file_goes_into_a_folder_that_has_just_changed(
     assert not Sourcefile.select().where(Sourcefile.sourcedir == folder.id).exists()
 
 
-@pytest.fixture
-def without_old_sentence_indexes(items):
-    """Migration 048 meant to drop these, so that different texts can share a sentence."""
-    db = Sentence._meta.database
-    old = db.execute_sql(
-        "SELECT indexname, indexdef FROM pg_indexes WHERE indexname IN "
-        "('sentence_sentence_language_code', 'sentence_slug_language_code_idx')"
-    ).fetchall()
-    for name, _ in old:
-        db.execute_sql(f"DROP INDEX {name}")
-    yield
-    Sentence.delete().execute()
-    for _, definition in old:
-        db.execute_sql(definition)
-
-
-@pytest.mark.usefixtures("without_old_sentence_indexes")
 @pytest.mark.parametrize("action", ["delete", "rename"])
 def test_sentences_with_the_same_address(client, items, sign_in, action):
     sign_in()

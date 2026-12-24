@@ -117,6 +117,10 @@ Note: For complex operations or when using Python functions (like `slugify`), co
    ```python
    migrator.sql('DROP INDEX IF EXISTS "index_name";')
    ```
+   Look the name up in the database first (`\d table_name`). Renaming a column doesn't rename its
+   indexes, and with `IF EXISTS` a wrong name does nothing and gives no error. That happened in 048,
+   which 052 puts right. Production may also have extra copies called `idx_17…`, from the import of
+   the old SQLite database.
 
 2. Create new index:
    ```python
