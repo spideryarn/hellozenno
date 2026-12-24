@@ -31,7 +31,7 @@ def test_each_kind_of_file_is_stored_as_what_it_is(upload):
     response = upload(
         ("page.png", noise.getvalue()),
         ("Song.MP3", b"sound"),
-        ("story.txt", "Για μένα----Καλημέρα".encode()),
+        ("story.TXT", "Για μένα----Καλημέρα".encode()),
         ("image.jpg", b"small enough to be kept as it is"),
     )
     assert response.status_code == 200
@@ -61,15 +61,15 @@ def test_a_file_that_is_already_there_is_kept(upload):
 def test_a_refused_file_says_why(upload):
     refused = [
         ("photo.heic", b"x"),
-        ("long.txt", b"x" * (MAX_TEXT_SIZE_UPLOAD_ALLOWED + 1)),
+        ("long.TXT", b"x" * (MAX_TEXT_SIZE_UPLOAD_ALLOWED + 1)),
         ("latin.txt", "é".encode("latin-1")),
     ]
     response = upload(*refused)
     assert response.status_code == 400
     error = response.get_json()["error"]
     assert "photo.heic" in error and ".jpg" in error
-    assert "long.txt is too big (at most 1MB)" in error
-    assert "latin.txt" in error
+    assert "long.TXT is too big (at most 1MB)" in error
+    assert "latin.txt couldn't be read" in error
 
     # The others are still saved
     response = upload(("good.txt", b"text"), *refused)

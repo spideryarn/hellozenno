@@ -11,11 +11,11 @@
     » <a href="{{ url_for('sentence_views.sentences_list_vw', target_language_code=target_language_code) }}">Sentences</a>
     {% endif %}
     {% if sourcedir %}
-    » <a href="{{ url_for('sourcedir_views.sourcefiles_for_sourcedir_vw', target_language_code=target_language_code, sourcedir_slug=sourcedir.slug) }}">{{ sourcedir.path }}</a>
+    » <a href="{{ url_for('sourcedir_views.sourcefiles_for_sourcedir_vw', target_language_code=target_language_code, sourcedir_slug=sourcedir.slug) }}">{{ sourcedir.name }}</a>
     {% endif %}
     {% if sourcefile is not string and sourcefile %}
-    » <a href="{{ url_for('sourcedir_views.sourcefiles_for_sourcedir_vw', target_language_code=target_language_code, sourcedir_slug=sourcefile.sourcedir.slug) }}">{{ sourcefile.sourcedir.path }}</a>
-    » <a href="{{ url_for('sourcefile_views.inspect_sourcefile_vw', target_language_code=target_language_code, sourcedir_slug=sourcefile.sourcedir.slug, sourcefile_slug=sourcefile.slug) }}">{{ sourcefile.filename }}</a>
+    » <a href="{{ url_for('sourcedir_views.sourcefiles_for_sourcedir_vw', target_language_code=target_language_code, sourcedir_slug=sourcefile.sourcedir_slug) }}">{{ sourcefile.sourcedir_slug }}</a>
+    » <a href="{{ url_for('sourcefile_views.inspect_sourcefile_vw', target_language_code=target_language_code, sourcedir_slug=sourcefile.sourcedir_slug, sourcefile_slug=sourcefile.slug) }}">{{ sourcefile.name }}</a>
     {% endif %}
     » <a href="{{ url_for('flashcard_views.flashcard_landing_vw', target_language_code=target_language_code) }}">Flashcards</a>
     » Sentence
@@ -54,8 +54,8 @@
                     <div class="mb-3">
                         <h4>
                             Practicing with {{ lemma_count }} words
-                            {% if sourcedir %} from {{ sourcedir.path }}{% endif %}
-                            {% if sourcefile %} from {{ sourcefile.filename }}{% endif %}
+                            {% if sourcedir %} from {{ sourcedir.name }}{% endif %}
+                            {% if sourcefile %} from {{ sourcefile.name }}{% endif %}
                         </h4>
                     </div>
                     {% endif %}

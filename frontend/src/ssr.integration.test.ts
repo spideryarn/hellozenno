@@ -406,6 +406,24 @@ describe('redirects', { timeout: 60_000 }, () => {
 		}
 	});
 
+	it.each([
+		[0, false],
+		[2, true]
+	])('offers flashcards for a folder with %i words: %s', async (lemma_count, offered) => {
+		answers['GET /api/lang/el/flashcards/landing'] = {
+			body: {
+				target_language_code: 'el',
+				language_name: 'Greek',
+				sourcefile: null,
+				sourcedir: { slug: 'x', name: 'X' },
+				lemma_count
+			}
+		};
+		const html = await (await get('/language/el/flashcards?sourcedir=x')).text();
+		expect(html.includes('Start Flashcards')).toBe(offered);
+		expect(html.includes('no words to practice here yet')).toBe(!offered);
+	});
+
 	// What the browser asks for when the reader clicks a link. `invalidated` has a digit for each
 	// layout and one for the page: 0 for what the browser already has
 	const data = async (path: string, invalidated: string, cookie: string) => {
