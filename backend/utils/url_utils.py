@@ -4,91 +4,140 @@ import ipaddress
 import os
 import socket
 import urllib.parse
+
+import requests
 from flask import request, g, url_for
 from loguru import logger
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.util.connection import create_connection
+
+from utils.exceptions import UserFacingError
 
 
-class SSRFValidationError(Exception):
-    """Raised when URL fails SSRF validation."""
-    pass
+class SSRFValidationError(UserFacingError):
+    """Raised when we refuse to fetch a URL."""
 
 
-def is_private_ip(ip_str: str) -> bool:
-    """Check if an IP address is private, loopback, or reserved."""
+# IPv6 ranges that carry an IPv4 address inside them, or are site-local. Python calls
+# some of these global, but the address actually reached could be a private one.
+_REFUSED_IPV6_NETWORKS = [
+    ipaddress.ip_network(network)
+    for network in (
+        "::/96",  # IPv4-compatible
+        "::ffff:0:0/96",  # IPv4-mapped
+        "64:ff9b::/96",  # NAT64
+        "2001::/32",  # Teredo
+        "2002::/16",  # 6to4
+        "fec0::/10",  # site-local
+    )
+]
+
+
+def is_public_ip(ip_str: str) -> bool:
+    """Is this an address on the public internet? Anything we can't parse is not."""
     try:
         ip = ipaddress.ip_address(ip_str)
-        return (
-            ip.is_private or
-            ip.is_loopback or
-            ip.is_reserved or
-            ip.is_link_local or
-            ip.is_multicast
-        )
     except ValueError:
         return False
+    if ip.version == 6 and any(ip in network for network in _REFUSED_IPV6_NETWORKS):
+        return False
+    return ip.is_global and not ip.is_multicast
 
 
-LOCALHOST_VARIANTS = frozenset({
-    "localhost", "127.0.0.1", "::1", "0.0.0.0",
-    "localhost.localdomain", "127.0.0.0", "[::1]"
-})
+def _connect_to_public_address(conn) -> socket.socket:
+    """Open a urllib3 connection's socket, but only to a public address.
 
-
-def validate_url_for_ssrf(url: str) -> str:
-    """Validate a URL for SSRF vulnerabilities.
-    
-    Checks:
-    - Scheme is http or https only
-    - Host is not localhost or private IP
-    - Host doesn't resolve to private IP
-    
-    Returns the validated URL if safe.
-    Raises SSRFValidationError if URL fails validation.
+    Checking here, on the addresses about to be connected to, leaves no gap between the
+    check and the connection in which the name could resolve to something else. TLS still
+    verifies the certificate against the original hostname.
     """
-    if not url:
-        raise SSRFValidationError("URL is required")
-    
+    addresses = list(
+        dict.fromkeys(
+            info[4][0]
+            for info in socket.getaddrinfo(
+                conn.host, conn.port, type=socket.SOCK_STREAM
+            )
+        )
+    )
+    if not all(is_public_ip(address) for address in addresses):
+        logger.warning(f"Refused to connect to {conn.host}: resolves to {addresses}")
+        raise SSRFValidationError("That address is not on the public internet")
+
+    error = OSError(f"No addresses found for {conn.host}")
+    for address in addresses:
+        try:
+            return create_connection(
+                (address, conn.port),
+                conn.timeout,
+                source_address=conn.source_address,
+                socket_options=conn.socket_options,
+            )
+        except OSError as e:
+            error = e
+    raise error
+
+
+class _PublicHTTPConnection(HTTPConnection):
+    _new_conn = _connect_to_public_address
+
+
+class _PublicHTTPSConnection(HTTPSConnection):
+    _new_conn = _connect_to_public_address
+
+
+class _PublicHTTPConnectionPool(HTTPConnectionPool):
+    ConnectionCls = _PublicHTTPConnection
+
+
+class _PublicHTTPSConnectionPool(HTTPSConnectionPool):
+    ConnectionCls = _PublicHTTPSConnection
+
+
+class _PublicAddressAdapter(requests.adapters.HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {
+            "http": _PublicHTTPConnectionPool,
+            "https": _PublicHTTPSConnectionPool,
+        }
+
+
+def fetch_public_url(
+    url: str, *, headers: dict[str, str] | None = None, timeout: float = 15
+) -> requests.Response:
+    """Fetch a URL that a user gave us, if it is http(s) and on the public internet.
+
+    Redirects are not followed: check `response.is_redirect`.
+
+    Raises SSRFValidationError if we refuse, or requests.RequestException if it fails.
+    """
     try:
-        parsed = urllib.parse.urlparse(url)
-    except Exception as e:
-        raise SSRFValidationError(f"Invalid URL format: {e}")
-    
-    if parsed.scheme not in ("http", "https"):
-        raise SSRFValidationError(f"Invalid scheme: {parsed.scheme}. Only http/https allowed.")
-    
-    hostname = parsed.hostname
-    if not hostname:
-        raise SSRFValidationError("URL must include a hostname")
-    
-    if hostname.lower() in LOCALHOST_VARIANTS:
-        raise SSRFValidationError("Localhost URLs are not allowed")
-    
-    # Check if hostname is an IP address
-    try:
-        ip = ipaddress.ip_address(hostname)
-        if is_private_ip(hostname):
-            raise SSRFValidationError("Private IP addresses are not allowed")
+        parsed = urllib.parse.urlsplit(url)
+        is_web_url = parsed.scheme in ("http", "https") and bool(parsed.hostname)
     except ValueError:
-        pass  # Not an IP, proceed to DNS resolution
-    
-    # Resolve hostname and check resulting IP
-    try:
-        default_port = 443 if parsed.scheme == "https" else 80
-        resolved_ips = socket.getaddrinfo(hostname, parsed.port or default_port)
-        for family, type_, proto, canonname, sockaddr in resolved_ips:
-            ip = sockaddr[0]
-            if is_private_ip(ip):
-                logger.warning(f"SSRF blocked: {hostname} resolves to private IP {ip}")
-                raise SSRFValidationError("URL resolves to private IP address")
-    except socket.gaierror:
-        raise SSRFValidationError(f"Could not resolve hostname: {hostname}")
-    except SSRFValidationError:
-        raise
-    except Exception as e:
-        logger.error(f"SSRF validation error for {url}: {e}")
-        raise SSRFValidationError(f"URL validation failed: {e}")
-    
-    return url
+        is_web_url = False
+    if not is_web_url:
+        raise SSRFValidationError("Enter a full web address, starting with http:// or https://")
+
+    with requests.Session() as session:
+        # A proxy would make the connection for us, to an address we never see
+        session.trust_env = False
+        session.mount("http://", _PublicAddressAdapter())
+        session.mount("https://", _PublicAddressAdapter())
+        return session.get(url, headers=headers, timeout=timeout, allow_redirects=False)
+
+
+def safe_redirect_target(target: str | None, fallback: str = "/") -> str:
+    """Return `target` if it is a path on this site, otherwise `fallback`."""
+    # Browsers read a backslash as a slash, so "/\\host" would leave the site
+    target = (target or "").replace("\\", "/")
+    parsed = urllib.parse.urlparse(target)
+    if parsed.scheme or parsed.netloc:
+        return fallback
+    if not target.startswith("/") or target.startswith("//"):
+        return fallback
+    return target
 
 
 def fix_url_encoding(url_part):

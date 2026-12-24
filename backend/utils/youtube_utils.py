@@ -13,13 +13,14 @@ except ImportError:
     yt_dlp = None
     YT_DLP_AVAILABLE = False
 
+from loguru import logger
+
 from config import MAX_AUDIO_SIZE_UPLOAD_ALLOWED
+from utils.exceptions import UserFacingError
 
 
-class YouTubeDownloadError(Exception):
-    """Custom exception for YouTube download errors."""
-
-    pass
+class YouTubeDownloadError(UserFacingError):
+    """Raised, with a message for the user, when we can't use a YouTube video."""
 
 
 def _check_yt_dlp_available():
@@ -141,7 +142,10 @@ def extract_video_metadata(url: str) -> dict:
             }
 
     except yt_dlp.utils.DownloadError as e:
-        raise YouTubeDownloadError(f"Could not extract video info: {str(e)}")
+        logger.exception(f"Could not extract video info for {url}")
+        raise YouTubeDownloadError(
+            "Could not read that YouTube video. It may be private or unavailable."
+        ) from e
 
 
 def download_audio(url: str) -> Tuple[bytes, dict]:
@@ -237,12 +241,14 @@ def download_audio(url: str) -> Tuple[bytes, dict]:
                     return audio_data, metadata
 
             except yt_dlp.utils.DownloadError as e:
-                raise YouTubeDownloadError(f"Failed to download audio: {str(e)}")
-            except Exception as e:
-                raise YouTubeDownloadError(f"Error processing audio: {str(e)}")
+                logger.exception(f"Failed to download audio for {url}")
+                raise YouTubeDownloadError("Failed to download audio") from e
 
+    except YouTubeDownloadError:
+        raise
     except Exception as e:
-        raise YouTubeDownloadError(f"Error downloading audio: {str(e)}")
+        logger.exception(f"Error downloading audio for {url}")
+        raise YouTubeDownloadError("Error downloading audio") from e
 
 
 def download_subtitles(
@@ -309,6 +315,7 @@ def download_subtitles(
                             results[lang] = auto_path.read_text()
 
         except yt_dlp.utils.DownloadError as e:
-            raise YouTubeDownloadError(f"Failed to download subtitles: {str(e)}")
+            logger.exception(f"Failed to download subtitles for {url}")
+            raise YouTubeDownloadError("Failed to download subtitles") from e
 
     return results

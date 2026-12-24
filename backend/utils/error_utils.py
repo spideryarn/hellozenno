@@ -1,31 +1,24 @@
 """Error handling utilities for safe error responses."""
 
-from flask import current_app, jsonify, make_response, request
+from flask import jsonify, make_response, request
 from loguru import logger
 from playhouse.pool import MaxConnectionsExceeded
 from utils.exceptions import DatabaseOverloadedError
 
 
-def safe_error_message(error: Exception, context: str = "") -> str:
-    """Return a safe error message based on environment.
-    
-    In production: Returns generic message, logs full error with stack trace
-    In development: Returns full error details
+GENERIC_ERROR_MESSAGE = "An internal error occurred. Please try again later."
+
+
+def safe_error_message(
+    error: Exception, context: str = "", user_message: str = GENERIC_ERROR_MESSAGE
+) -> str:
+    """Log an unexpected error in full, and return a message that is safe to send.
+
+    The message is the same in development: the detail is in logs/backend.log. Pass
+    `user_message`, in words of our own, where we can tell the user what to do.
     """
-    is_production = current_app.config.get("IS_PRODUCTION", True)
-    
-    log_message = f"{context}: {error}" if context else str(error)
-    logger.exception(log_message)
-    
-    if is_production:
-        return "An internal error occurred. Please try again later."
-    return str(error)
-
-
-def error_response(error: Exception, status_code: int = 500, context: str = ""):
-    """Create a JSON error response with safe error message."""
-    message = safe_error_message(error, context)
-    return jsonify({"error": message}), status_code
+    logger.exception(f"{context}: {error}" if context else str(error))
+    return user_message
 
 
 # How long to tell a caller to wait out a pool-exhaustion burst. Matches the pool's
@@ -65,5 +58,30 @@ def register_pool_exhaustion_handler(app):
         response.status_code = 503
         response.headers["Retry-After"] = str(POOL_EXHAUSTION_RETRY_AFTER)
         return response
+
+    return app
+
+
+def register_server_error_handler(app):
+    """Log an unhandled exception in full, and answer with a plain 500."""
+
+    @app.errorhandler(500)
+    def _server_error(e):
+        original_error = getattr(e, "original_exception", None) or e
+        logger.opt(exception=original_error).error(
+            f"Unhandled exception for {request.method} {request.path}: {original_error}"
+        )
+        if request.path.startswith("/api/"):
+            return (
+                jsonify(
+                    {
+                        "error": "Internal server error",
+                        "status_code": 500,
+                        "message": GENERIC_ERROR_MESSAGE,
+                    }
+                ),
+                500,
+            )
+        return "Internal Server Error", 500
 
     return app

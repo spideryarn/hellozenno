@@ -54,4 +54,4 @@ def get_language_name_api(target_language_code):
             STALE_WHILE_REVALIDATE_LONG,
         )
     except LookupError as e:
-        return jsonify({"error": safe_error_message(e, "get language name")}), 404
+        return jsonify({"error": safe_error_message(e, "get language name", "Unknown language code")}), 404

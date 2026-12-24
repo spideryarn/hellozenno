@@ -17,6 +17,11 @@ tail -f logs/backend.log
 grep -i error logs/backend.log
 ```
 
+The API gives the browser a plain "An internal error occurred" for any unexpected exception, in
+development as well as production. The exception and its traceback are only in the log. In a handler,
+use `safe_error_message()` from `utils/error_utils.py`, which logs one and returns the other. For
+text the user should see, raise a `UserFacingError` (`utils/exceptions.py`).
+
 ### Frontend debugging
 
 see `frontend/docs/FRONTEND_DEBUGGING.md`
