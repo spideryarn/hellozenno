@@ -471,6 +471,7 @@ def db_with_old_audio(fresh_db):
         ("both", "el", b"old mp3"),
         ("garbled", "vi", b"old mp3"),
         ("misheard", "el", b"old mp3"),
+        ("edited", "el", b"old mp3"),
         ("empty", "el", b""),
         ("none", "el", None),
     ):
@@ -480,6 +481,9 @@ def db_with_old_audio(fresh_db):
             VALUES (now(), now(), %s, %s, '', %s, 'manual', %s)""",
             (language, sentence, sentence, audio),
         )
+    fresh_db.execute_sql(
+        "UPDATE sentence SET updated_at = '2026-12-01' WHERE slug != 'edited'"
+    )
     # One of those that 050 leaves out by ID
     fresh_db.execute_sql("UPDATE sentence SET id = 260 WHERE slug = 'misheard'")
     fresh_db.execute_sql("""INSERT INTO sentenceaudio
@@ -516,7 +520,7 @@ def test_old_sentence_audio_is_copied_once_and_kept(db_with_old_audio):
     [(kept,)] = db_with_old_audio.execute_sql(
         "SELECT count(*) FROM sentence WHERE audio_data = 'old mp3'"
     ).fetchall()
-    assert kept == 4
+    assert kept == 5
 
 
 def test_copying_old_sentence_audio_is_skipped_if_the_column_is_gone(db_with_old_audio):

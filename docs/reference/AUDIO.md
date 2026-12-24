@@ -33,7 +33,7 @@ HelloZenno now stores multiple text-to-speech variants for both sentences and le
 - Unique-per-voice enforcement happens in application logic by checking `metadata.voice_name`
 
 ### Legacy fields
-- `Sentence.audio_data` is gone from the model, but the column is still in the database. Migration 050 copied its recordings to `sentenceaudio`, for sentences that had none there, except in languages the old speech model garbled, with the `voice_name` "unknown".
+- `Sentence.audio_data` is gone from the model, but the column is still in the database. Migration 050 copied its recordings to `sentenceaudio`, for sentences that had none there, with the `voice_name` "unknown". It left out languages the old speech model garbled, and recordings that speech recognition heard differently from their sentence.
 - `LemmaAudio.voice_name` has been replaced by the `metadata` JSON payload.
 
 ---
