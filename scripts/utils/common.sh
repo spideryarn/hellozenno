@@ -23,26 +23,25 @@ echo_warning() {
     echo -e "${YELLOW}⚠ $1${NC}"
 }
 
-# Prints the ID of the deployment at an address, or its project's name. On failure, prints what Vercel
-# said to stderr.
-#   deployment_id <folder of the part> <address>
-deployment_id() {
-    deployment_detail "$1" "$2" 'dpl_[A-Za-z0-9]+'
-}
-
-deployment_project() {
-    deployment_detail "$1" "$2" '^ *name[[:space:]]+[^[:space:]]+' | awk '{ print $2 }'
-}
-
-deployment_detail() {
-    local team details found
+# Prints the ID of the deployment at an address, and its project's name. On failure, prints what
+# Vercel said to stderr.
+#   deployment_info <folder of the part> <address>
+deployment_info() {
+    local team details id project
     # The team that owns the project, as the Vercel CLI may be set to another one
     team=$(vercel_team "$1") || return 1
     details=$(vercel inspect "$2" --scope "$team" 2>&1) || { echo "$details" >&2; return 1; }
     details=$(echo "$details" | sed $'s/\x1b\\[[0-9;]*m//g') # colours
-    found=$(echo "$details" | grep -oE "$3" | head -1)
-    [ -n "$found" ] || { echo "$details" >&2; return 1; }
-    echo "$found"
+    id=$(echo "$details" | grep -oE 'dpl_[A-Za-z0-9]+' | head -1)
+    project=$(echo "$details" | awk '$1 == "name" { print $2; exit }')
+    [ -n "$id" ] && [ -n "$project" ] || { echo "$details" >&2; return 1; }
+    echo "$id $project"
+}
+
+deployment_id() {
+    local info
+    info=$(deployment_info "$1" "$2") || return 1
+    echo "${info% *}"
 }
 
 vercel_team() {
@@ -62,7 +61,8 @@ check_project() {
         { echo "$details" >&2; return 1; }
     details=$(echo "$details" | sed $'s/\x1b\\[[0-9;]*m//g') # colours
     linked=$(echo "$details" | awk '$1 == "Name" { print $2; exit }')
-    serving=$(deployment_project "$1" "$2") || return 1
+    serving=$(deployment_info "$1" "$2") || return 1
+    serving=${serving#* }
     if [ -z "$linked" ] || [ "$linked" != "$serving" ]; then
         echo_error "$1/.vercel/project.json is for the project '$linked', but $2 is served by '$serving'"
         return 1
@@ -82,21 +82,23 @@ wait_until_live() {
 
 # Gives a site's address to a deployment that was made with --skip-domain, waits until it has it, then
 # runs a check. If that fails, puts the version from before back. Always fails unless the new one is
-# live and passed. The check should try again by itself, as one failure may mean nothing.
+# live and passed. The check should try again by itself, as one failure may mean nothing. If it returns
+# 3, it couldn't tell, so the new one stays.
 #
 # Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
 #   go_live <what vercel printed> <the site's address> <command that checks it>, in the part's folder
 go_live() {
-    local url new old project team address=$2
+    local url new old new_project old_project team status now attempt address=$2
     url=$(echo "$1" | grep -oE 'https://[^ "]+\.vercel\.app' | head -1)
     shift 2
-    if [ -z "$url" ] || ! new=$(deployment_id . "$url") || ! old=$(deployment_id . "$address"); then
+    if [ -z "$url" ] || ! new=$(deployment_info . "$url") || ! old=$(deployment_info . "$address"); then
         echo_error "Couldn't find the new deployment or the live one, so $address has not changed"
         return 1
     fi
     # Vercel promotes a deployment in whichever project it is in
-    project=$(deployment_project . "$address")
-    if [ -z "$project" ] || [ "$(deployment_project . "$url")" != "$project" ]; then
+    read -r new new_project <<< "$new"
+    read -r old old_project <<< "$old"
+    if [ "$new_project" != "$old_project" ]; then
         echo_error "$new isn't in the project that serves $address, so nothing there has changed. Check .vercel/project.json"
         return 1
     fi
@@ -111,10 +113,23 @@ go_live() {
     fi
     echo_success "$new is live at $address"
 
-    if "$@"; then
-        return 0
+    status=0
+    "$@" || status=$?
+    [ $status -ne 0 ] || return 0
+    if [ $status -eq 3 ]; then
+        echo_error "Couldn't check $new fully, for the reason above, so it is still live at $address"
+        return 1
     fi
 
+    # Someone may have made another version live since, and that one must stay
+    for attempt in 1 2 3; do
+        now=$(deployment_id . "$address") && break
+        sleep 5
+    done
+    if [ "$now" != "$new" ]; then
+        echo_error "$new doesn't work, but $address now has ${now:-an unknown version}, so nothing was put back. Before this it was $old"
+        return 1
+    fi
     echo_error "$new doesn't work. Putting $old back..."
     vercel rollback "$old" --yes --scope "$team" < /dev/null || echo_warning "Vercel reported a problem"
     if wait_until_live "$old" "$address"; then

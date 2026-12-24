@@ -77,10 +77,6 @@ if [ "$OLD_API" = "$OLD_SITE" ]; then
     echo_error "Vercel gave the same deployment for both sites. Nothing has been changed."
     exit 1
 fi
-if ! check_project backend "$API_URL" || ! check_project frontend "$SITE_URL"; then
-    echo_error "Couldn't confirm that each part goes to its own Vercel project. Nothing has been changed."
-    exit 1
-fi
 if [ ! -f "$RECORD" ]; then
     echo "$OLD_API $OLD_SITE" > "$RECORD.partial"
     mv "$RECORD.partial" "$RECORD"

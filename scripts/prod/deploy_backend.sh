@@ -41,6 +41,8 @@ for arg in "$@"; do
     esac
 done
 
+check_project . https://api.hellozenno.com
+
 if [[ "$PREVIEW" == "true" ]]; then
     echo "Starting API preview deployment..."
 else

@@ -29,6 +29,8 @@ for arg in "$@"; do
     esac
 done
 
+check_project frontend https://www.hellozenno.com
+
 if [[ "$PREVIEW" == "true" ]]; then
     echo "Starting Frontend preview deployment..."
 else

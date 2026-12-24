@@ -3,7 +3,8 @@
 
     python3 scripts/prod/check_live_site.py [--built-within MINUTES] [--any-api] [--pages-only]
 
-Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails.
+Needs only Python 3.9+, no virtualenv or .env file. Exits 1 if anything fails, or with
+--pages-only 3 if every failure was the API not saying which pages to open.
 For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
@@ -21,6 +22,11 @@ API = "https://api.hellozenno.com"
 SITE = "https://www.hellozenno.com"
 
 failures = 0
+api_failures = 0  # those of them that say nothing about the site's pages
+
+
+class ApiProblem(Exception):
+    pass
 
 
 def fetch(url, method="GET", body=None, headers=None):
@@ -39,6 +45,16 @@ def fetch(url, method="GET", body=None, headers=None):
         return error.code, error.headers, error.read()
 
 
+def ask_api(path, key):
+    """One part of the API's answer, for checks that need it to know which page to open."""
+    try:
+        status, _, content = fetch(f"{API}{path}")
+        expect(status == 200, f"status {status}")
+        return json.loads(content)[key]
+    except Exception as error:
+        raise ApiProblem(f"{path}: {type(error).__name__}: {error}")
+
+
 def check(name, page=False):
     """Run the decorated check now. It returns a note to print, and raises if it fails.
 
@@ -46,13 +62,14 @@ def check(name, page=False):
     """
 
     def run(function):
-        global failures
+        global failures, api_failures
         if args.pages_only and not page:
             return
         try:
             print(f"ok      {name}: {function()}")
         except Exception as error:
             failures += 1
+            api_failures += isinstance(error, ApiProblem)
             print(f"FAILED  {name}: {type(error).__name__}: {error}")
 
     return run
@@ -157,7 +174,17 @@ def list_rows(page_data, name):
     for node in json.loads(page_data)["nodes"]:
         data = (node or {}).get("data")
         if data and isinstance(data[0], dict) and name in data[0]:
-            return data[data[0][name]]
+            index = data[0][name]
+            # Negative ones stand for undefined and such
+            expect(type(index) is int and 0 <= index < len(data), f"{name}: no value")
+            rows = data[index]
+            expect(isinstance(rows, list) and rows, f"{name}: no rows")
+            expect(
+                all(type(i) is int and 0 <= i < len(data) for i in rows)
+                and all(isinstance(data[i], dict) for i in rows),
+                f"{name}: these aren't rows",
+            )
+            return rows
     raise AssertionError(f"it was sent no '{name}'")
 
 
@@ -168,15 +195,13 @@ def _():
         status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
         expect(status == 200, f"{name}: status {status}")
         rows = list_rows(content, name)
-        expect(rows, f"{name}: none")
         found.append(f"{name} {len(rows)}")
     return ", ".join(found)
 
 
 @check("Search leads to the word's page", page=True)
 def _():
-    _, _, content = fetch(f"{API}/api/lang/el/search/{urllib.parse.quote('καλός')}")
-    path = json.loads(content)["redirect_url"]
+    path = ask_api(f"/api/lang/el/search/{urllib.parse.quote('καλός')}", "redirect_url")
     status, _, content = fetch(f"{SITE}{path}?{fresh}")
     page = content.decode()
     expect(status == 200, f"status {status}")
@@ -186,10 +211,8 @@ def _():
 
 @check("A text opens, with words to click on", page=True)
 def _():
-    _, _, content = fetch(f"{API}/api/lang/sourcedir/el/sources")
-    for folder in json.loads(content)["sources"]:
-        folder_url = f"{API}/api/lang/sourcedir/el/{folder['slug']}"
-        for file in json.loads(fetch(folder_url)[2])["sourcefiles"]:
+    for folder in ask_api("/api/lang/sourcedir/el/sources", "sources"):
+        for file in ask_api(f"/api/lang/sourcedir/el/{folder['slug']}", "sourcefiles"):
             if not file["metadata"]["wordform_count"]:
                 continue
             path = f"/language/el/source/{folder['slug']}/{file['slug']}/text"
@@ -198,13 +221,12 @@ def _():
             words = len(re.findall(r'class="[^"]*word-link', content.decode()))
             expect(words > 0, f"{path}: no words to click on")
             return f"{words} words"
-    raise AssertionError("no text has any words")
+    raise ApiProblem("no text has any words")
 
 
 @check("A sentence opens", page=True)
 def _():
-    _, _, content = fetch(f"{API}/api/lang/sentence/el/sentences")
-    sentence = json.loads(content)[0]
+    sentence = ask_api("/api/lang/sentence/el/sentences", 0)
     path = f"/language/el/sentence/{sentence['slug']}"
     status, _, content = fetch(f"{SITE}{path}?{fresh}")
     expect(status == 200, f"{path}: status {status}")
@@ -261,4 +283,6 @@ for name, path, body in [
 
 
 print(f"\n{failures} FAILED" if failures else "\nAll passed")
+if args.pages_only and failures and failures == api_failures:
+    sys.exit(3)
 sys.exit(1 if failures else 0)
