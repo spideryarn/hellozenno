@@ -3,6 +3,7 @@
 HelloZenno now stores multiple text-to-speech variants for both sentences and lemmas. Each variant keeps a short metadata payload describing how the audio was produced so that we can regenerate, audit, or experiment with different providers safely.
 
 ### See also
+- `VOICE_ACCENTS.md` – whether our voices have a foreign accent in Greek, and how to check a new voice or model
 - `../../backend/utils/audio_utils.py` – generation helpers (`ensure_sentence_audio_variants`, `ensure_lemma_audio_variants`)
 - `../../backend/views/sentence_api.py` / `../../backend/views/lemma_api.py` – streaming & ensure endpoints
 - `../../backend/docs/MODELS.md` – model reference for `SentenceAudio` and `LemmaAudio`
