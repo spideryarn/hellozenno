@@ -66,6 +66,21 @@ describe('DataGrid', () => {
 		expect(screen.queryByText('old')).toBeNull();
 	});
 
+	it('moves to the next page, of its own rows or from the provider', async () => {
+		const { unmount } = render(DataGrid, { columns, rows, pageSize: 1 });
+		await fireEvent.click(screen.getAllByTitle('Next Page')[0]!);
+		expect(screen.getByText('δύο')).toBeInTheDocument();
+		expect(screen.queryByText('ένα')).toBeNull();
+		unmount();
+
+		const loadData = vi.fn(async () => ({ rows: rows.slice(1), total: 2 }));
+		const first = { initialRows: rows.slice(0, 1), initialTotal: 2 };
+		render(DataGrid, { columns, loadData, pageSize: 1, ...first });
+		await fireEvent.click(screen.getAllByTitle('Next Page')[0]!);
+		expect(await screen.findByText('δύο')).toBeInTheDocument();
+		expect(loadData.mock.calls).toEqual([[expect.objectContaining({ page: 2, pageSize: 1 })]]);
+	});
+
 	it("says when it couldn't load, rather than that there is no data", async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const failing = { from: () => ({ select: () => query }) };
