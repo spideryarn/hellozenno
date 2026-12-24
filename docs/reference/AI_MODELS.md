@@ -16,7 +16,7 @@ The version is in the setting, not here. So are the end dates: look them up on t
 | --- | --- | --- | --- | --- |
 | All text: dictionary entries, translation, finding words and phrases, reading text from images and web pages, generated texts, Learn sentences | Anthropic | `CLAUDE_MODEL_NAME` in `backend/config.py` | No new texts processed, no new dictionary entries, no new Learn sentences. Saved ones still show | [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations) |
 | Turning an uploaded recording into text | OpenAI | `TRANSCRIPTION_MODEL` in `backend/config.py` | Uploaded recordings are saved, but processing them into text fails | [OpenAI](https://developers.openai.com/api/docs/deprecations) |
-| Speaking words and sentences | ElevenLabs | `DEFAULT_SPEECH` and `SPEECH_BY_LANGUAGE` in `backend/config.py` | No new recordings. Saved ones still play | [ElevenLabs models](https://elevenlabs.io/docs/overview/models#deprecated-models) |
+| Speaking words and sentences | ElevenLabs | Two models in `backend/config.py`: `DEFAULT_SPEECH` for most languages, and `SPEECH_BY_LANGUAGE` for Greek and 11 others | No new recordings. Saved ones still play | [ElevenLabs models](https://elevenlabs.io/docs/overview/models#deprecated-models) |
 | The voices it speaks in, which retire separately | ElevenLabs | `ELEVENLABS_VOICE_POOL` and `GREEK_VOICES` in `backend/config.py` | The same, for that voice | [ElevenLabs voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices) |
 | Developers only: the reviewers in "triple review" | Factory | `model:` in each `.factory/droids/*.md`, repeated in `docs/generic/CHIEF_ENGINEER.md` | That reviewer doesn't run. Readers notice nothing | [Factory](https://docs.factory.ai/cli/user-guides/choosing-your-model) |
 | Developers only: reviews and tasks through the Codex CLI | OpenAI | `DEFAULT_MODEL` in `scripts/run-codex.ts`, and the examples in `AGENTS.md` | The review doesn't run. Readers notice nothing | [OpenAI](https://developers.openai.com/api/docs/deprecations) |
@@ -74,7 +74,10 @@ silence, a long recording and every language code we support. It cost about $0.4
 clip to make a long one: the repeats confuse the result. Computer voices are easier than real people,
 so listen to a real recording too.
 
-**Speech.** We haven't compared speech models. Generate the same few sentences with each and listen,
+**Speech.** There are two models. Most languages use `eleven_multilingual_v2`. Greek uses
+`eleven_v4`, and so do 11 languages that the first one doesn't support. We have compared them only in
+Greek, for foreign accents, and found no consistent difference: see `docs/reference/VOICE_ACCENTS.md`.
+To compare models, generate the same few sentences with each and listen,
 in more than one language. `docs/reference/AUDIO.md`, "Checking against the real ElevenLabs", has a
 quick check that the current model and voices still work.
 
