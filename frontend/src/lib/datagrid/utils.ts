@@ -47,11 +47,31 @@ export function createUserIdColumn(options: {
   return {
     id,
     header,
-    accessor: (row: any) => {
-      if (!row[id]) return '';
-      return `<span class="user-id">${formatUserId(row[id])}</span>`;
-    },
-    isHtml: true,
+    accessor: (row: any) => formatUserId(row[id]),
+    textClass: 'user-id',
     width
+  };
+}
+
+/** Creates the column for when a row was last changed */
+export function createUpdatedAtColumn(options: { width?: number } = {}) {
+  return {
+    id: 'updated_at',
+    header: 'Modified',
+    accessor: (row: any) => {
+      if (!row.updated_at) return '';
+      const date = new Date(row.updated_at);
+      if (Number.isNaN(date.getTime())) return row.updated_at;
+      return date.toLocaleString('en-US', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+    },
+    textClass: 'metadata-timestamp',
+    ...options
   };
 }
