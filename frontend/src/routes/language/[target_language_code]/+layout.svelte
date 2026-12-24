@@ -20,5 +20,9 @@
 {/if}
 
 <div class="container">
-    <slot></slot>
+    <!-- SvelteKit keeps a page's component when only a parameter in the address changes, such as the
+         language or the word. Many pages read their data once, so they have to start again -->
+    {#key JSON.stringify($page.params)}
+        <slot></slot>
+    {/key}
 </div>

@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { get_language_name } from '$lib/utils';
+  import { getLoginUrl } from '$lib/navigation';
   import { dev } from '$app/environment';
   import { SITE_NAME, CONTACT_EMAIL } from '$lib/config';
   import MultilingualApology from '$lib/components/MultilingualApology.svelte';
@@ -41,7 +42,7 @@
       message: 'Login required to access this content',
       icon: 'ph-lock-key',
       actionText: 'Login or Sign Up',
-      actionUrl: `/auth?next=${encodeURIComponent(page.url.pathname)}`,
+      actionUrl: getLoginUrl(page.url),
       actionIcon: 'ph-sign-in',
       class: 'border-warning',
       headerClass: 'bg-warning text-dark'

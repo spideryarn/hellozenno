@@ -2,6 +2,7 @@
   import type { PageData } from './$types';
   import { goto } from '$app/navigation';
   import { unifiedSearch } from '$lib/api';
+  import { getLoginUrl } from '$lib/navigation';
   import type { SearchResult } from '$lib/types';
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
@@ -66,8 +67,7 @@
     
     // If not logged in, redirect to auth page immediately
     if (!data.session) {
-      const nextUrl = `${$page.url.pathname}${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ''}`;
-      goto(`/auth?next=${encodeURIComponent(nextUrl)}`);
+      goto(getLoginUrl($page.url));
       return;
     }
     
@@ -95,8 +95,7 @@
       
       // Check if this is an authentication error (401)
       if (error.status === 401) {
-        const nextUrl = `${$page.url.pathname}${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ''}`;
-        goto(`/auth?next=${encodeURIComponent(nextUrl)}`);
+        goto(getLoginUrl($page.url));
         return;
       }
       
@@ -139,7 +138,7 @@
       <div class="alert alert-info mt-3">
         <strong>Authentication Required</strong>
         <p class="mb-0">You need to be logged in to use the search feature. This helps us manage AI usage costs.</p>
-        <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}${query ? `?q=${encodeURIComponent(query)}` : ''}`} 
+        <a href={getLoginUrl($page.url)} 
            class="btn btn-primary mt-2">
           Log in to Search
         </a>
@@ -364,7 +363,7 @@
             <div class="card-body">
               <p>You need to be logged in to use the search feature.</p>
               <p>This helps us manage AI usage costs and provide better service.</p>
-              <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}${query ? `?q=${encodeURIComponent(query)}` : ''}`} 
+              <a href={getLoginUrl($page.url)} 
                  class="btn btn-primary mt-2">
                 Log in to Search
               </a>

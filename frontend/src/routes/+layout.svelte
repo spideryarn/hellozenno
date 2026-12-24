@@ -6,7 +6,7 @@
   import type { LayoutData } from './$types'; // Import the type for LayoutData
   import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
   import { SITE_NAME, TAGLINE, CONTACT_EMAIL } from '$lib/config'; // Added Import
-  import { getPageUrl } from '$lib/navigation';
+  import { getLoginUrl, getPageUrl } from '$lib/navigation';
   import { getLanguageName } from '$lib/generated/languages';
   import NebulaBackground from '$lib/components/NebulaBackground.svelte';
   import DropdownButton from '$lib/components/DropdownButton.svelte';
@@ -183,7 +183,7 @@
               </div>
             {:else}
               <!-- Login Button for logged-out user -->
-              <a href={`/auth?next=${encodeURIComponent($page.url.pathname)}`} class="btn btn-sm btn-primary ms-4">Login / Sign Up</a>
+              <a href={getLoginUrl($page.url)} class="btn btn-sm btn-primary ms-4">Login / Sign Up</a>
             {/if}
           </div>
         </div>
