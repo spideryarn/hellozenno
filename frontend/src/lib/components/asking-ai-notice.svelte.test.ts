@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import * as stores from '$app/stores';
 import { tick } from 'svelte';
 import type { Writable } from 'svelte/store';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AskingAiNotice from './AskingAiNotice.svelte';
 
 vi.mock('$app/stores', async () => {
@@ -11,32 +11,57 @@ vi.mock('$app/stores', async () => {
 });
 const navigating = stores.navigating as unknown as Writable<object | null>;
 
-const language = '/language/[target_language_code]';
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+	navigating.set(null);
+	vi.useRealTimers();
+});
 
-async function wait(route: string | null, ms: number) {
-	navigating.set(route === null ? null : { to: { route: { id: language + route } } });
+/** Starts opening a page, waits, and says whether the notice is there */
+async function open(route: string, ms: number, complete: Promise<void> = new Promise(() => {})) {
+	const url = new URL(`http://localhost${route}`);
+	const id = `/language/[target_language_code]${url.pathname.replace(/:(\w+)/, '[$1]')}`;
+	navigating.set({ to: { route: { id }, url }, complete });
+	return isShownAfter(ms);
+}
+async function isShownAfter(ms: number) {
 	await tick();
 	await vi.advanceTimersByTimeAsync(ms);
-	return screen.getByRole('status').textContent?.includes('asking the AI') ?? false;
+	return screen.getByRole('status').textContent!.includes('asking the AI');
 }
 
-it('says so when a word is slow to open, until it opens', async () => {
-	vi.useFakeTimers();
-	const { rerender } = render(AskingAiNotice, { signedIn: true });
+it.each([
+	['/lemma/:lemma', true, true],
+	['/wordform/:wordform', true, true],
+	['/search/:wordform', true, true],
+	['/search?q=x', true, true],
+	['/search', true, false],
+	['/lemmas', true, false],
+	['/lemma/:lemma', false, false]
+])('when %s is slow, and signed in is %s: %s', async (route, signedIn, shown) => {
+	render(AskingAiNotice, { signedIn });
+	expect(await open(route, 1900)).toBe(false);
+	expect(await isShownAfter(200)).toBe(shown);
+	navigating.set(null);
+	expect(await isShownAfter(5000)).toBe(false);
+});
 
-	expect(await wait('/lemma/[lemma]', 1000)).toBe(false);
-	expect(await wait(null, 60_000)).toBe(false); // it opened quickly
-	expect(await wait('/lemmas', 60_000)).toBe(false); // lists never ask the AI
+it('times each page on its own', async () => {
+	render(AskingAiNotice, { signedIn: true });
+	let giveUpFirst = () => {};
+	const first = new Promise<void>((_, reject) => (giveUpFirst = () => reject(new Error())));
+	expect(await open('/lemma/:lemma', 2100, first)).toBe(true);
+	expect(await open('/lemma/:lemma', 1900)).toBe(false);
+	expect(await isShownAfter(200)).toBe(true);
+	giveUpFirst();
+	expect(await isShownAfter(0)).toBe(true);
+});
 
-	// A search can redirect to the word's page: one wait, not two
-	expect(await wait('/search/[wordform]', 1500)).toBe(false);
-	expect(await wait('/wordform/[wordform]', 1000)).toBe(true);
-	expect(await wait(null, 0)).toBe(false);
-
-	expect(await wait('/search', 2000)).toBe(true);
-	expect(await wait(null, 0)).toBe(false);
-
-	await rerender({ signedIn: false });
-	expect(await wait('/lemma/[lemma]', 60_000)).toBe(false);
-	vi.useRealTimers();
+it('goes when SvelteKit gives up on the page, which leaves `navigating` set', async () => {
+	render(AskingAiNotice, { signedIn: true });
+	let giveUp = () => {};
+	const complete = new Promise<void>((_, reject) => (giveUp = () => reject(new Error())));
+	expect(await open('/lemma/:lemma', 2100, complete)).toBe(true);
+	giveUp();
+	expect(await isShownAfter(0)).toBe(false);
 });

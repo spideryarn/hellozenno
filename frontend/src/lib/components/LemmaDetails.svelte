@@ -124,7 +124,9 @@
   <div class="loading-state p-4 mb-4 text-center">
     <LoadingSpinner />
     <p class="mt-2">Loading complete lemma details...</p>
-    <p class="small text-muted">We're asking the AI for them, which can take a minute.</p>
+    {#if isLoggedIn}
+      <p class="small text-muted">We're asking the AI for them, which can take a minute.</p>
+    {/if}
   </div>
 {:else if generationInProgress}
   <div class="loading-state p-4 mb-4 text-center">

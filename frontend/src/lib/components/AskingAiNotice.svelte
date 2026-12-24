@@ -1,21 +1,31 @@
 <script lang="ts">
 	/** Shown when a word's page is slow to open, as the server is then probably asking the AI about it. */
+	import type { NavigationTarget } from '@sveltejs/kit';
 	import { navigating } from '$app/stores';
 
 	let { signedIn }: { signedIn: boolean } = $props(); // the AI is only asked for signed-in people
 
-	const opening = $derived(
-		signedIn && /\/(lemma\/|wordform\/|search)/.test($navigating?.to?.route.id ?? '')
-	);
 	let slow = $state(false);
 
+	/** Whether the server may ask the AI before it answers */
+	const mayAskAi = (to: NavigationTarget | null) =>
+		/\/(lemma|wordform|search)\/\[/.test(to?.route.id ?? '') ||
+		(!!to?.route.id?.endsWith('/search') && !!to.url.searchParams.get('q'));
+
 	$effect(() => {
-		if (!opening) return;
+		const navigation = $navigating;
+		if (!navigation || !signedIn || !mayAskAi(navigation.to)) return;
+		let current = true;
 		const timer = setTimeout(() => (slow = true), 2000);
-		return () => {
+		const stop = () => {
+			if (!current) return;
+			current = false;
 			clearTimeout(timer);
 			slow = false;
 		};
+		// If the login is refreshed meanwhile, SvelteKit gives up on this page, but leaves `navigating` set
+		navigation.complete.then(stop, stop);
+		return stop;
 	});
 </script>
 
