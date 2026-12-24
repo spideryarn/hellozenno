@@ -1,5 +1,6 @@
 /** SvelteKit keeps a page's component when only a parameter in its address changes. */
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createClient } from '@supabase/supabase-js';
 import type { ComponentProps } from 'svelte';
 import { expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ import Wordform from './[target_language_code]/wordform/[wordform]/+page.svelte'
 import Wordforms from './[target_language_code]/wordforms/+page.svelte';
 
 const page = vi.hoisted(() => ({ set: (_value: object) => {} }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), invalidateAll: vi.fn() }));
 vi.mock('$app/stores', async () => {
 	const { writable } = await import('svelte/store');
 	const store = writable({});
@@ -133,21 +135,37 @@ it('a link from a list to a word opens it once, so asks for its details once', a
 it('a second search shows what the server found, and does not search again', async () => {
 	const fetch = vi.fn(() => new Promise<Response>(() => {}));
 	vi.stubGlobal('fetch', fetch);
+	const url = (query: string) => `/language/el/search?q=${query}`;
+	const show = (query: string) =>
+		page.set({ ...address('el', ''), url: new URL(url(query), 'http://localhost') });
 	const found = (query: string) => {
 		const base = props(Search, 'el', ''); // the parameters stay the same, so the component does too
-		const initialResult = { status: 'invalid', query, data: {} };
+		const none = { matches: [], possible_misspellings: null };
+		const english_results = { matches: [], possible_misspellings: [`like-${query}`] };
+		const initialResult = {
+			...{ status: 'multiple_matches', query, target_language_code: 'el' },
+			data: { target_language_results: none, english_results }
+		};
 		return { ...base, data: { ...base.data, query, initialResult } };
 	};
-	const show = (query: string) => {
-		const { url, ...rest } = address('el', 'search');
-		page.set({ ...rest, url: new URL(`?q=${query}`, url) });
-	};
+	window.history.replaceState(null, '', url('first'));
 	show('first');
 	const { rerender } = render(PageInLayout, found('first'));
-	await screen.findByText(/"first" did not match/);
-	void rerender(found('second'));
-	show('second');
-	await screen.findByText(/"second" did not match/);
+	const box = screen.getByRole('textbox');
+	expect(box).toHaveValue('first');
+	expect(screen.getByText('like-first')).toHaveAttribute('href', url('like-first'));
+
+	await fireEvent.input(box, { target: { value: 'second' } });
+	const button = screen.getByRole('button', { name: 'Search' });
+	expect(button).toHaveAttribute('href', url('second'));
+	expect(await fireEvent.click(button)).toBe(false); // or the browser would follow the link as well
+	expect(vi.mocked(goto).mock.calls).toEqual([[url('second')]]);
+
+	void rerender(found('third')); // as a suggestion or the Back button would
+	show('third');
+	await screen.findByText('like-third');
+	expect(screen.queryByText('like-first')).toBeNull();
+	expect(box).toHaveValue('third');
 	expect(fetch).not.toHaveBeenCalled();
 	vi.unstubAllGlobals();
 });

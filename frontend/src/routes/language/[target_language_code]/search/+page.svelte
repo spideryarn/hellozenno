@@ -20,6 +20,15 @@
     target_language_name: langName,
     data: {}
   }) as SearchResult;
+  $: suggestions =
+    result.status === 'multiple_matches'
+      ? [
+          ...new Set([
+            ...(result.data.target_language_results?.possible_misspellings ?? []),
+            ...(result.data.english_results?.possible_misspellings ?? [])
+          ])
+        ]
+      : [];
 
   // Breadcrumb items
   $: breadcrumbItems = [
@@ -175,15 +184,15 @@
           </div>
         {/if}
         
-        <!-- Possible misspellings for target language -->
-        {#if result.data.target_language_results?.possible_misspellings && result.data.target_language_results.possible_misspellings.length > 0}
+        <!-- Possible misspellings, in either language -->
+        {#if suggestions.length > 0}
           <div class="card mb-4">
             <div class="card-header hz-card-header-warning">
               <h5 class="card-title mb-0">Did you mean one of these?</h5>
             </div>
             <div class="card-body">
               <ul class="list-group list-group-flush">
-                {#each result.data.target_language_results.possible_misspellings as suggestion (suggestion)}
+                {#each suggestions as suggestion (suggestion)}
                   <li class="list-group-item">
                     <a href="/language/{result.target_language_code}/search?q={encodeURIComponent(String(suggestion))}" class="hz-foreign-text">
                       {suggestion}

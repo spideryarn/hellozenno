@@ -4,6 +4,13 @@
   import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
   
   export let results: SearchResult | null = null;
+  $: suggestions =
+    results?.status === 'multiple_matches'
+      ? [
+          ...(results.data.target_language_results?.possible_misspellings ?? []),
+          ...(results.data.english_results?.possible_misspellings ?? [])
+        ]
+      : [];
   
   /**
    * Handle click on a search result item
@@ -83,14 +90,14 @@
       {/if}
       
       <!-- Possible misspellings for 'multiple_matches' status -->
-      {#if results.data?.target_language_results?.possible_misspellings && results.data.target_language_results.possible_misspellings.length > 0}
+      {#if suggestions.length > 0}
         <div class="card mb-4">
           <div class="card-header hz-card-header-warning">
             <h5 class="card-title mb-0">Possible Misspellings</h5>
           </div>
           <div class="card-body">
             <ul class="list-group list-group-flush">
-              {#each results.data.target_language_results.possible_misspellings as suggestion}
+              {#each suggestions as suggestion}
                 <li class="list-group-item">
                   <a 
                     href="/language/{results.target_language_code}/wordform/{encodeURIComponent(suggestion)}" 
