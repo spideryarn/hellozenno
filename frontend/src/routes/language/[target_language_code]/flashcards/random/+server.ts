@@ -1,4 +1,3 @@
-import { redirect } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { getApiUrl, apiFetch } from "$lib/api";
 import { RouteName } from "$lib/generated/routes";
@@ -71,12 +70,7 @@ export const GET: RequestHandler = async ({ params, url, locals, fetch }) => {
             },
         });
     } catch (err: any) {
-        // If it's already a redirect, just pass it through
-        if (err instanceof Response && err.status === 302) {
-            throw err;
-        }
-
-        // Otherwise, redirect to the flashcards landing page with a structured error
+        // Redirect to the flashcards landing page with a structured error
         console.error("Error fetching random flashcard:", err);
 
         const errorCode = err?.body?.error_code || 'unknown_error';

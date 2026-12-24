@@ -1,4 +1,4 @@
-import { error, redirect } from "@sveltejs/kit";
+import { error, isRedirect, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { getWordformWithSearch } from "$lib/api";
 import type { SearchResult } from "$lib/types";
@@ -57,9 +57,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             };
         }
     } catch (err) {
-        if (err instanceof Response && err.status === 302) {
-            throw err;
-        }
+        if (isRedirect(err)) throw err;
         console.error(`Error on search page for '${wordform}':`, err);
         const fallbackErrorResult: SearchResult = {
             status: 'error',

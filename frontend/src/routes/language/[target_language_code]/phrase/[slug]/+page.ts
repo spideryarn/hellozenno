@@ -1,4 +1,4 @@
-import { error } from "@sveltejs/kit";
+import { error, isHttpError } from "@sveltejs/kit";
 import type { PageLoad } from "./$types";
 import { getApiUrl } from "$lib/api";
 import { RouteName } from "$lib/generated/routes";
@@ -43,6 +43,7 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
             session,
         };
     } catch (err) {
+        if (isHttpError(err)) throw err;
         console.error("Error in load function:", err);
         throw error(500, "Failed to load phrase data");
     }
