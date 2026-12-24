@@ -5,7 +5,7 @@
   import DataGrid from '$lib/components/DataGrid.svelte';
   import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
   import { apiFetch } from '$lib/api';
-  import { createUserIdColumn } from '$lib/datagrid/utils';
+  import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
   import { Breadcrumbs, type BreadcrumbItem } from '$lib';
   
   export let data: PageData;
@@ -26,32 +26,10 @@
     { 
       id: 'path', 
       header: 'Path',
-      accessor: (row: any) => `<span class="hz-column-primary-green">${row.path}</span>`,
-      isHtml: true
+      textClass: 'hz-column-primary-green'
     },
     createUserIdColumn({ header: 'Created By' }),
-    { 
-      id: 'updated_at', 
-      header: 'Modified',
-      accessor: (row: any) => {
-        if (!row.updated_at) return '';
-        try {
-          const date = new Date(row.updated_at);
-          const formatted = date.toLocaleString('en-US', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-          });
-          return `<span class="metadata-timestamp">${formatted}</span>`;
-        } catch (e) {
-          return row.updated_at;
-        }
-      },
-      isHtml: true
-    }
+    createUpdatedAtColumn()
   ];
 
   // Set up the data provider using Supabase (reactive to handle client initialization)
@@ -63,7 +41,7 @@
 
   // Function to generate URLs for each row
   function getSourcedirUrl(row: any): string {
-    return `/language/${languageCode}/source/${row.slug}`;
+    return `/language/${languageCode}/source/${encodeURIComponent(row.slug)}`;
   }
   
   // Function to generate tooltips for each row
@@ -165,7 +143,5 @@
 </div>
 
 <style>
-  /* Removed unused .metadata-timestamp; timestamp styling now in cell HTML */
-  
   /* UserLookup.svelte styling is now in global theme.css */
 </style>

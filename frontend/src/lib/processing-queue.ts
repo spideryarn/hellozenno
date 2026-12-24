@@ -35,6 +35,9 @@ interface SourcefileStatus {
   incomplete_lemmas_count: number;
 }
 
+/** The error after a 401. Whoever shows it adds a link to log in. */
+export const LOGIN_NEEDED = 'Unauthorized. You may need to log in again.';
+
 // Monotonically increasing run ID to prevent stale updates from old runs
 let nextRunId = 1;
 
@@ -342,11 +345,7 @@ export class SourcefileProcessingQueue {
 
         if (response.status === 401) {
           console.error('Unauthorized error response:', errorData);
-          const loginUrl = `/auth?next=${encodeURIComponent(window.location.pathname)}`;
-          const errorMsg = 'Unauthorized. You may need to log in again.';
-          
-          // Provide a clearer error message with a login link
-          throw new Error(`${errorMsg} Please <a href="${loginUrl}">log in</a> to process this file.`);
+          throw new Error(LOGIN_NEEDED);
         }
 
         // Handle duplicate key errors gracefully (as warnings)
