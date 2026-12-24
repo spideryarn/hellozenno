@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import psycopg2
 import pytest
+from peewee import IntegrityError
 
 from db_models import (
     AuthUser,
@@ -283,10 +284,13 @@ def test_a_lemma_with_other_peoples_word_forms_needs_an_admin(
         assert row(items["lemma"]) and row(items["wordform"])
 
 
-def test_a_recording_added_meanwhile_is_kept(client, items, sign_in, monkeypatch):
+@pytest.mark.parametrize("creator", [ME, SOMEONE_ELSE])
+def test_a_recording_added_meanwhile_is_kept(
+    client, items, sign_in, monkeypatch, creator
+):
     sign_in()
     sourcefile = items["sourcefile"]
-    set_creator(sourcefile, SOMEONE_ELSE)
+    set_creator(sourcefile, creator)
     Sourcefile.update(audio_data=None).execute()
 
     def slow_recording(*args):
@@ -749,6 +753,44 @@ def test_examples_are_saved_in_the_order_of_their_addresses(items, monkeypatch):
     Lemma.update(is_complete=False).execute()
     Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Basta.", "A casa."))
     assert saved == ["a casa!", "Basta.", "A casa.", "Basta."]
+
+
+@pytest.mark.parametrize(
+    "existing, in_a_file", [("Βήτα", False), ("Βήτα!", False), ("Βήτα", True)]
+)
+def test_finishing_a_lemma_while_one_of_its_examples_is_renamed_to_another(
+    client, items, sign_in, monkeypatch, existing, in_a_file
+):
+    """The rename takes the second example's row and then needs the first one's address."""
+    sign_in(is_admin=True)
+    lemma = items["lemma"]
+    second = Sentence.create(
+        target_language_code="el",
+        sentence=existing,
+        translation="Beta",
+        sourcefile=items["sourcefile"] if in_a_file else None,
+    )
+    save = Sentence.create_or_fill
+    url = f"/api/lang/sentence/el/{second.slug}/rename"
+
+    with ThreadPoolExecutor() as pool:
+        renames = []
+
+        def rename_after_the_first(lookup, values):
+            saved = save(lookup=lookup, values=values)
+            if not renames:
+                rename = pool.submit(client.put, url, json={"new_text": "Άλφα"})
+                renames.append(rename)
+                assert somebody_is_waiting()
+            return saved
+
+        monkeypatch.setattr(Sentence, "create_or_fill", rename_after_the_first)
+        Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Άλφα", "Βήτα"))
+        # By now the text is taken
+        with pytest.raises(IntegrityError):
+            renames[0].result(timeout=10)
+    same_sentence = existing == "Βήτα" and not in_a_file
+    assert examples_of(lemma) == ["Άλφα", "Βήτα"][: 2 if same_sentence else 1]
 
 
 @pytest.mark.parametrize("batch", ["process_individual", "learn"])

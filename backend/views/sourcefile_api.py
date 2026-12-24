@@ -997,7 +997,7 @@ def generate_sourcefile_audio_api(
         update = Sourcefile.update(
             audio_data=audio_data, updated_at=datetime.now()
         ).where(Sourcefile.id == sourcefile_entry.id)
-        if not may_change(sourcefile_entry):
+        if not sourcefile_entry.has_audio:
             # Somebody may have added a recording while we were waiting
             update = update.where(~has_audio)
         update.execute()
