@@ -101,6 +101,7 @@ def learn_sourcefile_summary_api(
         # Bulk-prefetch existing lemma metadata in one query to avoid N queries
         bulk_t0 = time.time()
         existing_map: Dict[str, Dict[str, Any]] = {}
+        prefetched = False
         try:
             if lemmas:
                 # Peewee will expand the IN (...) safely
@@ -132,6 +133,7 @@ def learn_sourcefile_summary_api(
                         "mnemonics": list(row.mnemonics or []),
                         "is_complete": bool(row.is_complete),
                     }
+            prefetched = True
         except Exception as e:
             logger.warning(
                 f"Bulk lemma prefetch failed; falling back to per-item loads. Reason: {e}"
@@ -154,6 +156,9 @@ def learn_sourcefile_summary_api(
             now = time.time()
             elapsed = now - started_at
             have = existing_map.get(lemma)
+            if prefetched and not have:
+                # Somebody has deleted it since we listed them
+                continue
             md: Dict[str, Any]
             if have and have.get("is_complete"):
                 md = have

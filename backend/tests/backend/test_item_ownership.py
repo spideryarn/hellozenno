@@ -42,6 +42,7 @@ from utils.lang_utils import get_language_name
 from utils.sentence_utils import generate_sentence
 from utils.url_registry import endpoint_for
 from views import (
+    learn_api,
     lemma_api,
     phrase_api,
     sentence_api,
@@ -784,6 +785,26 @@ def test_a_batch_leaves_out_a_lemma_deleted_meanwhile(
         listed = response.get_json()["processed"]
     assert response.status_code == 200
     assert listed == finished == [lemma.lemma for lemma in Lemma.select()]
+
+
+def test_learn_leaves_out_a_lemma_deleted_just_after_listing(
+    client, items, sign_in, monkeypatch
+):
+    sign_in()
+    Lemma.update(is_complete=True).execute()
+    lemma = items["lemma"].lemma
+    monkeypatch.setattr(
+        learn_api, "get_sourcefile_lemmas", lambda *args: ["deleted", lemma]
+    )
+    monkeypatch.setattr(
+        vocab_llm_utils,
+        "generate_gpt_from_template",
+        lambda **kwargs: (an_answer("x"), {}),
+    )
+    folder, file = items["sourcedir"].slug, items["sourcefile"].slug
+    response = client.get(f"/api/lang/learn/sourcefile/el/{folder}/{file}/summary")
+    assert [entry["lemma"] for entry in response.get_json()["lemmas"]] == [lemma]
+    assert not Lemma.select().where(Lemma.lemma == "deleted").exists()
 
 
 @pytest.mark.parametrize("change", ["language", "delete"])
