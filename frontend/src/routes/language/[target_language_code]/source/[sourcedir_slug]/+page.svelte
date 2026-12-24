@@ -11,6 +11,7 @@
   import User from 'phosphor-svelte/lib/User';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import { onMount } from 'svelte';
+  import { whileHere } from '$lib/while-here';
   import { Breadcrumbs, DescriptionFormatted, SourcedirHeader, type BreadcrumbItem } from '$lib';
   import { page } from '$app/stores';
   import DataGrid from '$lib/components/DataGrid.svelte';
@@ -60,6 +61,7 @@
   }
   
   // Initialize tooltips when the component is mounted
+  const ifHere = whileHere();
   onMount(() => {
     // Initialize Bootstrap tooltips
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
@@ -187,7 +189,7 @@
       
       if (response.ok) {
         // Reload the page to show the updated list
-        window.location.reload();
+        ifHere(() => window.location.reload());
       } else {
         throw new Error('Failed to delete sourcefile');
       }
@@ -435,7 +437,7 @@
           alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
         }
         // Successful upload - reload the page to show newly uploaded files
-        window.location.reload();
+        ifHere(() => window.location.reload());
       } else {
         // All files failed
         throw new Error(problems.join('\n'));
@@ -631,7 +633,7 @@
       urlToUpload = '';
       setTimeout(() => {
         isUrlModalOpen = false;
-        window.location.reload();
+        ifHere(() => window.location.reload());
       }, 1500);
 
     } catch (error: any) {
