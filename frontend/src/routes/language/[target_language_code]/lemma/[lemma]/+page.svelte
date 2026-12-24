@@ -10,6 +10,7 @@
   import { SITE_NAME } from '$lib/config';
   import { truncate, generateMetaDescription } from '$lib/utils';
   import { goto } from '$app/navigation';
+  import { canChange } from '$lib/user-utils';
   
   export let data: PageData;
   // Destructure lemmaResult which contains the API response, and the separately passed params
@@ -48,7 +49,7 @@
   async function handleDeleteSubmit(event: SubmitEvent) {
     event.preventDefault();
 
-    const confirmed = confirm('Are you sure you want to delete this lemma? All associated wordforms will also be deleted. This action cannot be undone.');
+    const confirmed = confirm('Are you sure you want to delete this lemma? Its wordforms and recordings will also be deleted. This action cannot be undone.');
     if (!confirmed) return;
 
     if (!lemma_metadata?.lemma) {
@@ -128,7 +129,7 @@
     </div>
   </div>
 
-  {#if lemma_metadata?.lemma} <!-- Only show delete if we have a lemma to delete -->
+  {#if lemma_metadata?.lemma && canChange(lemmaResult?.created_by_id, data)} <!-- Only show delete if we have a lemma to delete -->
   <div class="mb-4">
     <form on:submit={handleDeleteSubmit}> <!-- Removed action and method, handled by JS -->
       <button type="submit" class="btn btn-danger">Delete lemma</button>

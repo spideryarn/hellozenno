@@ -5,6 +5,7 @@
   import type { BreadcrumbItem } from '$lib';
   import { SITE_NAME } from '$lib/config';
   import { truncate } from '$lib/utils';
+  import { canChange } from '$lib/user-utils';
   
   // Data from server-side load function
   export let data: PageData;
@@ -35,6 +36,7 @@
     enhanced_sentence_text={data.enhanced_sentence_text}
     supabase={supabase}
     session={session}
+    canDelete={canChange(data.sentence.created_by_id, data)}
   />
 </div>
 

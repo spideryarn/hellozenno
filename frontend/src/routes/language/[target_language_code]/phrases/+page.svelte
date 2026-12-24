@@ -22,6 +22,7 @@
     import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
     // import { supabase } from '$lib/supabaseClient'; // page store not used, can be removed or commented if planned for future
     import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { onMount } from 'svelte';
@@ -107,6 +108,7 @@
         component: RowDeleteButton,
         componentProps: (row: PhraseRow) => ({
           label: 'Delete phrase',
+          allowed: canChange(row.created_by_id, data),
           onDelete: () => handleDeletePhrase(row.slug, row.canonical_form)
         })
       }

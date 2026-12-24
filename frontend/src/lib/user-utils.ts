@@ -19,3 +19,19 @@ export function formatUserId(id: string | null | undefined): string {
   }
   return id;
 }
+
+/**
+ * Whether to offer deleting, renaming or moving something: only the person who added it, or an
+ * admin, may. The server decides (see `may_change` in backend/utils/auth_utils.py), so this is
+ * only for hiding buttons that wouldn't work.
+ *
+ * @param createdById Who added it, if that was recorded
+ * @param viewer The page's `data`, which has these from the root layout
+ */
+export function canChange(
+  createdById: string | null | undefined,
+  viewer: { user?: { id: string } | null; is_admin?: boolean | null },
+): boolean {
+  if (!viewer.user) return false;
+  return viewer.is_admin === true || createdById === viewer.user.id;
+}

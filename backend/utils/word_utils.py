@@ -275,6 +275,7 @@ def get_wordform_metadata(target_language_code: str, wordform: str):
         "target_language_code": target_language_code,
         "target_language_name": get_language_name(target_language_code),
         "metadata": metadata,
+        "created_by_id": wordform_model.created_by_id,
     }
 
     return result

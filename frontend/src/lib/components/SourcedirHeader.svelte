@@ -19,6 +19,8 @@
   
   // Add Supabase client data to props
   export let data: { supabase?: SupabaseClient | null } = {};
+  // Whether to offer renaming, deleting and changing the language
+  export let canEdit: boolean = false;
 
   const dispatch = createEventDispatcher(); // Added for language change event
 
@@ -105,7 +107,7 @@
 
   async function deleteSourcedir() {
     if (!sourcedir) return;
-    if (!confirm(`Are you sure you want to delete the directory "${sourcedir.path}"? This will delete all files within it and cannot be undone.`)) {
+    if (!confirm(`Are you sure you want to delete the directory "${sourcedir.path}"? It has to be empty, and this cannot be undone.`)) {
       return;
     }
 
@@ -158,6 +160,7 @@
     <!-- Language Selector Slot -->
     <div class="collapsible-sections">
       <!-- Language Selector moved inside the collapsible area, styled to be at the top right -->
+      {#if canEdit}
       <div class="language-selector-wrapper">
         <div class="language-selector-container ms-auto">
           <label for="language-select-{sourcedir.slug}" class="visually-hidden">Language:</label> <!-- Visually hidden label for accessibility -->
@@ -173,6 +176,7 @@
           </select>
         </div>
       </div>
+      {/if}
       <!-- Add MetadataCard at the top right -->
       <MetadataSection {metadata} />
     </div>
@@ -183,10 +187,12 @@
         description={sourcedir.description ?? undefined}
         onSave={saveDescription}
       />
+      {#if canEdit}
       <DirectoryOperationsSection 
         on:rename={renameSourcedir} 
         on:delete={deleteSourcedir} 
       />
+      {/if}
       <!-- Placeholder for other sections like operations -->
       <!-- Removed the placeholder div that was here -->
     </div>

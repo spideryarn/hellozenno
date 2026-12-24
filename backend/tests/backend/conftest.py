@@ -48,6 +48,7 @@ from views.sourcefile_api import sourcefile_api_bp
 from views.sentence_api import sentence_api_bp
 from views.flashcard_api import flashcard_api_bp
 from views.learn_api import learn_api_bp
+from views.sourcefile_api_processing import sourcefile_processing_api_bp
 from tests.mocks.audio_mocks import FakeElevenLabs
 from tests.mocks.search_mocks import mock_quick_search_for_wordform
 from utils.db_connection import init_db
@@ -205,6 +206,7 @@ def client(fixture_for_testing_db):
     app.register_blueprint(sentence_api_bp)
     app.register_blueprint(learn_api_bp)
     app.register_blueprint(flashcard_api_bp)
+    app.register_blueprint(sourcefile_processing_api_bp)
 
     # Register custom context processors for testing
     from utils.url_registry import endpoint_for, generate_route_registry
@@ -274,6 +276,24 @@ def bypass_api_auth(monkeypatch, client):
         }
         _g.user_id = _g.user["id"]
         _g.profile = {"id": 1}
+
+
+@pytest.fixture
+def as_admin(monkeypatch, bypass_api_auth):
+    """Sign the test user in as an admin, who may change items that somebody else added."""
+    from flask import g
+
+    from utils import auth_utils
+
+    sign_in = auth_utils._attempt_authentication_and_set_g
+
+    def sign_in_as_admin():
+        g.is_admin = True
+        return sign_in()
+
+    monkeypatch.setattr(
+        auth_utils, "_attempt_authentication_and_set_g", sign_in_as_admin
+    )
 
 
 # Note: Avoid pushing a global app or request context here to prevent teardown conflicts

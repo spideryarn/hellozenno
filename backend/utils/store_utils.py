@@ -1,64 +1,25 @@
 from typing import Any, Optional
-from utils.lang_utils import get_language_name
+from utils.lang_utils import VALID_target_language_codeS, get_language_name
 from utils.vocab_llm_utils import metadata_for_lemma_full
 from db_models import Lemma, Wordform, Phrase, DoesNotExist
-from peewee import DatabaseError
 
 # Import the new exception and g for global context
 from flask import g
 from .exceptions import AuthenticationRequiredForGenerationError
 
 
-def save_lemma_metadata(
-    lemma: str, metadata: dict[str, Any], target_language_code: str
-) -> Lemma:
-    """Save metadata for a word lemma to database.
-
-    Args:
-        lemma: The lemma to save
-        metadata: Dictionary containing lemma metadata
-        target_language_code: ISO language code (e.g. 'el' for Greek)
-
-    Raises:
-        peewee.DatabaseError: If there's an error saving to the database
-    """
-    try:
-        # Filter out lookup keys from updates to avoid duplicate kwargs on create
-        updates_filtered = {
-            k: v
-            for k, v in metadata.items()
-            if k not in {"lemma", "target_language_code"}
-        }
-
-        # Explicitly get the instance after update_or_create
-        Lemma.update_or_create(
-            lookup={
-                "lemma": lemma,
-                "target_language_code": target_language_code,
-            },
-            updates=updates_filtered,
-        )
-        # Fetch the instance to ensure correct type for return
-        lemma_instance: Lemma = Lemma.get(
-            Lemma.lemma == lemma,
-            Lemma.target_language_code == target_language_code,
-        )
-        return lemma_instance
-    except Exception as e:
-        raise DatabaseError(f"Error saving lemma metadata: {e}") from e
-
-
 def _generate_and_save_metadata(
-    lemma: str, target_language_code: str
+    lemma: str, target_language_code: str, lemma_id: Optional[int] = None
 ) -> dict[str, Any]:
     """Generate and save new metadata for a lemma.
 
     Args:
         lemma: The lemma to generate metadata for
         target_language_code: ISO language code
+        lemma_id: The entry to finish, if the lemma already has one
 
     Returns:
-        The generated metadata dictionary
+        The saved metadata dictionary
 
     Raises:
         AuthenticationRequiredForGenerationError: If user is not logged in.
@@ -70,18 +31,18 @@ def _generate_and_save_metadata(
         )
 
     target_language_name = get_language_name(target_language_code)
+    # The name lookup ignores case, but "EL" would be a second, separate set of lemmas
+    if target_language_code not in VALID_target_language_codeS:
+        raise LookupError(f"Language code {target_language_code} not found")
 
-    # Generate metadata using the LLM
-    metadata, _ = metadata_for_lemma_full(
-        lemma=lemma, target_language_name=target_language_name
+    # Generate metadata using the LLM, and save it
+    metadata_for_lemma_full(
+        lemma=lemma, target_language_name=target_language_name, lemma_id=lemma_id
     )
-
-    # All lemmas should be marked as complete by default
-    metadata["is_complete"] = True
-
-    # Save to database
-    lemma_model = save_lemma_metadata(lemma, metadata, target_language_code)
-    return lemma_model.to_dict()
+    return Lemma.get(
+        Lemma.lemma == lemma,
+        Lemma.target_language_code == target_language_code,
+    ).to_dict()
 
 
 def load_or_generate_lemma_metadata(
@@ -89,6 +50,7 @@ def load_or_generate_lemma_metadata(
     target_language_code: str,
     *,
     generate_if_incomplete: bool = False,
+    lemma_id: Optional[int] = None,
 ) -> dict[str, Any]:
     """Load metadata for a word lemma from database.
 
@@ -96,6 +58,8 @@ def load_or_generate_lemma_metadata(
         lemma: The lemma to load, or None if no lemma exists
         target_language_code: ISO language code (e.g. 'el' for Greek)
         generate_if_incomplete: If True, verify metadata completeness and regenerate if incomplete
+        lemma_id: The lemma's entry, if it is known to have had one. If that has been deleted since,
+            this raises DoesNotExist rather than making a new one.
 
     Returns:
         Dictionary containing lemma metadata
@@ -124,22 +88,25 @@ def load_or_generate_lemma_metadata(
             "notes": "No lemma available for this wordform",
         }
 
-    try:
-        # Try to find lemma in database
-        lemma_model = Lemma.get(
-            Lemma.lemma == lemma,
-            Lemma.target_language_code == target_language_code,
-        )
-        metadata = lemma_model.to_dict()
-
-        # Regenerate if incomplete and requested
-        if generate_if_incomplete and not Lemma.check_metadata_completeness(metadata):
-            return _generate_and_save_metadata(lemma, target_language_code)
-
-        return metadata
-    except DoesNotExist:
+    # Try to find lemma in database
+    lemma_model = Lemma.get_or_none(
+        Lemma.lemma == lemma,
+        Lemma.target_language_code == target_language_code,
+    )
+    if lemma_id is not None and (lemma_model is None or lemma_model.id != lemma_id):
+        raise DoesNotExist(f"Lemma '{lemma}' has been deleted")
+    if lemma_model is None:
         # Lemma not found, generate new metadata
         return _generate_and_save_metadata(lemma, target_language_code)
+    metadata = lemma_model.to_dict()
+
+    # Regenerate if incomplete and requested
+    if generate_if_incomplete and not Lemma.check_metadata_completeness(metadata):
+        return _generate_and_save_metadata(
+            lemma, target_language_code, lemma_id=lemma_model.id
+        )
+
+    return metadata
 
 
 def get_lemma_for_wordform(wordform: str, target_language_code: str) -> Optional[str]:

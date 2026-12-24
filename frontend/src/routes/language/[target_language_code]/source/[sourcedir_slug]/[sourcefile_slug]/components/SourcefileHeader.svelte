@@ -11,6 +11,7 @@
   import Info from 'phosphor-svelte/lib/Info';
   import { goto } from '$app/navigation';
   import { getLoginUrl, getPageUrl } from '$lib/navigation';
+  import { canChange } from '$lib/user-utils';
   import { onMount, onDestroy } from 'svelte';
   import Trash from 'phosphor-svelte/lib/Trash';
   import Image from 'phosphor-svelte/lib/Image';
@@ -427,7 +428,7 @@
       window.location.href = sourcedirUrl;
     } catch (error) {
       console.error('Error deleting file:', error);
-      alert('Failed to delete file. Please try again.');
+      alert('Failed to delete file: ' + (error instanceof Error ? error.message : 'Unknown error'));
     }
   }
   
@@ -600,12 +601,14 @@
   <div class="collapsible-sections">
     <MetadataSection {metadata} />
     
+    {#if canChange(metadata.created_by_id, data)}
     <FileOperationsSection
       onRename={renameSourcefile}
       onDelete={deleteSourcefile}
       onMove={moveSourcefile}
       {available_sourcedirs}
     />
+    {/if}
     
     <DescriptionSection 
       description={sourcefile.description ?? undefined}

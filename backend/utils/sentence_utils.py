@@ -35,7 +35,9 @@ def generate_sentence(
     sourcefile_id: Optional[int] = None,
     sourcedir_id: Optional[int] = None,
 ) -> tuple[Sentence, dict]:
-    """Create or update a sentence record without generating audio.
+    """Get or create a sentence record without generating audio.
+
+    An existing sentence keeps what it has, and only gains what is missing.
 
     Args:
         sourcefile_id: Optional FK to Sourcefile for sourcefile-level learn sentences.
@@ -55,32 +57,15 @@ def generate_sentence(
         "sourcedir_id": sourcedir_id,
     }
 
-    db_sentence, created = Sentence.get_or_create(
-        **lookup,
-        defaults={
+    db_sentence, _ = Sentence.create_or_fill(
+        lookup=lookup,
+        values={
             "translation": translation,
             "language_level": language_level,
             "provenance": provenance or "manual",
             "generation_metadata": generation_metadata,
         },
     )
-
-    if not created:
-        updated = False
-        if db_sentence.translation != translation:
-            db_sentence.translation = translation
-            updated = True
-        if db_sentence.language_level != language_level:
-            db_sentence.language_level = language_level
-            updated = True
-        if provenance and db_sentence.provenance != provenance:
-            db_sentence.provenance = provenance
-            updated = True
-        if generation_metadata is not None:
-            db_sentence.generation_metadata = generation_metadata
-            updated = True
-        if updated:
-            db_sentence.save()
 
     # Add lemma relationships if provided
     if lemma_words:
@@ -104,7 +89,7 @@ def generate_sentence(
     metadata = {
         "id": db_sentence.id,
         "sentence": sentence_text,
-        "translation": translation,
+        "translation": db_sentence.translation,
         "lemma_words": db_sentence.lemma_words,
         "target_language_code": target_language_code,
         "slug": db_sentence.slug,
@@ -337,6 +322,7 @@ def get_detailed_sentence_data(target_language_code: str, slug: str) -> dict:
         "sentence": str(sentence.sentence),
         "translation": str(sentence.translation) if sentence.translation else None,
         "slug": sentence.slug,
+        "created_by_id": sentence.created_by_id,
         "target_language_code": sentence.target_language_code,
         "has_audio": (
             SentenceAudio.select()

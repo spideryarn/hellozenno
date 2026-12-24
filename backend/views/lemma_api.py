@@ -18,7 +18,12 @@ from utils.sourcefile_utils import complete_lemma_metadata
 from utils.audio_utils import ensure_lemma_audio_variants
 
 # Import the auth decorators and the new exception
-from utils.auth_utils import api_auth_required, api_auth_optional
+from utils.auth_utils import (
+    api_auth_optional,
+    api_auth_required,
+    may_change,
+    not_yours_response,
+)
 from utils.exceptions import (
     AuthenticationRequiredForGenerationError,
     SpeechGenerationError,
@@ -308,6 +313,7 @@ def get_lemma_metadata_api(target_language_code: str, lemma: str):
                 "created_at": lemma_model.created_at.strftime("%Y-%m-%d %H:%M:%S"),
                 "updated_at": lemma_model.updated_at.strftime("%Y-%m-%d %H:%M:%S"),
             },
+            "created_by_id": lemma_model.created_by_id,
         }
         # Anonymous callers can only reach here without generating: an incomplete
         # or missing lemma raises AuthenticationRequiredForGenerationError below,
@@ -330,6 +336,7 @@ def get_lemma_metadata_api(target_language_code: str, lemma: str):
                 Lemma.target_language_code == target_language_code,
             )
             error_data["partial_lemma_metadata"] = lemma_model.to_dict()
+            error_data["created_by_id"] = lemma_model.created_by_id
             error_data["metadata"] = {
                 "created_at": lemma_model.created_at.strftime("%Y-%m-%d %H:%M:%S"),
                 "updated_at": lemma_model.updated_at.strftime("%Y-%m-%d %H:%M:%S"),
@@ -565,18 +572,37 @@ def get_ignored_lemmas_api(target_language_code: str):
 @lemma_api_bp.route("/<target_language_code>/lemma/<lemma>/delete", methods=["POST"])
 @api_auth_required
 def delete_lemma_api(target_language_code: str, lemma: str):
-    """Delete a lemma and its associated wordforms via cascade delete."""
+    """Delete a lemma and its word forms, if they can all be deleted by this person."""
     # URL decode the lemma parameter to handle non-Latin characters properly
     # Defense in depth: decode explicitly here, in addition to middleware
     lemma = urllib.parse.unquote(lemma)
 
     try:
-        lemma_model = Lemma.get(
-            Lemma.lemma == lemma,
-            Lemma.target_language_code == target_language_code,
-        )
-        # Simply delete the lemma - wordforms will be deleted by cascade
-        lemma_model.delete_instance()
+        with Lemma._meta.database.atomic():  # type: ignore
+            # Locked, so that nobody can add a word form while we're deleting
+            lemma_model = (
+                Lemma.select()
+                .where(
+                    Lemma.lemma == lemma,
+                    Lemma.target_language_code == target_language_code,
+                )
+                .for_update()
+                .get()
+            )
+            if not may_change(lemma_model):
+                return not_yours_response()
+            # Its word forms go too, so they have to be ours as well
+            if not all(
+                may_change(wordform)
+                for wordform in Wordform.select(Wordform.created_by).where(
+                    Wordform.lemma_entry == lemma_model
+                )
+            ):
+                return not_yours_response(
+                    "Other people have added word forms to this, "
+                    "so only an admin can delete it."
+                )
+            lemma_model.delete_instance()
         # Return 204 No Content on successful deletion
         return "", 204
     except DoesNotExist:

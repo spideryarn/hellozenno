@@ -5,6 +5,7 @@
     import { SITE_NAME } from '$lib/config';
     import { supabaseDataProvider } from '$lib/datagrid/providers/supabase';
     import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
+    import { canChange } from '$lib/user-utils';
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { browser } from '$app/environment';
@@ -95,6 +96,7 @@
         component: RowDeleteButton,
         componentProps: (row: WordformRow) => ({
           label: 'Delete wordform',
+          allowed: canChange(row.created_by_id, data),
           onDelete: () => handleDeleteWordform(row.wordform)
         })
       }
