@@ -17,7 +17,8 @@ def migrate(migrator, database, *, fake=False):
         DECLARE
             name text;
         BEGIN
-            FOR name IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+            FOR name IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+                ORDER BY tablename LOOP
                 EXECUTE format('ALTER TABLE public.%%I ENABLE ROW LEVEL SECURITY', name);
             END LOOP;
 
