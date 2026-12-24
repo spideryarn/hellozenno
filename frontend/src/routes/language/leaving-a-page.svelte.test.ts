@@ -4,6 +4,7 @@ import { navigating } from '$app/stores';
 import type { Writable } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LemmaDetails from '$lib/components/LemmaDetails.svelte';
+import SourcedirHeader from '$lib/components/SourcedirHeader.svelte';
 import SourcefileHeader from './[target_language_code]/source/[sourcedir_slug]/[sourcefile_slug]/components/SourcefileHeader.svelte';
 import Flashcard from './[target_language_code]/flashcards/sentence/[slug]/+page.svelte';
 
@@ -19,10 +20,13 @@ vi.mock('$app/stores', async () => {
 
 let answer: (response: Response) => void;
 const fetch = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+const alert = vi.fn();
 const location = { href: 'here', search: '', reload: vi.fn() };
 beforeEach(() => {
 	vi.useFakeTimers();
 	fetch.mockClear();
+	alert.mockClear();
+	vi.stubGlobal('alert', alert);
 	vi.stubGlobal('fetch', fetch);
 	vi.stubGlobal('location', location);
 	location.href = 'here';
@@ -115,23 +119,31 @@ it.each(
 	});
 });
 
-it('deleting a text, when the reader leaves before the answer', async () => {
+const header = {
+	metadata: {},
+	target_language_code: 'el',
+	sourcedir_slug: 'dir',
+	data: { session: null, supabase: { auth: { getSession: async () => ({ data: {} }) } } }
+};
+const text = { sourcefile: { filename: 'x', sourcefile_type: 'text' }, sourcefile_slug: 'file' };
+const folder = { sourcedir: { path: 'x', slug: 'dir' }, supported_languages: [] };
+it.each(
+	['before the answer', 'never'].flatMap((leaves) => [
+		['text', leaves, 200],
+		['text', leaves, 500],
+		['folder', leaves, 200],
+		['folder', leaves, 500]
+	]) as ['text' | 'folder', string, number][]
+)('deleting a %s, when the reader leaves %s: %i', async (what, leaves, status) => {
 	vi.stubGlobal('confirm', () => true);
-	const { unmount } = render(SourcefileHeader, {
-		sourcefile: { filename: 'x', sourcefile_type: 'text' },
-		metadata: {},
-		navigation: {},
-		target_language_code: 'el',
-		sourcedir_slug: 'dir',
-		sourcefile_slug: 'file',
-		data: { session: null, supabase: { auth: { getSession: async () => ({ data: {} }) } } }
-	} as never);
+	const { unmount } =
+		what === 'text'
+			? render(SourcefileHeader, { ...header, ...text, navigation: {} } as never)
+			: render(SourcedirHeader, { ...header, ...folder } as never);
 	await fireEvent.click(screen.getByRole('button', { name: /^x|expand/i }));
 	await fireEvent.click(screen.getByRole('button', { name: /delete/i }));
 	await vi.advanceTimersByTimeAsync(0);
-	expect(await resultOf(unmount, Response.json({}), 'before the answer')).toEqual({
-		requests: 1,
-		reloads: 0,
-		opened: 'here'
-	});
+	const { opened } = await resultOf(unmount, Response.json({}, { status }), leaves);
+	expect(opened !== 'here').toBe(stays(leaves) && status === 200);
+	expect(alert).toHaveBeenCalledTimes(stays(leaves) && status === 500 ? 1 : 0);
 });

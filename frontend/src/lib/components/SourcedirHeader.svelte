@@ -10,7 +10,9 @@
   import { getPageUrl } from '$lib/navigation'; // Added for navigation
   import { createEventDispatcher } from 'svelte'; // Added for language change event
   import type { SupabaseClient } from '@supabase/supabase-js'; // Import type for supabase
+  import { trackPresence } from '$lib/still-here';
 
+  const ifStillHere = trackPresence();
   export let sourcedir: Sourcedir;
   export let target_language_code: string;
   export let sourcedir_slug: string;
@@ -56,7 +58,7 @@
       sourcedir.description = text;
     } catch (error) {
       console.error('Error updating sourcedir description:', error);
-      alert('Failed to update description: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      ifStillHere(() => alert('Failed to update description: ' + (error instanceof Error ? error.message : 'Unknown error')));
       // Re-throw or handle as needed by the component
       throw error; 
     }
@@ -95,11 +97,11 @@
         target_language_code,
         sourcedir_slug: result.slug // API returns slug, not new_slug
       });
-      window.location.href = newSourcedirUrl; // Force reload
+      ifStillHere(() => (window.location.href = newSourcedirUrl)); // Force reload
 
     } catch (error) {
       console.error('Error renaming directory:', error);
-      alert('Failed to rename directory: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      ifStillHere(() => alert('Failed to rename directory: ' + (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
 
@@ -132,11 +134,11 @@
       const sourcesUrl = getPageUrl('sources', {
         target_language_code
       });
-      window.location.href = sourcesUrl; // Force reload to update list
+      ifStillHere(() => (window.location.href = sourcesUrl)); // Force reload to update list
 
     } catch (error) {
       console.error('Error deleting directory:', error);
-      alert('Failed to delete directory: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      ifStillHere(() => alert('Failed to delete directory: ' + (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
 

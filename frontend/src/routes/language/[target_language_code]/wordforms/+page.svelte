@@ -9,6 +9,7 @@
     import { RouteName } from '$lib/generated/routes';
     import { onMount } from 'svelte';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
+    import { trackPresence } from '$lib/still-here';
 
     // Define a type for the wordform row data
     interface WordformRow {
@@ -20,6 +21,7 @@
       created_by_id: string;
     }
 
+    const ifStillHere = trackPresence();
     export let data: PageData;
     
     // Destructure data for easier access
@@ -62,10 +64,10 @@
             options: { method: 'POST' }
           });
           
-          window.location.reload();
+          ifStillHere(() => window.location.reload());
         } catch (error: any) {
           console.error('Error deleting wordform (DataGrid):', error);
-          alert(`Failed to delete wordform: ${error.message || 'Unknown error'}. Please try again.`);
+          ifStillHere(() => alert(`Failed to delete wordform: ${error.message || 'Unknown error'}. Please try again.`));
         }
       }
     }

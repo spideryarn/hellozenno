@@ -189,12 +189,12 @@
       
       if (response.ok) {
         // Reload the page to show the updated list
-        window.location.reload();
+        ifStillHere(() => window.location.reload());
       } else {
         throw new Error('Failed to delete sourcefile');
       }
     } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
   
@@ -224,7 +224,7 @@
         throw new Error('Failed to update language');
       }
     } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
   
@@ -258,7 +258,7 @@
       if (pdfCancelRequested) {
         // User cancelled; do not upload
         isPdfConverting = false;
-        alert('PDF conversion cancelled.');
+        ifStillHere(() => alert('PDF conversion cancelled.'));
         return;
       }
 
@@ -271,7 +271,7 @@
       await uploadFiles(dt.files);
     } catch (err: any) {
       const message = err?.message || String(err) || 'Unknown error';
-      alert(`PDF conversion failed: ${message}`);
+      ifStillHere(() => alert(`PDF conversion failed: ${message}`));
     } finally {
       isPdfConverting = false;
       pdfProgressValue = 0;
@@ -433,11 +433,13 @@
       
       // Report results and reload if any files were uploaded successfully
       if (successCount > 0) {
-        if (problems.length > 0) {
-          alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
-        }
-        // Successful upload - reload the page to show newly uploaded files
-        await ifStillHere(() => window.location.reload());
+        await ifStillHere(() => {
+          if (problems.length > 0) {
+            alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
+          }
+          // Show the newly uploaded files
+          window.location.reload();
+        });
       } else {
         // All files failed
         throw new Error(problems.join('\n'));
@@ -446,7 +448,7 @@
       // Only show alerts for errors since they're important
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.error("Upload error:", errorMessage);
-      alert(`Error: ${errorMessage}`);
+      ifStillHere(() => alert(`Error: ${errorMessage}`));
     } finally {
       uploadProgress = false;
     }
@@ -499,7 +501,7 @@
       const data = await response.json();
       await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
       isCreatingText = false; // Reset only on error, since on success we navigate away
     }
   }
@@ -578,7 +580,7 @@
       const data = await response.json();
       await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
-      alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      ifStillHere(() => alert(`Error: ${error instanceof Error ? error.message : String(error)}`));
       isDownloadingYoutube = false; // Reset only on error, since on success we navigate away
     }
   }

@@ -5,7 +5,9 @@
   // Also includes edit functionality with keyboard shortcuts
   
   import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
+  import { trackPresence } from '$lib/still-here';
   
+  const ifStillHere = trackPresence();
   export let description: string = '';
   export let placeholder: string = 'No description available';
   export let cssClass: string = '';
@@ -32,7 +34,7 @@
       isEditing = false;
     } catch (error) {
       console.error('Error saving description:', error);
-      alert('Failed to save description. Please try again.');
+      ifStillHere(() => alert('Failed to save description. Please try again.'));
     }
   }
   

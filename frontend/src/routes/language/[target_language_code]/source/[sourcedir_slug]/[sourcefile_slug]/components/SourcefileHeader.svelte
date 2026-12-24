@@ -436,7 +436,7 @@
       ifStillHere(() => (window.location.href = sourcedirUrl));
     } catch (error) {
       console.error('Error deleting file:', error);
-      alert('Failed to delete file. Please try again.');
+      ifStillHere(() => alert('Failed to delete file. Please try again.'));
     }
   }
   
@@ -485,7 +485,7 @@
       });
     } catch (error) {
       console.error('Error renaming file:', error);
-      alert('Failed to rename file: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      ifStillHere(() => alert('Failed to rename file: ' + (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
   
@@ -531,7 +531,7 @@
       sourcefile.description = text;
     } catch (error) {
       console.error('Error updating description:', error);
-      alert('Failed to update description. Please try again.');
+      ifStillHere(() => alert('Failed to update description. Please try again.'));
       throw error; // Propagate error to component
     }
   }
