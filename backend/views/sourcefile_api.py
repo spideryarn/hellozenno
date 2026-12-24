@@ -67,7 +67,8 @@ import utils.generate_sourcefiles as gen_sf
 from views.sourcefile_views import inspect_sourcefile_text_vw
 from utils.error_utils import safe_error_message
 from utils.cache_utils import cache_publicly
-from utils.url_utils import validate_url_for_ssrf, SSRFValidationError
+from utils.exceptions import UserInputError
+from utils.url_utils import fetch_public_url, SSRFValidationError
 
 # Create a blueprint with standardized prefix
 sourcefile_api_bp = Blueprint(
@@ -774,7 +775,7 @@ def add_sourcefile_from_youtube_api(target_language_code, sourcedir_slug):
         )
 
     except YouTubeDownloadError as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": e.user_message}), 400
 
     except Exception as e:
         current_app.logger.error(f"Error downloading YouTube audio: {e}")
@@ -808,8 +809,8 @@ def generate_sourcefile_api(target_language_code: str):
         if raw_level is not None:
             try:
                 language_level = validate_language_level(str(raw_level))
-            except ValueError as e:
-                return jsonify({"error": str(e)}), 400
+            except UserInputError as e:
+                return jsonify({"error": e.user_message}), 400
         else:
             language_level = None
 
@@ -1034,25 +1035,25 @@ def create_sourcefile_from_url_api(target_language_code: str, sourcedir_slug: st
         if not url:
             return jsonify({"error": "URL cannot be empty"}), 400
 
-        # Validate URL for SSRF before fetching
-        try:
-            validate_url_for_ssrf(url)
-        except SSRFValidationError as e:
-            return jsonify({"error": str(e)}), 400
-
-        # Fetch HTML content from URL (allow_redirects=False to prevent redirect-based SSRF)
+        # Fetch HTML content from URL
         try:
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
             }
-            response = requests.get(url, timeout=15, headers=headers, allow_redirects=False)
+            response = fetch_public_url(url, headers=headers)
             if response.is_redirect:
                 return jsonify({"error": "URL redirects are not allowed for security reasons"}), 400
             response.raise_for_status()
             html_content = response.text
+        except SSRFValidationError as e:
+            return jsonify({"error": e.user_message}), 400
         except requests.exceptions.RequestException as e:
-            current_app.logger.error(f"Failed to fetch URL {url} with UA: {str(e)}")
-            return jsonify({"error": safe_error_message(e, "fetch URL")}), 400
+            message = safe_error_message(
+                e,
+                f"fetch URL {url}",
+                "Could not fetch that URL. Check the address, or paste the text instead.",
+            )
+            return jsonify({"error": message}), 400
         except Exception as e:
             current_app.logger.error(f"Unexpected error fetching URL {url}: {str(e)}")
             return jsonify({"error": safe_error_message(e, "fetch URL")}), 500

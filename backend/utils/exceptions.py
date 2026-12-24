@@ -1,3 +1,20 @@
+class UserFacingError(Exception):
+    """An error whose message was written for the user, so it is safe to show them.
+
+    Raise it with text of our own, never with the text of another exception: log that
+    instead. Handlers return `user_message`; for any other exception they use
+    `error_utils.safe_error_message()`.
+    """
+
+    def __init__(self, user_message: str):
+        super().__init__(user_message)
+        self.user_message = user_message
+
+
+class UserInputError(UserFacingError, ValueError):
+    """The user gave us a value we can't accept."""
+
+
 class AuthenticationRequiredForGenerationError(Exception):
     """Custom exception raised when AI generation is required but the user is not logged in."""
 

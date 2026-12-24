@@ -10,7 +10,6 @@ sys.path.append(my_path)
 print(my_path)
 # sys.exit(0)
 
-import traceback
 from loguru import logger
 from flask import Flask, render_template, request, jsonify
 from flask_cors import CORS
@@ -20,7 +19,10 @@ from whitenoise import WhiteNoise
 from utils.env_config import is_vercel, FLASK_SECRET_KEY, VITE_FRONTEND_URL
 from utils.logging_utils import setup_logging
 from utils.url_utils import decode_url_params
-from utils.error_utils import register_pool_exhaustion_handler
+from utils.error_utils import (
+    register_pool_exhaustion_handler,
+    register_server_error_handler,
+)
 from utils.url_registry import generate_route_registry, generate_typescript_routes
 from utils.language_data_generator import generate_typescript_language_data
 
@@ -201,6 +203,7 @@ def create_app():
 
     # Register error handlers
     register_pool_exhaustion_handler(app)
+    register_server_error_handler(app)
 
     @app.errorhandler(404)
     def page_not_found(e):
@@ -218,37 +221,6 @@ def create_app():
                 404,
             )
         return render_template("404.jinja"), 404
-
-    @app.errorhandler(500)
-    def server_error(e):
-        """Handle 500 errors with detailed logging and appropriate response format.
-        Focus on providing detailed error information for API routes."""
-        # Get the original exception
-        original_error = getattr(e, "original_exception", e)
-
-        # Log the full error with traceback
-        logger.exception(f"Unhandled exception: {str(original_error)}")
-
-        # For API requests, always return a JSON response with useful details
-        if request.path.startswith("/api/"):
-            response = {
-                "error": "Internal server error",
-                "status_code": 500,
-                "message": str(original_error),
-            }
-
-            # In development, include more details
-            if not app.config["IS_PRODUCTION"]:
-                response["exception_type"] = type(original_error).__name__
-                response["traceback"] = traceback.format_exc()
-                response["endpoint"] = request.endpoint
-                response["url"] = request.url
-                response["method"] = request.method
-
-            return jsonify(response), 500
-
-        # For web requests, return the error template or a basic error
-        return "Internal Server Error", 500
 
     # Added CLI commands for TypeScript file generation
     @app.cli.command("generate-routes-ts")

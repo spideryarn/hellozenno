@@ -6,7 +6,7 @@ These endpoints follow the standard pattern:
 """
 
 import datetime
-from flask import Blueprint, flash, jsonify, redirect, request, url_for
+from flask import Blueprint, flash, jsonify, request, url_for
 from peewee import DoesNotExist
 from slugify import slugify
 
@@ -230,15 +230,20 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
 
         # Check if files were uploaded
         if "files[]" not in request.files:
-            flash("No files selected")
-            return redirect(request.referrer)
+            return jsonify({"error": "No files selected"}), 400
 
         files = request.files.getlist("files[]")
 
         # Check number of files
         if len(files) > MAX_NUMBER_UPLOAD_FILES:
-            flash(f"Too many files. Maximum {MAX_NUMBER_UPLOAD_FILES} files allowed")
-            return redirect(request.referrer)
+            return (
+                jsonify(
+                    {
+                        "error": f"Too many files. Maximum {MAX_NUMBER_UPLOAD_FILES} files allowed"
+                    }
+                ),
+                400,
+            )
 
         # Get sourcedir using helper
         sourcedir_entry = _get_sourcedir_entry(target_language_code, sourcedir_slug)

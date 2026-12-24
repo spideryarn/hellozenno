@@ -8,6 +8,10 @@
 - Logging: Loguru to `/logs/backend.log`
 - Config from `.env.*` via `python-dotenv`
 - Dependencies pinned/modern; prefer binary wheels in CI
+- Errors: send unexpected ones through `safe_error_message()` (see `DEBUGGING.md`)
+- Fetching a URL a user gave us: always `fetch_public_url()` in `utils/url_utils.py`. It only connects to
+  public addresses, and does not follow redirects
+- Redirecting to a target from the request: always `safe_redirect_target()` in `utils/url_utils.py`
 
 ## Scanning
 - One-off SCA: `python -m pip_audit -r backend/requirements.txt`
