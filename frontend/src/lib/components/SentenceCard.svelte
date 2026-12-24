@@ -1,7 +1,7 @@
 <script lang="ts">
     import { RouteName, resolveRoute } from '$lib/generated/routes';
     import SentenceAudioButton from './SentenceAudioButton.svelte';
-    import { page } from '$app/stores';
+    import { page } from '$lib/page-store';
     import type { SupabaseClient } from '@supabase/supabase-js';
     
     export let text: string;

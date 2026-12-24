@@ -1,4 +1,4 @@
-import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$env/static/public';
+import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 import { createBrowserClient, isBrowser } from '@supabase/ssr';
 import type { LayoutLoad } from './$types';
 import type { Database } from '$lib/database.types';

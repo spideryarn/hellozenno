@@ -8,7 +8,7 @@
   import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
   import { getPageUrl } from '$lib/navigation';
   import { getApiUrl, apiFetch } from '$lib/api';
-  import { page } from '$app/stores'; // Import page store for current URL
+  import { page } from '$lib/page-store'; // Import page store for current URL
   import Alert from '$lib/components/Alert.svelte'; // Import Alert
   import { AudioPlayer } from '$lib';
   import { RouteName } from '$lib/generated/routes';

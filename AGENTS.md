@@ -114,24 +114,17 @@ CI (`.github/workflows/lint-and-typecheck.yml`) runs all of these. Only the fata
 subset and `npm run check` block a PR; the rest are advisory until the backlog is
 cleared. If you clear one, flip its `continue-on-error` off in the same commit.
 
-### Frontend dependency overrides
-
-`frontend/package.json` has an `overrides` block. Every entry exists to hold a package at a
-version that was *already soaked* when the 2026-08-31 Dependabot critical/high sweep landed -
-npm otherwise resolves to the highest version a parent range allows, which at the time meant
-picking up releases only a day or two old. The lockfile alone would pin these, but the
-overrides record the intent so a later `npm update` cannot quietly undo it.
-
-| entry | held at | why |
-|---|---|---|
-| `js-yaml` | 4.3.1 | 4.3.2 landed 2026-08-26 |
-| `devalue` | 5.9.1 | 5.9.2 landed 2026-08-27; kit 2.70.x needs `^5.8.1` |
-| `rollup` | 4.59.1 | 4.63.1 landed 2026-08-28 |
-| `brace-expansion@1` | 1.1.18 | scoped to the 1.x line; 2.x consumers need `^2.0.1` |
-| `picomatch@2` / `picomatch@4` | 2.3.2 / 4.0.5 | 4.0.6 and 4.0.7 both landed 2026-08-24 |
-
-**Revisit from 2026-09-07**, once these have aged. Remove entries one at a time, re-run
-`npm install && npm audit --audit-level=high && npm run check`, and drop the row above.
+### Frontend dependencies
+- **Node 22.17+ or 24** (`engines` in `frontend/package.json`, enforced by `engine-strict`). SvelteKit 3
+  needs it, and Vercel picks its build and runtime version from the same line. CI uses 24.
+- Avoid releases less than a week old unless they fix something urgent:
+  `npm update --before=$(date -v-7d +%F)` (on Linux `date -d '7 days ago' +%F`).
+- Prefer upgrading a parent package to adding an `overrides` entry. There is one, `tar` under
+  `@mapbox/node-pre-gyp`, because no release of node-pre-gyp accepts a patched tar yet. It arrives with
+  adapter-vercel, which never touches tar. `node-pre-gyp install` itself does **not** work with tar 8, so
+  drop the override if you ever add a native module that installs that way. It fails loudly.
+- After upgrading SvelteKit, Vite or `@supabase/ssr`, run `npm run test:unit -- --run`: see
+  `frontend/docs/FRONTEND_TESTING.md`.
 
 ### Debugging
 - Logs: `/logs/backend.log`, `/logs/frontend.log`

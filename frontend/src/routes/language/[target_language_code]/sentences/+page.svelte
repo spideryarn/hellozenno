@@ -7,7 +7,7 @@
     import { RouteName } from '$lib/generated/routes';
     import { createUserIdColumn } from '$lib/datagrid/utils';
     import { onMount } from 'svelte';
-    import { browser } from '$app/environment';
+    import { browser } from '$app/env';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
     
     // Define a type for the sentence row data

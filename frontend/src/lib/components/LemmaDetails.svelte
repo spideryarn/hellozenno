@@ -2,8 +2,8 @@
   import { onMount } from 'svelte';
   import { getLemmaMetadata } from '$lib/api';
   import { LemmaContent, LoadingSpinner } from '$lib';
-  import { browser } from '$app/environment';
-  import { page } from '$app/stores';
+  import { browser } from '$app/env';
+  import { page } from '$lib/page-store';
   import type { Lemma } from '$lib/types';
   import type { Session } from '@supabase/supabase-js';
   

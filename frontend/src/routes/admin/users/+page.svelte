@@ -4,7 +4,7 @@
 
   let supabaseClient: any = null;
   // Get supabase from root layout data (provided client-side only)
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   $: supabaseClient = $page.data.supabase ?? null;
 
   interface UserRow {

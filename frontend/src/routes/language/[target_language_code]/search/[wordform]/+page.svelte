@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  // import { page } from '$app/stores'; // No longer needed if language_name comes from data prop
+  // import { page } from '$lib/page-store'; // No longer needed if language_name comes from data prop
   import SearchResults from '$lib/components/SearchResults.svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
 
   export let data: PageData; // data will have { searchResults, language_name (from layout), ... }
   

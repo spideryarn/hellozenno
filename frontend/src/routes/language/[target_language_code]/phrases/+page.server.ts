@@ -23,8 +23,6 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
         };
     } catch (err) {
         console.error("Error loading phrases data:", err);
-        throw error(500, {
-            message: "Failed to load phrases data",
-        });
+        throw error(500, "Failed to load phrases data");
     }
 };

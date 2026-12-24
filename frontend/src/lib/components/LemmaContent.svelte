@@ -3,7 +3,7 @@
   import SentenceCard from '$lib/components/SentenceCard.svelte';
   import LemmaCard from '$lib/components/LemmaCard.svelte';
   import { createEventDispatcher } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   import type { Lemma } from '$lib/types';
   
   // Accept either a full Lemma, partial Lemma data, or null

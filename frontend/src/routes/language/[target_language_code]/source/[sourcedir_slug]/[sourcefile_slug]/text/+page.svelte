@@ -4,7 +4,7 @@
   import SourcefileLayout from '$lib/components/SourcefileLayout.svelte';
   import { SITE_NAME } from '$lib/config';
   import { truncate, generateMetaDescription } from '$lib/utils';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   
   export let data: PageData;
   

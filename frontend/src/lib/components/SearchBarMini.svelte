@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
   import X from 'phosphor-svelte/lib/X';
   import ClipboardText from 'phosphor-svelte/lib/ClipboardText';

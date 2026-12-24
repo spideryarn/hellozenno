@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { page } from '$app/stores';
+    import { page } from '$lib/page-store';
     import { SITE_NAME } from '$lib/config';
     import { SearchBarMini } from '$lib';
 </script>

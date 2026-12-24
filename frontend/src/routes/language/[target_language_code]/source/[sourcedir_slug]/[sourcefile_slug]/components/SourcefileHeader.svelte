@@ -23,7 +23,7 @@
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
   import { SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
   import { derived, writable } from 'svelte/store';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   import type { SupabaseClient } from '@supabase/supabase-js';
   
   export let sourcefile: Sourcefile;

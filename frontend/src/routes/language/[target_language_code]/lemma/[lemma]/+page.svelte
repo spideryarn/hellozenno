@@ -5,7 +5,7 @@
   import type { BreadcrumbItem } from '$lib';
   import { apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
-  import { page } from '$app/stores'; // Import page store for current URL
+  import { page } from '$lib/page-store'; // Import page store for current URL
   import { SITE_NAME } from '$lib/config';
   import { truncate, generateMetaDescription } from '$lib/utils';
   import { goto } from '$app/navigation';

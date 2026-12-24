@@ -6,8 +6,8 @@
   import { RouteName } from '$lib/generated/routes';
   import { SITE_NAME } from '$lib/config';
   import { truncate, generateMetaDescription } from '$lib/utils';
-  import { page } from '$app/stores'; // To access auth session
-  import { browser } from '$app/environment';
+  import { page } from '$lib/page-store'; // To access auth session
+  import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   
   export let data: PageData;
