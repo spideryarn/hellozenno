@@ -155,7 +155,8 @@
     fetchRows();
   }
 
-  $: visibleRows = loadData ? serverRows : rows.slice(0, pageSize);
+  // A list has no loadData on the server, which sends the initial rows
+  $: visibleRows = loadData ? serverRows : (rows.length > 0 ? rows : initialRows).slice(0, pageSize);
 
   $: totalPagesValue = Math.max(1, Math.ceil((loadData ? total : rows.length) / pageSize));
 

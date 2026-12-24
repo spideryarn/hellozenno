@@ -538,3 +538,33 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await shown('/\\elsewhere.example/about')).toBe('/auth/profile');
 	});
 });
+
+it.each(['lemmas', 'wordforms', 'sentences', 'phrases', 'sources'])(
+	'sends the list of %s with its rows and its language',
+	async (list) => {
+		const text = { lemma: 'άλφα', wordform: 'άλφα', sentence: 'άλφα', canonical_form: 'άλφα' };
+		const row = {
+			id: 1,
+			slug: 'a',
+			path: 'άλφα',
+			commonality: null,
+			created_by_id: USER.id,
+			...text
+		};
+		for (const table of ['lemma', 'wordform', 'sentence', 'sourcedir']) {
+			answers[`GET /rest/v1/${table}`] = { status: 200, body: [row] };
+		}
+		answers['GET /api/lang/phrase/el/phrases'] = { status: 200, body: [row] };
+		answers['GET /api/lang/language_name/el'] = {
+			status: 200,
+			body: { code: 'el', name: 'Greek (modern)' }
+		};
+		const response = await get(`/language/el/${list}`);
+		const { document } = new JSDOM(await response.text()).window;
+		expect(document.querySelector('h1')!.textContent).toContain('Greek (modern)');
+		expect(document.title).toContain('Greek (modern)');
+		expect(document.querySelector('.alert-danger')).toBeNull();
+		expect(document.querySelector('tbody')!.textContent).toContain('άλφα');
+	},
+	60_000
+);

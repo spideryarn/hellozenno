@@ -19,6 +19,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         const { rows: lemmas, total } = await provider({
             page: 1,
             pageSize: 100,
+            sortField: 'lemma',
+            sortDir: 'asc',
             queryModifier: (query) => query.eq('target_language_code', target_language_code)
         });
 

@@ -7,6 +7,7 @@
     import { createUpdatedAtColumn, createUserIdColumn } from '$lib/datagrid/utils';
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
+    import { browser } from '$app/environment';
     import { onMount } from 'svelte';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
 
@@ -33,8 +34,8 @@
       { label: 'Wordforms' }
     ] as BreadcrumbItem[];
 
-    // Ensure supabaseClient is non-null for the DataGrid provider
-    if (!supabaseClient) {
+    // The server never has a client here, and sends the first rows without one
+    if (browser && !supabaseClient) {
       console.error("CRITICAL: Supabase client not available in wordforms page. DataGrid may not function.");
     }
     
@@ -104,7 +105,7 @@
       table: 'wordform',
       selectableColumns: 'id,wordform,part_of_speech,translations,updated_at,created_by_id',
       client: supabaseClient, // Use client from data prop
-    }) : null;
+    }) : undefined;
     
     // Function to generate URLs for each row
     function getWordformUrl(row: WordformRow): string {
@@ -132,7 +133,7 @@
         </div>
     </div>
     
-    {#if wordforms !== undefined && loadData}
+    {#if wordforms && wordforms.length > 0}
         <DataGrid {columns}
                   {loadData} 
                   initialRows={wordforms}
@@ -142,7 +143,7 @@
                   defaultSortDir="asc"
                   queryModifier={(query) => query.eq('target_language_code', target_language_code)}
         />
-    {:else if !loadData}
+    {:else if browser && !loadData}
         <div class="alert alert-danger">
             Could not initialize wordform data. Authentication context might be missing.
         </div>

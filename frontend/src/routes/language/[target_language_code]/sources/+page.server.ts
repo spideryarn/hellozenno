@@ -1,7 +1,6 @@
 import type { PageServerLoad } from "./$types";
 import { error } from "@sveltejs/kit";
-import { getApiUrl } from "$lib/api";
-import { RouteName } from "$lib/generated/routes";
+import { get_language_name } from "$lib/utils";
 
 export const load: PageServerLoad = async ({ params, fetch, url, depends, locals: { supabase } }) => {
     // Register dependency on the query parameters (specifically the sort parameter)
@@ -10,17 +9,7 @@ export const load: PageServerLoad = async ({ params, fetch, url, depends, locals
     const { target_language_code } = params;
 
     try {
-        // Get language name
-        const languageResponse = await fetch(
-            getApiUrl(RouteName.LANGUAGES_API_GET_LANGUAGE_NAME_API, { target_language_code })
-        );
-        
-        if (!languageResponse.ok) {
-            throw new Error(`Failed to fetch language name: ${languageResponse.statusText}`);
-        }
-        
-        const languageData = await languageResponse.json();
-        const languageName = languageData.language_name;
+        const languageName = await get_language_name(target_language_code, fetch);
 
         // Get list of sources directly from Supabase without sourcefile count
         // PERFORMANCE FIX: Removed the "file_count:sourcefile(count)" from the query
