@@ -126,7 +126,7 @@ class TestEnsureAudio:
         assert response.status_code == 200, response.get_json()
         assert response.get_json()["created"] == 1
         assert owner.audio.select().count() == 1
-        assert len(elevenlabs.requests) == 2, "stops at the first failure"
+        assert len(elevenlabs.requests) == 2 + audio_utils.MAX_REFUSED_VOICES
 
         # Once it works again, only the missing ones are made
         elevenlabs.credit = None
@@ -145,14 +145,50 @@ class TestEnsureAudio:
         )
         assert "private" not in str(body)
 
-    def test_a_retired_voice_is_named_as_the_problem(self, client, owner, monkeypatch):
-        monkeypatch.setitem(ELEVENLABS_VOICE_POOL, "Alicia", "retired")
+    def test_a_retired_voice_is_replaced_by_another(
+        self, client, owner, elevenlabs, monkeypatch
+    ):
+        voices = list(ELEVENLABS_VOICE_POOL)[:4]
+        elevenlabs.voices.remove(ELEVENLABS_VOICE_POOL[voices[0]])
         monkeypatch.setattr(
-            audio_utils, "select_random_voices", lambda n, exclude: ["Alicia"]
+            audio_utils, "select_random_voices", lambda n, exclude: voices[:n]
         )
-        response = client.post(owner.ensure_url)
+        logged = []
+        handler = logger.add(logged.append, level="ERROR")
+        try:
+            response = client.post(f"{owner.ensure_url}?n=3")
+        finally:
+            logger.remove(handler)
+
+        assert response.status_code == 200, response.get_json()
+        assert _voices(response.get_json()["variants"]) == set(voices[1:])
+        assert len(elevenlabs.requests) == 4, "makes no more than were asked for"
+        assert voices[0] in logged[0] and "voice_not_found" in logged[0]
+
+    def test_gives_up_if_every_voice_is_refused(self, client, owner, elevenlabs):
+        elevenlabs.voices.clear()
+        response = client.post(f"{owner.ensure_url}?n=3")
         assert response.status_code == 502
         assert "voice_not_found" in response.get_json()["message"]
+        assert len(elevenlabs.requests) == 1 + audio_utils.MAX_REFUSED_VOICES
+
+    def test_recordings_in_voices_we_no_longer_use_still_count_and_play(
+        self, client, owner, elevenlabs
+    ):
+        # As migration 045 left them, or as saved before we stored voice ids
+        for name in ("Brian", "Sarah", "George"):
+            owner.audio.create(
+                **{owner.kind: owner.model},
+                provider="elevenlabs",
+                audio_data=FAKE_MP3,
+                metadata={"provider": "elevenlabs", "voice_name": name},
+            )
+
+        body = client.post(f"{owner.ensure_url}?n=3").get_json()
+
+        assert (body["created"], body["total"]) == (0, 3)
+        assert elevenlabs.requests == [], "pays for nothing new"
+        assert client.get(body["variants"][0]["url"]).data == FAKE_MP3
 
     def test_an_empty_recording_is_not_saved(self, client, owner, elevenlabs):
         elevenlabs.audio = b""
