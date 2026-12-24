@@ -74,11 +74,10 @@ silence, a long recording and every language code we support. It cost about $0.4
 clip to make a long one: the repeats confuse the result. Computer voices are easier than real people,
 so listen to a real recording too.
 
-**Speech.** There are two models. Most languages use `eleven_multilingual_v2`. Greek uses
-`eleven_v4`, and so do 11 languages that the first one doesn't support. We have compared them only in
-Greek, for foreign accents, and found no consistent difference: see `docs/reference/VOICE_ACCENTS.md`.
-To compare models, generate the same few sentences with each and listen,
-in more than one language. `docs/reference/AUDIO.md`, "Checking against the real ElevenLabs", has a
+**Speech.** Two models are in use: the default, and another for Greek and 11 languages that the default
+doesn't support. We have checked foreign accents only in Greek, and found no consistent difference
+between the two: see `docs/reference/VOICE_ACCENTS.md`. To compare models, generate the same few
+sentences with each and listen, in more than one language. `docs/reference/AUDIO.md`, "Checking against the real ElevenLabs", has a
 quick check that the current model and voices still work.
 
 ## What past upgrades taught us
@@ -91,7 +90,8 @@ quick check that the current model and voices still work.
 - **Newer models take prompts more literally.** Told to `Use "\n\n" to separate paragraphs`, Sonnet 5.6
   typed a backslash and an n. Read the text, not just whether the JSON parses.
 - **Voices retire too.** Every voice we used was an ElevenLabs default voice, and that whole
-  set ends on one day, 31 December 2026. The ones we use now have no end date.
+  set ends on one day, 31 December 2026. Most of the ones we use now have no end date. Seven of
+  the Greek ones come with two years' notice instead: see `GREEK_VOICES` in `backend/config.py`.
 - **Test with the SDK version production installs.** anthropic 1.x removed `temperature`, so passing it
   failed in production while an older local version worked. That is why `requirements.txt` limits the
   versions.
