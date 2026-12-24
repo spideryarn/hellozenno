@@ -9,6 +9,7 @@ import Lemmas from './[target_language_code]/lemmas/+page.svelte';
 import Phrase from './[target_language_code]/phrase/[slug]/+page.svelte';
 import Phrases from './[target_language_code]/phrases/+page.svelte';
 import Sentences from './[target_language_code]/sentences/+page.svelte';
+import Wordform from './[target_language_code]/wordform/[wordform]/+page.svelte';
 import Wordforms from './[target_language_code]/wordforms/+page.svelte';
 
 const page = vi.hoisted(() => ({ set: (_value: object) => {} }));
@@ -57,13 +58,18 @@ function props(Page: AnyPage, code: string, word: string) {
 	const item = { ...row(code), lemma: word, canonical_form: word, translations: [] };
 	return {
 		Page,
+		params: address(code, word).params,
 		data: {
 			target_language_code: code,
 			language_name: names[code],
 			...{ lemmas: rows, wordforms: rows, sentences: rows, phrases: rows, total: 1 },
 			...{ lemmaResult: { lemma_metadata: item }, phrase: item },
+			wordformData: {
+				wordform_metadata: item,
+				lemma_metadata: { ...item, is_complete: false }
+			},
 			supabase,
-			session: null
+			session: { access_token: 'token' }
 		}
 	};
 }
@@ -72,9 +78,9 @@ function props(Page: AnyPage, code: string, word: string) {
 function open(Page: AnyPage, code: string, word: string) {
 	page.set(address(code, word));
 	const { rerender } = render(PageInLayout, props(Page, code, word));
-	return (nextCode: string, nextWord: string) => {
+	return (nextCode: string, nextWord: string, NextPage = Page) => {
 		// First the data and then the address, both before anything is drawn, as SvelteKit does
-		void rerender(props(Page, nextCode, nextWord));
+		void rerender(props(NextPage, nextCode, nextWord));
 		page.set(address(nextCode, nextWord));
 	};
 }
@@ -106,4 +112,19 @@ it.each<[string, AnyPage]>([
 	await waitFor(() =>
 		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('second')
 	);
+});
+
+it('a link from a list to a word opens it once, so asks for its details once', async () => {
+	// Never answers, so that the page does not reload
+	const fetch = vi.fn((_url: string) => new Promise<Response>(() => {}));
+	vi.stubGlobal('fetch', fetch);
+	const go = open(Wordforms, 'el', '');
+	await screen.findByText('word-el');
+	go('el', 'first', Wordform);
+	await screen.findByText('Loading complete lemma details...');
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(
+		fetch.mock.calls.filter(([url]) => url.endsWith('/lemma/el/lemma/first/metadata'))
+	).toHaveLength(1);
+	vi.unstubAllGlobals();
 });

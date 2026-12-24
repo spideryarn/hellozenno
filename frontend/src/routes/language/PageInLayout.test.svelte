@@ -3,7 +3,7 @@
   import type { Component } from 'svelte';
   import Layout from './[target_language_code]/+layout.svelte';
 
-  let { Page, data }: { Page: Component<any>; data: any } = $props();
+  let { Page, params, data }: { Page: Component<any>; params: any; data: any } = $props();
 </script>
 
-<Layout><Page {data} /></Layout>
+<Layout {params}><Page {data} /></Layout>
