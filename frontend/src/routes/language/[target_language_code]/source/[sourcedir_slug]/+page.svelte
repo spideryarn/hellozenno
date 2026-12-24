@@ -61,7 +61,7 @@
   }
   
   // Initialize tooltips when the component is mounted
-  const isHere = trackPresence();
+  const ifStillHere = trackPresence();
   onMount(() => {
     // Initialize Bootstrap tooltips
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
@@ -437,7 +437,7 @@
           alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
         }
         // Successful upload - reload the page to show newly uploaded files
-        if (isHere()) window.location.reload();
+        ifStillHere(() => window.location.reload());
       } else {
         // All files failed
         throw new Error(problems.join('\n'));
@@ -497,7 +497,7 @@
       }
       
       const data = await response.json();
-      if (isHere()) window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
+      ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
       alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
       isCreatingText = false; // Reset only on error, since on success we navigate away
@@ -529,7 +529,7 @@
       });
 
       const url = (result as any)?.url_text_tab || `/language/${target_language_code}/source/${sourcedir.slug}`;
-      if (isHere()) window.location.href = url;
+      ifStillHere(() => (window.location.href = url));
     } catch (e: any) {
       genError = e?.message || 'Failed to generate content';
     } finally {
@@ -576,7 +576,7 @@
       }
       
       const data = await response.json();
-      if (isHere()) window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
+      ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
       alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
       isDownloadingYoutube = false; // Reset only on error, since on success we navigate away
@@ -633,7 +633,7 @@
       urlToUpload = '';
       setTimeout(() => {
         isUrlModalOpen = false;
-        if (isHere()) window.location.reload();
+        ifStillHere(() => window.location.reload());
       }, 1500);
 
     } catch (error: any) {

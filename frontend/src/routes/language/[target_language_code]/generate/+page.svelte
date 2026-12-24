@@ -10,7 +10,7 @@
 
   $: ({ target_language_code: languageCode, languageName, sourcedirs, session } = data);
 
-  const isHere = trackPresence();
+  const ifStillHere = trackPresence();
   let title: string = '';
   let level: string = '';
   let selectedSourcedir: string = '';
@@ -55,7 +55,7 @@
       });
 
       const url = resp?.url_text_tab || `/language/${languageCode}/sources`;
-      if (isHere()) await goto(url);
+      await ifStillHere(() => goto(url));
     } catch (e: any) {
       errorMessage = e?.message || 'Failed to generate content';
     } finally {

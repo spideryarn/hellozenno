@@ -20,7 +20,7 @@
   // Define login URL with redirect back to current page
   $: loginUrl = getLoginUrl($page.url);
   
-  const isHere = trackPresence();
+  const ifStillHere = trackPresence();
   let currentStage = 1; // 1: Audio only, 2: Show sentence, 3: Show translation
   let isIgnoring = false; // Track if we're currently ignoring a lemma
   let ignoreError = ''; // Store any error messages during ignore operation
@@ -147,14 +147,14 @@
         
         // After a short delay, load a new flashcard
         setTimeout(() => {
-          if (isHere()) nextSentence();
+          ifStillHere(nextSentence);
         }, 500);
       } catch (error: any) {
         // Handle 401 unauthorized error
         if (error.status === 401) {
           ignoreError = 'Please login to ignore words';
           setTimeout(() => {
-            if (isHere()) window.location.href = loginUrl;
+            ifStillHere(() => (window.location.href = loginUrl));
           }, 1500);
           return;
         }

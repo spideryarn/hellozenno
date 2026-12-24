@@ -14,7 +14,7 @@
   export let lemma: string | null = null;
   export let session: Session | null = null; // Auth session
   
-  const isHere = trackPresence();
+  const ifStillHere = trackPresence();
   let isLoading = false;
   let error: string | null = null;
   let authError = false;
@@ -93,7 +93,7 @@
       if (browser && !authError) {
         if (import.meta.env.DEV) console.log('Reloading page to show fresh lemma data');
         setTimeout(() => {
-          if (isHere()) window.location.reload();
+          ifStillHere(() => window.location.reload());
         }, 500);
       }
       
