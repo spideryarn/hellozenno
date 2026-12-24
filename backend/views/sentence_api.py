@@ -200,8 +200,8 @@ def get_sentence_audio_by_language_api(target_language_code: str, sentence_id: i
     return get_sentence_audio_api(target_language_code, sentence_id)
 
 
-def _get_sentence_to_change(target_language_code: str, slug: str) -> Sentence | None:
-    """Find the sentence to delete or rename.
+def _get_requested_sentence(target_language_code: str, slug: str) -> Sentence | None:
+    """Find the sentence to delete, rename or record.
 
     Sentences from different texts can share an address, so the page also sends the `id`.
     Without one, returns None if there are several.
@@ -227,7 +227,7 @@ def _several_sentences_response():
 def delete_sentence_api(target_language_code: str, slug: str):
     """Delete a sentence."""
     try:
-        sentence = _get_sentence_to_change(target_language_code, slug)
+        sentence = _get_requested_sentence(target_language_code, slug)
         if sentence is None:
             return _several_sentences_response()
         if not may_change(sentence):
@@ -256,18 +256,26 @@ def rename_sentence_api(target_language_code: str, slug: str):
                 400,
             )
 
-        sentence = _get_sentence_to_change(target_language_code, slug)
+        sentence = _get_requested_sentence(target_language_code, slug)
         if sentence is None:
             return _several_sentences_response()
 
         if not may_change(sentence):
             return not_yours_response()
 
-        # Update the sentence text - this will trigger slug regeneration in save()
-        sentence.sentence = new_text
-        sentence.slug = slugify(new_text)  # Manually update slug
-
-        sentence.save(only=["sentence", "slug", "updated_at"])
+        with Sentence._meta.database.atomic():  # type: ignore
+            # Read again, as it may have been deleted or merged with another since
+            sentence = (
+                Sentence.select().where(Sentence.id == sentence.id).for_update().get()
+            )
+            if new_text != sentence.sentence:
+                sentence.sentence = new_text
+                sentence.slug = slugify(new_text)
+                sentence.save(only=["sentence", "slug", "updated_at"])
+                # They say the old text
+                SentenceAudio.delete().where(
+                    SentenceAudio.sentence == sentence
+                ).execute()
 
         return jsonify({"new_text": new_text, "new_slug": sentence.slug}), 200
 
@@ -290,10 +298,9 @@ def ensure_sentence_audio_api(target_language_code: str, slug: str):
         n = SENTENCE_AUDIO_SAMPLES
 
     try:
-        sentence = Sentence.get(
-            (Sentence.target_language_code == target_language_code)
-            & (Sentence.slug == slug)
-        )
+        sentence = _get_requested_sentence(
+            target_language_code, slug
+        ) or Sentence.get_by_slug(target_language_code, slug)
     except DoesNotExist:
         return jsonify({"error": "Sentence not found"}), 404
 

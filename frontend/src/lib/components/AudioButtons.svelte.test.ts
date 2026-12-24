@@ -107,6 +107,23 @@ describe.each([
     expect(play).not.toHaveBeenCalled();
   });
 
+  test.runIf(_name === 'sentence')('knows apart two sentences that share a slug', async () => {
+    let finish = () => {};
+    ensureDelay = new Promise((resolve) => (finish = resolve));
+    ensure = { status: 200, body: { variants: VARIANTS } };
+    play.mockResolvedValue(undefined);
+    const { rerender } = await press();
+    await vi.waitFor(() => expect(ensured()).toBe(true));
+    expect(requests.at(-1)).toContain('id=1');
+    await rerender({ sentenceId: 2, hasAudio: undefined });
+    finish();
+    await settle();
+    expect(play).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button'));
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    expect(requests.at(-1)).toContain('id=2');
+  });
+
   test('asks for a login only when that is the problem', async () => {
     ensure = { status: 401, body: { error: 'Unauthorized' } };
     await press();

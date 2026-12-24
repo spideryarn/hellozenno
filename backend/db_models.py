@@ -24,6 +24,7 @@ from datetime import datetime
 from functools import wraps
 from typing import Optional
 from slugify import slugify
+from uuid import uuid4
 
 from utils.db_connection import database
 from config import (
@@ -377,6 +378,7 @@ class Lemma(BaseModel):
                     "phrase": es.sentence.sentence,
                     "translation": es.sentence.translation,
                     "slug": es.sentence.slug,
+                    "sentence_id": es.sentence.id,
                 }
                 for es in self.example_sentences  # type: ignore
             ],
@@ -742,6 +744,59 @@ class Sentence(BaseModel):
             if len(self.slug) > 255:
                 self.slug = self.slug[:255]
         return super().save(*args, **kwargs)
+
+    @classmethod
+    def release_from(cls, source: "Sourcefile | Sourcedir"):
+        """Keep the sentences of a file or folder that is about to be deleted.
+
+        They then belong to no text, and those have to differ in both text and address. So one
+        that is already there takes over the recordings and links of the same sentence, and its
+        translation if it has none itself. A different sentence with the same address gets a new address.
+        """
+        field = getattr(cls, source._meta.table_name)
+        unattached = cls.sourcefile.is_null() & cls.sourcedir.is_null()
+        # Locked, or a recording saved meanwhile would go with the sentence it was made for
+        for sentence in cls.select().where(field == source).order_by(cls.id).for_update():
+            others = cls.select().where(
+                unattached, cls.target_language_code == sentence.target_language_code
+            )
+            same = others.where(cls.sentence == sentence.sentence).for_update().first()
+            if same:
+                if is_blank("translation", same.translation or ""):
+                    same.translation = sentence.translation
+                    same.save(only=["translation", "updated_at"])
+                SentenceAudio.update(sentence=same).where(
+                    SentenceAudio.sentence == sentence
+                ).execute()
+                for link, linked in (
+                    (SentenceLemma, SentenceLemma.lemma),
+                    (LemmaExampleSentence, LemmaExampleSentence.lemma),
+                    (PhraseExampleSentence, PhraseExampleSentence.phrase),
+                ):
+                    already = link.select(linked).where(link.sentence == same)
+                    link.update(sentence=same).where(
+                        link.sentence == sentence, linked.not_in(already)
+                    ).execute()
+                sentence.delete_instance()
+            elif others.where(cls.slug == sentence.slug).exists():
+                sentence.slug = f"{sentence.slug[:240]}-{uuid4().hex[:8]}"
+                sentence.save(only=["slug", "updated_at"])
+
+    @classmethod
+    def get_by_slug(cls, target_language_code: str, slug: str) -> "Sentence":
+        """The sentence that a page's address shows.
+
+        Several can share an address. This always picks the same one: one that belongs to no
+        particular text if there is one, and otherwise the oldest.
+        """
+        return (
+            cls.select()
+            .where(cls.target_language_code == target_language_code, cls.slug == slug)
+            .order_by(
+                (cls.sourcefile.is_null() & cls.sourcedir.is_null()).desc(), cls.id
+            )
+            .get()
+        )
 
     @property
     def lemma_words(self) -> list[str]:

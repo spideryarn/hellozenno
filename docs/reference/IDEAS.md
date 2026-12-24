@@ -89,6 +89,9 @@ them: see "New Tables" in `backend/docs/MIGRATIONS.md`. They don't need all of t
 Postgres can grant some columns of a table. But then a query for `*` fails, and so does one for any column that was
 left out, so check every query first. New columns would also need their own grant.
 
+Low priority, and not now: production has 24 more `idx_17…` indexes from the old SQLite import, all exact copies of
+others (see migration 052). Dropping them would make writes slightly faster.
+
 ## 7. A "Write this entry again" button
 
 Suggestion from Claude. When a word's translation or details are poor, the only way to correct them is to delete the

@@ -21,7 +21,7 @@ from config import (
     SOURCE_EXTENSIONS,
     TEXT_SOURCE_EXTENSIONS,
 )
-from db_models import Sourcedir, Sourcefile
+from db_models import Sentence, Sourcedir, Sourcefile
 from utils.lang_utils import VALID_target_language_codeS
 from utils.sourcedir_utils import (
     add_sourcefile,
@@ -129,6 +129,7 @@ def delete_sourcedir_api(target_language_code: str, sourcedir_slug: str):
                 message = "Cannot delete directory that contains files"
                 return jsonify({"error": message, "message": message}), 400
 
+            Sentence.release_from(sourcedir_entry)
             # Delete the sourcedir
             sourcedir_entry.delete_instance()
         return "", 204

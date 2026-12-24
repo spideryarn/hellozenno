@@ -170,10 +170,7 @@ def get_flashcard_sentence_data(
     language_name = get_language_name(target_language_code)
 
     try:
-        sentence = Sentence.get(
-            (Sentence.target_language_code == target_language_code)
-            & (Sentence.slug == slug)
-        )
+        sentence = Sentence.get_by_slug(target_language_code, slug)
     except DoesNotExist:
         return {"error": "Sentence not found"}
 

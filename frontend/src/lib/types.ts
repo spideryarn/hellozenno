@@ -44,6 +44,7 @@ export interface ExampleUsageEntry {
     phrase: string;
     translation: string;
     slug: string;
+    sentence_id?: number;
 }
 
 /**

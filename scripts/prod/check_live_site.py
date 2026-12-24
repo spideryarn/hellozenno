@@ -307,16 +307,15 @@ def _():
 
 @check("A sentence opens", page=True)
 def _():
-    slug, text = ask_api(
-        "/api/lang/sentence/el/sentences",
-        lambda answer: (answer[0]["slug"], "".join(answer[0]["text"].split())),
-    )
+    slug = ask_api("/api/lang/sentence/el/sentences", lambda answer: answer[0]["slug"])
     path = f"/language/el/sentence/{slug}"
 
-    def has_the_sentence(answer):
-        return "".join(answer["sentence"]["sentence"].split()) == text
+    def the_sentence(answer):
+        return "".join(answer["sentence"]["sentence"].split())
 
-    with needs_api({f"/api/lang/sentence/el/{slug}": has_the_sentence}):
+    # Not the list's text, as several sentences can share an address, which shows only one of them
+    text = ask_api(f"/api/lang/sentence/el/{slug}", the_sentence)
+    with needs_api({f"/api/lang/sentence/el/{slug}": the_sentence}):
         status, _, content = fetch(f"{SITE}{path}?{fresh}")
         expect(status == 200, f"{path}: status {status}")
         expect(text in Page(content).text, f"{path}: the sentence is not on it")
