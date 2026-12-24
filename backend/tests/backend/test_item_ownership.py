@@ -655,6 +655,21 @@ def test_filling_in_the_same_entry_at_once(fixture_for_testing_db):
     assert (saved["etymology"], saved["usage_notes"]) == ("first", "second")
 
 
+def is_locked(folder):
+    """Whether another connection would have to wait to add a file to this folder."""
+    connection = psycopg2.connect(DATABASE_URL.get_secret_value())
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT 1 FROM sourcedir WHERE id = %s FOR UPDATE NOWAIT", (folder.id,)
+            )
+    except psycopg2.errors.LockNotAvailable:
+        return True
+    finally:
+        connection.close()
+    return False
+
+
 def somebody_is_waiting():
     """Whether another connection is held up by a lock within a few seconds."""
     connection = psycopg2.connect(DATABASE_URL.get_secret_value())
@@ -821,6 +836,111 @@ def test_only_a_deadlock_is_tried_again_and_only_twice(
         Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Ένα"))
     assert len(attempts) == tries
     assert row(lemma) == before
+
+
+def test_a_learn_sentence_survives_a_deadlock(items, monkeypatch):
+    create_or_fill = Sentence.create_or_fill
+    attempts = []
+
+    def stopped_once(**kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise OperationalError(DeadlockDetected(), "stopped")
+        return create_or_fill(**kwargs)
+
+    monkeypatch.setattr(Sentence, "create_or_fill", stopped_once)
+    sentence, _ = generate_sentence("el", "Άλφα", "Alpha", [items["lemma"].lemma])
+    assert sentence.lemma_words == [items["lemma"].lemma]
+    assert Sentence.select().where(Sentence.sentence == "Άλφα").count() == 1
+
+
+@pytest.mark.parametrize("new_text", ["Γεια σου", "Γεια σου!"])
+def test_a_sentence_cannot_be_renamed_to_an_existing_one(
+    client, items, sign_in, new_text
+):
+    sign_in(is_admin=True)
+    Sentence.create(target_language_code="el", sentence="Γεια σου", translation="Hi")
+    before = row(items["sentence"])
+    response = client.put(
+        f"/api/lang/sentence/el/{items['sentence'].slug}/rename",
+        json={"new_text": new_text},
+    )
+    assert response.status_code == 409
+    assert "already" in response.get_json()["error"]
+    assert row(items["sentence"]) == before
+
+
+@pytest.mark.parametrize("action", ["rename", "move"])
+def test_a_file_cannot_take_the_address_of_another(client, items, sign_in, action):
+    sign_in(is_admin=True)
+    file, folder = items["sourcefile"], items["sourcedir"]
+    target = folder if action == "rename" else items["empty_dir"]
+    Sourcefile.update(filename="ciao.txt", slug="ciao-txt").where(
+        Sourcefile.id == file.id
+    ).execute()
+    taken = "other.txt" if action == "rename" else "ciao!.txt"
+    create_test_sourcefile(Sourcefile._meta.database, target, filename=taken)
+    before = row(file)
+    url = f"/api/lang/sourcefile/el/{folder.slug}/ciao-txt"
+    if action == "rename":
+        response = client.put(f"{url}/rename", json={"new_name": "other!.txt"})
+    else:
+        response = client.put(
+            f"{url}/move", json={"new_sourcedir_slug": target.slug}
+        )
+    assert response.status_code == 409
+    assert row(file) == before
+
+
+def test_the_folder_is_locked_while_a_file_is_renamed(
+    client, items, sign_in, monkeypatch
+):
+    sign_in(is_admin=True)
+    save, blocked = Sourcefile.save, []
+
+    def check_and_save(*args, **kwargs):
+        blocked.append(is_locked(items["sourcedir"]))
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(Sourcefile, "save", check_and_save)
+    response = call(client, sourcefile_api.rename_sourcefile_api, items)
+    assert response.status_code == 200
+    assert blocked == [True]
+
+
+def test_a_generated_file_gets_a_free_address(client, items, sign_in, monkeypatch):
+    """The name is chosen while its folder is locked, or the paid text could be lost."""
+    sign_in()
+    folder, generate = items["empty_dir"], sourcefile_api.gen_sf
+    create_test_sourcefile(Sourcefile._meta.database, folder, filename="Ciao!.txt")
+    monkeypatch.setattr(generate, "get_or_create_ai_sourcedir", lambda *args: folder)
+    monkeypatch.setattr(generate, "generate_content", lambda **kwargs: ("Γεια", []))
+    create, blocked = sourcefile_api._create_text_sourcefile, []
+
+    def check_and_create(**kwargs):
+        blocked.append(is_locked(folder))
+        return create(**kwargs)
+
+    monkeypatch.setattr(sourcefile_api, "_create_text_sourcefile", check_and_create)
+    response = client.post(
+        "/api/lang/sourcefile/el/generate",
+        json={"title": "Ciao", "language_level": "B1", "sourcedir_path": folder.path},
+    )
+    assert response.status_code == 200, response.data
+    assert blocked == [True]
+    generated = Sourcefile.get(Sourcefile.text_target == "Γεια")
+    assert generated.filename.startswith("Ciao [")
+
+
+def test_a_file_can_be_renamed_to_a_name_with_its_own_address(client, items, sign_in):
+    sign_in(is_admin=True)
+    Sourcefile.update(filename="ciao.txt", slug="ciao-txt").execute()
+    response = client.put(
+        f"/api/lang/sourcefile/el/{items['sourcedir'].slug}/ciao-txt/rename",
+        json={"new_name": "ciao!.txt"},
+    )
+    assert response.status_code == 200
+    assert row(items["sourcefile"])["filename"] == "ciao!.txt"
 
 
 @pytest.mark.parametrize("batch", ["process_individual", "learn"])

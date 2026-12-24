@@ -11,6 +11,7 @@ from db_models import (
     Profile,
     UserLemma,
     SentenceAudio,
+    retry_after_deadlock,
 )
 from utils.lang_utils import get_language_name
 from utils.vocab_llm_utils import (
@@ -23,6 +24,7 @@ from utils.prompt_utils import get_prompt_template_path
 from utils.word_utils import normalize_text, prefilter_text, sql_prefilter_text
 
 
+@retry_after_deadlock  # Or a sentence that we paid for would be lost
 def generate_sentence(
     target_language_code: str,
     sentence: str,

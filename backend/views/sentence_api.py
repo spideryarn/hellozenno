@@ -8,7 +8,7 @@ These endpoints follow the standard pattern:
 from flask import Blueprint, jsonify, request, send_file
 import io
 import logging
-from peewee import DoesNotExist
+from peewee import DoesNotExist, IntegrityError
 from slugify import slugify
 
 from db_models import Sentence, SentenceAudio
@@ -267,7 +267,13 @@ def rename_sentence_api(target_language_code: str, slug: str):
         sentence.sentence = new_text
         sentence.slug = slugify(new_text)  # Manually update slug
 
-        sentence.save(only=["sentence", "slug", "updated_at"])
+        try:
+            sentence.save(only=["sentence", "slug", "updated_at"])
+        except IntegrityError:
+            return (
+                jsonify({"error": "There is already a sentence like this one"}),
+                409,
+            )
 
         return jsonify({"new_text": new_text, "new_slug": sentence.slug}), 200
 

@@ -1,5 +1,6 @@
 from flask import abort, redirect, url_for
 from peewee import DoesNotExist, fn
+from slugify import slugify
 from config import (
     SOURCE_EXTENSIONS,
 )
@@ -43,6 +44,20 @@ def add_sourcefile(sourcedir: Sourcedir, **values) -> Sourcefile:
     """Create a file in a folder that is still there, and still in the same language."""
     with Sourcedir._meta.database.atomic():  # type: ignore
         return Sourcefile.create(sourcedir=lock_sourcedir(sourcedir), **values)
+
+
+def name_is_taken(sourcedir: Sourcedir, filename: str, sourcefile=None) -> bool:
+    """Whether a file in this folder, other than `sourcefile`, has this name or its address.
+
+    Lock the folder first, so that the answer stays true until the name is used.
+    """
+    query = Sourcefile.select().where(
+        Sourcefile.sourcedir == sourcedir,
+        (Sourcefile.filename == filename) | (Sourcefile.slug == slugify(filename)),
+    )
+    if sourcefile is not None:
+        query = query.where(Sourcefile.id != sourcefile.id)
+    return query.exists()
 
 
 def _navigate_sourcefile(
