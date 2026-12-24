@@ -1,14 +1,17 @@
 """Every route in the real app needs a login, unless it is listed in PUBLIC_ENDPOINTS.
 
-A public route must not write to the database or start paid work for a signed-out reader.
+A public route must not write to the database or start paid work for a signed-out reader. Only
+admins get other people's email addresses or profiles.
 """
 
 import sys
 from contextlib import contextmanager
+from datetime import datetime
+from uuid import uuid4
 
 import pytest
 
-from db_models import LemmaAudio, Sentence
+from db_models import AuthUser, LemmaAudio, Profile, Sentence
 from tests.fixtures_for_tests import (
     SAMPLE_LEMMA_DATA,
     TEST_TARGET_LANGUAGE_CODE,
@@ -105,7 +108,7 @@ PAID_FUNCTIONS = (
 
 
 @pytest.fixture
-def signed_out_app(monkeypatch, fixture_for_testing_db):
+def real_app(monkeypatch, fixture_for_testing_db):
     """The app as api/index.py builds it, with the real login check."""
     # Importing it would otherwise redirect the logs of later tests, and rewrite the frontend's
     # generated files
@@ -168,14 +171,14 @@ def routes(app):
     ]
 
 
-def test_routes_need_a_login_unless_listed_as_public(signed_out_app):
-    client = signed_out_app.test_client()
+def test_routes_need_a_login_unless_listed_as_public(real_app):
+    client = real_app.test_client()
     open_routes = []
-    for rule, method in routes(signed_out_app):
+    for rule, method in routes(real_app):
         if method == "GET" and rule.endpoint in PUBLIC_ENDPOINTS:
             continue
-        with signed_out_app.test_request_context():
-            url = signed_out_app.url_for(
+        with real_app.test_request_context():
+            url = real_app.url_for(
                 rule.endpoint, _method=method, **{arg: 1 for arg in rule.arguments}
             )
         status = client.open(url, method=method).status_code
@@ -184,14 +187,14 @@ def test_routes_need_a_login_unless_listed_as_public(signed_out_app):
     assert not open_routes, "\n".join(open_routes)
 
 
-def test_public_list_has_no_leftovers(signed_out_app):
+def test_public_list_has_no_leftovers(real_app):
     assert PUBLIC_ENDPOINTS <= {
-        rule.endpoint for rule, method in routes(signed_out_app) if method == "GET"
+        rule.endpoint for rule, method in routes(real_app) if method == "GET"
     }
 
 
 def test_public_routes_do_not_write_or_spend(
-    signed_out_app, side_effects, fixture_for_testing_db
+    real_app, side_effects, fixture_for_testing_db
 ):
     db = fixture_for_testing_db
     data = create_complete_test_data(db)
@@ -230,17 +233,17 @@ def test_public_routes_do_not_write_or_spend(
     }
     missing = {**to_generate, "lemma": "missing"}
 
-    client = signed_out_app.test_client()
+    client = real_app.test_client()
     problems = []
-    for rule, method in routes(signed_out_app):
+    for rule, method in routes(real_app):
         if method != "GET" or rule.endpoint not in PUBLIC_ENDPOINTS:
             continue
         for values in (existing, to_generate, missing):
             shown = phrase if "phrase" in rule.endpoint else values["sentence"]
             values = {**values, "slug": shown.slug, "sentence_id": values["sentence"].id}
             args = {arg: values[arg] for arg in rule.arguments}
-            with signed_out_app.test_request_context():
-                url = signed_out_app.url_for(rule.endpoint, **args)
+            with real_app.test_request_context():
+                url = real_app.url_for(rule.endpoint, **args)
             with side_effects() as seen:
                 status = client.get(url).status_code
             problems += [f"{rule.endpoint}: {effect}" for effect in seen]
@@ -249,3 +252,82 @@ def test_public_routes_do_not_write_or_spend(
                 if status != 200:
                     problems.append(f"{rule.endpoint} gave {status}")
     assert not problems, "\n".join(problems)
+
+
+ME = "00000000-0000-0000-0000-000000000000"
+SOMEONE_ELSE = str(uuid4())
+THEIR_EMAIL = "someone.else@example.com"
+THEIR_LANGUAGE = "their-language"
+
+
+@pytest.fixture
+def someone_else(fixture_for_testing_db):
+    AuthUser.insert(id=SOMEONE_ELSE, email=THEIR_EMAIL).execute()
+    yield
+    AuthUser.delete().where(AuthUser.id == SOMEONE_ELSE).execute()
+
+
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_only_admins_get_other_peoples_details(
+    real_app, someone_else, side_effects, monkeypatch, fixture_for_testing_db, is_admin
+):
+    db = fixture_for_testing_db
+    Profile.create(user_id=SOMEONE_ELSE, target_language_code=THEIR_LANGUAGE)
+    Profile.create(user_id=ME, admin_granted_at=datetime.now() if is_admin else None)
+    monkeypatch.setattr(
+        auth_utils, "get_current_user", lambda: {"id": ME, "email": "test@example.com"}
+    )
+    data = create_complete_test_data(db)
+    phrase, wordform = data["phrase"].phrase, data["wordform"].wordform
+    sourcedir = data["sourcedirs"]["with_files"]
+    for item in (
+        sourcedir,
+        data["sourcefile"],
+        data["lemma"],
+        data["sentence"],
+        phrase,
+        wordform,
+    ):
+        type(item).update(created_by=SOMEONE_ELSE).where(type(item).id == item.id).execute()
+    # A new kind of argument has to be added here. Use the other person's where it's about a user.
+    values = {
+        "target_language_code": TEST_TARGET_LANGUAGE_CODE,
+        "sourcedir_slug": sourcedir.slug,
+        "sourcefile_slug": data["sourcefile"].slug,
+        "lemma": data["lemma"].lemma,
+        "wordform": wordform.wordform,
+        "word": wordform.wordform,
+        "phrase": phrase.canonical_form,
+        "sentence_id": data["sentence"].id,
+        "filename": "img/favicon.ico",
+        "user_id": SOMEONE_ELSE,
+    }
+
+    client = real_app.test_client()
+    # Signed in as intended, so the requests below get past the login
+    assert client.get("/api/profile/current").status_code == 200
+    users = client.get("/api/admin/users")
+    assert users.status_code == (200 if is_admin else 403)
+
+    shown_by = set()
+    # Deleting comes last, so that everything else has something to show
+    for rule, method in sorted(
+        routes(real_app), key=lambda r: (r[1] == "DELETE", "delete" in r[0].endpoint)
+    ):
+        slug = (phrase if "phrase" in rule.endpoint else data["sentence"]).slug
+        args = {arg: {**values, "slug": slug}[arg] for arg in rule.arguments}
+        with real_app.test_request_context():
+            url = real_app.url_for(rule.endpoint, _method=method, **args)
+        with side_effects():
+            body = client.open(
+                url,
+                method=method,
+                query_string={"user_id": SOMEONE_ELSE},
+                json=None if method == "GET" else {},
+            ).data
+        if THEIR_EMAIL.encode() in body or THEIR_LANGUAGE.encode() in body:
+            shown_by.add(rule.endpoint)
+    # The admin run shows that the test would notice either of them
+    if is_admin:
+        assert THEIR_EMAIL.encode() in users.data and THEIR_LANGUAGE.encode() in users.data
+    assert shown_by == ({"admin_api.list_users"} if is_admin else set())
