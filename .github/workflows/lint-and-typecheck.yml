@@ -89,7 +89,7 @@ jobs:
       - name: Unit and component tests
         run: npm run test:unit -- --run
 
-      # ENFORCING. The same build Vercel runs.
+      # ENFORCING. The same build Vercel runs. It ends by opening pages from the result, as Vercel would.
       - name: Production build
         run: npm run build
 

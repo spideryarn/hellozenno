@@ -46,6 +46,7 @@ from views.phrase_api import phrase_api_bp
 from views.sourcedir_api import sourcedir_api_bp
 from views.sourcefile_api import sourcefile_api_bp
 from views.sentence_api import sentence_api_bp
+from views.flashcard_api import flashcard_api_bp
 from views.learn_api import learn_api_bp
 from views.sourcefile_api_processing import sourcefile_processing_api_bp
 from tests.mocks.audio_mocks import FakeElevenLabs
@@ -204,6 +205,7 @@ def client(fixture_for_testing_db):
     app.register_blueprint(sourcefile_api_bp)
     app.register_blueprint(sentence_api_bp)
     app.register_blueprint(learn_api_bp)
+    app.register_blueprint(flashcard_api_bp)
     app.register_blueprint(sourcefile_processing_api_bp)
 
     # Register custom context processors for testing

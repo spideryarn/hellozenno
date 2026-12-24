@@ -29,7 +29,7 @@ from utils.exceptions import (
     SpeechGenerationError,
     UserInputError,
 )
-from utils.error_utils import safe_error_message
+from utils.error_utils import generation_error_message, safe_error_message
 from utils.cache_utils import (
     cache_publicly,
     S_MAXAGE_LONG,
@@ -415,7 +415,7 @@ def complete_lemma_metadata_api(target_language_code: str, lemma: str):
 
     except Exception as e:
         response = jsonify(
-            {"error": "Failed to complete lemma metadata", "description": safe_error_message(e, "complete lemma metadata")}
+            {"error": "Failed to complete lemma metadata", "reason": generation_error_message(e, "complete lemma metadata")}
         )
         response.status_code = 500
         return response

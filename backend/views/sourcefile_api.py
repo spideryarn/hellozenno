@@ -62,7 +62,7 @@ from utils.url_registry import endpoint_for
 from utils.lang_utils import validate_language_level
 import utils.generate_sourcefiles as gen_sf
 from views.sourcefile_views import inspect_sourcefile_text_vw
-from utils.error_utils import safe_error_message
+from utils.error_utils import generation_error_message, safe_error_message
 from utils.cache_utils import cache_publicly
 from utils.exceptions import SpeechGenerationError, UserInputError
 from utils.url_utils import fetch_public_url, SSRFValidationError
@@ -341,26 +341,21 @@ def _process_individual_lemma(lemma: str, target_language_code: str):
     # Add jitter delay between 0 and 2 seconds
     time.sleep(random.uniform(0, 2))
 
-    try:
-        _ = load_or_generate_lemma_metadata(
-            lemma, target_language_code, generate_if_incomplete=True
-        )
+    _ = load_or_generate_lemma_metadata(
+        lemma, target_language_code, generate_if_incomplete=True
+    )
 
-        # Get example sentences
-        sentences = (
-            Sentence.select()
-            .join(SentenceLemma)
-            .join(Lemma)
-            .where(Lemma.lemma == lemma)
-        )
+    # Get example sentences
+    sentences = (
+        Sentence.select()
+        .join(SentenceLemma)
+        .join(Lemma)
+        .where(Lemma.lemma == lemma)
+    )
 
-        # Generate audio for each sentence
-        for sentence in sentences:
-            ensure_sentence_audio_variants(sentence)
-
-    except Exception as e:
-        print(f"Error processing lemma {lemma}: {str(e)}")
-        raise
+    # Generate audio for each sentence
+    for sentence in sentences:
+        ensure_sentence_audio_variants(sentence)
 
 
 @sourcefile_api_bp.route(
@@ -380,26 +375,24 @@ def process_individual_words_api(target_language_code, sourcedir_slug, sourcefil
         wordforms = [sw.wordform for sw in sourcefile_entry.wordform_entries]  # type: ignore
 
         # Get unique lemmas through the lemma_entry relationship
-        unique_lemmas = {wf.lemma_entry.lemma for wf in wordforms}
+        unique_lemmas = {wf.lemma_entry.lemma for wf in wordforms if wf.lemma_entry}
 
-        # Track processed and failed lemmas
-        processed_lemmas = []
-        failed_lemmas = []
+        processed = []
+        failed = []
 
         # Process lemmas serially with a standard for loop
         for lemma in unique_lemmas:
             try:
                 _process_individual_lemma(lemma, target_language_code)
-                processed_lemmas.append(lemma)
+                processed.append(lemma)
             except Exception as e:
-                failed_lemmas.append({"lemma": lemma, "error": str(e)})
-                print(f"Failed to process lemma {lemma}: {str(e)}")
-                # Continue processing other lemmas even if one fails
+                # Carry on: one word failing shouldn't cost the reader the others
+                reason = generation_error_message(e, f"process lemma {lemma}")
+                failed.append({"lemma": lemma, "reason": reason})
 
-        print(f"Done processing sourcefile {sourcefile_slug}")
-
-        # Return information about what was processed
-        return "", 204
+        return jsonify(
+            {"success": not failed, "processed": processed, "failed": failed}
+        )
     except Exception as e:
         response = jsonify({"success": False, "error": safe_error_message(e, "process individual words")})
         response.status_code = 500
@@ -979,7 +972,9 @@ def generate_sourcefile_audio_api(
         if sourcefile_entry.has_audio and not may_change(sourcefile_entry):
             return not_yours_response()
 
-        audio_data = ensure_audio_data(str(sourcefile_entry.text_target))
+        audio_data = ensure_audio_data(
+            str(sourcefile_entry.text_target), target_language_code
+        )
         # Only the audio, or it would undo a rename made while we were waiting for it
         update = Sourcefile.update(
             audio_data=audio_data, updated_at=datetime.now()

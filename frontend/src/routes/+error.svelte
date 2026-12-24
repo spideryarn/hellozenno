@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { get_language_name } from '$lib/utils';
+  import { getLoginUrl } from '$lib/navigation';
   import { dev } from '$app/environment';
   import { SITE_NAME, CONTACT_EMAIL } from '$lib/config';
   import MultilingualApology from '$lib/components/MultilingualApology.svelte';
@@ -31,7 +32,6 @@
     message: string;
     icon: string;
     actionText?: string;
-    actionUrl?: string;
     actionIcon?: string;
     class: string;
     headerClass: string;
@@ -41,7 +41,6 @@
       message: 'Login required to access this content',
       icon: 'ph-lock-key',
       actionText: 'Login or Sign Up',
-      actionUrl: `/auth?next=${encodeURIComponent(page.url.pathname)}`,
       actionIcon: 'ph-sign-in',
       class: 'border-warning',
       headerClass: 'bg-warning text-dark'
@@ -75,7 +74,6 @@
     message: string;
     icon: string;
     actionText?: string;
-    actionUrl?: string;
     actionIcon?: string;
     class: string;
     headerClass: string;
@@ -156,9 +154,9 @@ ${err?.stack ? '\nStack Trace:\n' + err.stack : ''}
           
           <p>You might also want to:</p>
           <ul class="list-unstyled">
-            {#if currentError.actionText && currentError.actionUrl}
+            {#if currentError.actionText}
               <li class="mb-2">
-                <a href={currentError.actionUrl} class="btn btn-warning">
+                <a href={getLoginUrl(page.url)} class="btn btn-warning">
                   <i class={`${currentError.actionIcon} me-2`}></i>{currentError.actionText}
                 </a>
               </li>

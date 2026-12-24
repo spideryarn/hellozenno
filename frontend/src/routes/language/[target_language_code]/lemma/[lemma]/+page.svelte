@@ -2,6 +2,7 @@
   import type { PageData } from './$types';  
   import { Card, LemmaCard, MetadataCard, LemmaContent, Breadcrumbs } from '$lib';
   import LemmaAudioButton from '$lib/components/LemmaAudioButton.svelte';
+  import { getLoginUrl } from '$lib/navigation';
   import type { BreadcrumbItem } from '$lib';
   import { apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
@@ -27,7 +28,7 @@
   const metadata = lemmaResult?.metadata;
 
   // Define login URL with redirect back to current page
-  $: loginUrl = `/auth?next=${encodeURIComponent($page.url.pathname + $page.url.search)}`;
+  $: loginUrl = getLoginUrl($page.url);
 
   // Breadcrumb items - reactive to handle data changes during navigation
   $: breadcrumbItems = [

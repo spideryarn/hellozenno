@@ -281,7 +281,7 @@ def test_a_recording_added_meanwhile_is_kept(client, items, sign_in, monkeypatch
     set_creator(sourcefile, SOMEONE_ELSE)
     Sourcefile.update(audio_data=None).execute()
 
-    def slow_recording(text):
+    def slow_recording(*args):
         Sourcefile.update(audio_data=b"theirs").execute()
         return b"mine"
 

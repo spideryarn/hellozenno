@@ -9,15 +9,18 @@ cd "$(dirname "$0")/../.."
 # Source common variables and functions
 source scripts/utils/common.sh
 
-# --skip-paid-check is for an urgent fix while one of the AI services is down
+# --skip-paid-check is for an urgent fix while one of the AI services is down.
+# --frontend-only leaves the API and the database as they are.
 PREVIEW=false
 SKIP_PAID_CHECK=false
+FRONTEND_ONLY=false
 for arg in "$@"; do
     case "$arg" in
         --preview) PREVIEW=true ;;
         --skip-paid-check) SKIP_PAID_CHECK=true ;;
+        --frontend-only) FRONTEND_ONLY=true ;;
         *)
-            echo_error "Unknown argument: $arg (expected --preview and/or --skip-paid-check)"
+            echo_error "Unknown argument: $arg (expected --preview, --skip-paid-check or --frontend-only)"
             exit 1
             ;;
     esac
@@ -46,6 +49,16 @@ fi
 if ! vercel whoami &> /dev/null; then
     echo_error "Not logged in to Vercel. Please run 'vercel login' first."
     exit 1
+fi
+
+if [[ "$FRONTEND_ONLY" == "true" ]]; then
+    if [[ "$PREVIEW" == "true" ]]; then
+        ./scripts/prod/deploy_frontend.sh --preview
+    else
+        ./scripts/prod/check_health.sh
+        ./scripts/prod/deploy_frontend.sh
+    fi
+    exit 0
 fi
 
 # Check the AI services work with production's keys, while nothing has changed yet

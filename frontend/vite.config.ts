@@ -2,8 +2,14 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
 	plugins: [sveltekit()],
+	ssr: {
+		// sanitize-html loads htmlparser2, an ES module, with require(). Node allows that, but Vercel
+		// gives a 500, so build it in, with those of its packages that can't then be imported as they
+		// are. check-server-build.js checks this. The dev server can't load them this way
+		noExternal: command === 'build' ? ['sanitize-html', 'htmlparser2', 'is-plain-object'] : []
+	},
 	server: {
 		proxy: {
 			'/api': {
@@ -37,4 +43,4 @@ export default defineConfig({
 			}
 		]
 	}
-});
+}));

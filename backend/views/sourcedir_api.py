@@ -6,11 +6,14 @@ These endpoints follow the standard pattern:
 """
 
 import datetime
-from flask import Blueprint, flash, jsonify, request, url_for
+from pathlib import Path
+
+from flask import Blueprint, jsonify, request, url_for
 from peewee import DoesNotExist
 from slugify import slugify
 
 from config import (
+    AUDIO_SOURCE_EXTENSIONS,
     MAX_AUDIO_SIZE_UPLOAD_ALLOWED,
     MAX_IMAGE_SIZE_UPLOAD_ALLOWED,
     MAX_TEXT_SIZE_UPLOAD_ALLOWED,
@@ -295,14 +298,16 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
 
         uploaded_count = 0
         skipped_count = 0
+        errors = []  # why each refused file was refused, in words for the reader
         for file in files:
             if file.filename == "" or not file.filename:
                 continue
 
             # Validate file
             if not allowed_file(file.filename):
-                flash(
-                    f'Invalid file type for {file.filename}. Supported formats: {", ".join(SOURCE_EXTENSIONS)}'
+                errors.append(
+                    f"We can't read {file.filename}. "
+                    f"Supported formats: {', '.join(sorted(SOURCE_EXTENSIONS))}"
                 )
                 continue
 
@@ -310,16 +315,17 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
             file_content = file.read()
 
             # Check file size against upload limit
-            if file.filename.endswith(".mp3"):
+            ext = Path(file.filename).suffix.lower()
+            if ext in AUDIO_SOURCE_EXTENSIONS:
                 size_limit = MAX_AUDIO_SIZE_UPLOAD_ALLOWED
-            elif any(file.filename.endswith(ext) for ext in TEXT_SOURCE_EXTENSIONS):
+            elif ext in TEXT_SOURCE_EXTENSIONS:
                 size_limit = MAX_TEXT_SIZE_UPLOAD_ALLOWED
             else:
                 size_limit = MAX_IMAGE_SIZE_UPLOAD_ALLOWED
 
             if len(file_content) > size_limit:
-                flash(
-                    f"File {file.filename} too large (max {size_limit // (1024*1024)}MB)"
+                errors.append(
+                    f"{file.filename} is too big (at most {size_limit // (1024*1024)}MB)"
                 )
                 continue
 
@@ -356,12 +362,12 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
                 if "description" in metadata and metadata["description"] is not None:
                     description = metadata["description"]
 
-                if filename.endswith(".mp3"):
+                if ext in AUDIO_SOURCE_EXTENSIONS:
                     sourcefile_type = "audio"
                     image_data = None
                     audio_data = file_content
                     text_target = ""  # Will be populated during processing
-                elif any(filename.endswith(ext) for ext in TEXT_SOURCE_EXTENSIONS):
+                elif ext in TEXT_SOURCE_EXTENSIONS:
                     sourcefile_type = "text"
                     image_data = None
                     audio_data = None
@@ -389,12 +395,14 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
 
             except ValueError as e:
                 print(f"Upload validation error: {str(e)}")
+                errors.append(f"{file.filename} couldn't be read")
                 continue
 
         # Return JSON response with appropriate status code
         response_data = {
             "uploaded_count": uploaded_count,
             "skipped_count": skipped_count,
+            "errors": errors,
         }
 
         # Use HTTP 200 if files were uploaded, 204 if only skipped files,
@@ -404,7 +412,8 @@ def upload_sourcedir_new_sourcefile_api(target_language_code: str, sourcedir_slu
         elif skipped_count > 0:
             return jsonify(response_data), 200
         else:
-            return jsonify({"error": "No valid files were uploaded"}), 400
+            error = ". ".join(errors) or "No valid files were uploaded"
+            return jsonify({"error": error}), 400
 
     except DoesNotExist:
         return jsonify({"error": "Source directory not found"}), 404

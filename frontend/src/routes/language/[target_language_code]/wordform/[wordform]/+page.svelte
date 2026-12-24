@@ -3,6 +3,7 @@
   import { Card, MetadataCard, LemmaDetails, Breadcrumbs } from '$lib';
   import type { BreadcrumbItem } from '$lib';
   import { apiFetch } from '$lib/api'; // Import apiFetch
+  import { getLoginUrl } from '$lib/navigation';
   import { RouteName } from '$lib/generated/routes';
   import { SITE_NAME } from '$lib/config';
   import { truncate, generateMetaDescription } from '$lib/utils';
@@ -121,7 +122,7 @@
           <h4 class="alert-heading mb-1">Authentication Required</h4>
           <p class="mb-0">
             We haven't processed the wordform "<span class="fw-bold">{wordformData.wordform}</span>" yet.
-            Please <a href="/auth?next={$page.url.pathname}" class="alert-link">log in or sign up</a> to generate its details.
+            Please <a href={getLoginUrl($page.url)} class="alert-link">log in or sign up</a> to generate its details.
           </p>
         </div>
       </div>

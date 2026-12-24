@@ -8,14 +8,10 @@ from db_models import Wordform
 from tests.mocks import mock_quick_search_for_wordform
 from tests.fixtures_for_tests import (
     TEST_TARGET_LANGUAGE_CODE,
-    TEST_LANGUAGE_NAME,
     create_test_lemma,
     create_test_wordform,
 )
 from tests.backend.utils_for_testing import build_url_with_query
-from views.languages_views import languages_list_vw
-from views.lemma_views import get_lemma_metadata_vw
-from views.sourcedir_views import sourcedirs_for_language_vw
 from views.wordform_views import (
     wordforms_list_vw,
     get_wordform_metadata_vw,
@@ -101,71 +97,6 @@ def test_get_new_wordform(mock_search, client):
         Wordform.target_language_code == TEST_TARGET_LANGUAGE_CODE,
     )
     assert wordform is not None
-
-
-@pytest.mark.skip("Template needs to be updated for new URL patterns")
-def test_wordform_template_rendering(client, fixture_for_testing_db):
-    """Test that the wordform template renders correctly with all navigation elements."""
-    # Create test data
-    lemma = create_test_lemma(fixture_for_testing_db)
-    wordform = create_test_wordform(fixture_for_testing_db, lemma)
-
-    # Create test context
-    with client.application.test_request_context():
-        # Render the template
-        template = client.application.jinja_env.get_template("wordform.jinja")
-        html = template.render(
-            wordform_metadata={
-                "wordform": str(wordform.wordform),
-                "translations": wordform.translations,
-                "part_of_speech": wordform.part_of_speech,
-                "inflection_type": wordform.inflection_type,
-                "lemma": str(lemma.lemma),
-                "possible_misspellings": None,
-            },
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            target_language_name=TEST_LANGUAGE_NAME,
-            dict_html="<div>Test dictionary entry</div>",
-        )
-
-        # Check that all navigation links are present
-        assert (
-            build_url_with_query(
-                client,
-                languages_list_vw,
-            )
-            in html
-        )
-        assert (
-            build_url_with_query(
-                client,
-                sourcedirs_for_language_vw,
-                target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            )
-            in html
-        )
-        url = build_url_with_query(
-            client,
-            wordforms_list_vw,
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        )
-        assert f'href="{url}"' in html
-        assert (
-            build_url_with_query(
-                client,
-                get_lemma_metadata_vw,
-                target_language_code=TEST_TARGET_LANGUAGE_CODE,
-                lemma=str(lemma.lemma),
-            )
-            in html
-        )
-
-        # Check that metadata is rendered correctly
-        assert str(wordform.wordform) in html
-        assert wordform.translations[0] in html
-        assert wordform.part_of_speech in html
-        assert wordform.inflection_type in html
-        assert str(lemma.lemma) in html
 
 
 def test_delete_wordform(as_admin, client, fixture_for_testing_db):

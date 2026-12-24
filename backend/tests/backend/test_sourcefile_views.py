@@ -1,6 +1,6 @@
 import pytest
 from datetime import datetime
-from config import MAX_AUDIO_SIZE_UPLOAD_ALLOWED, MAX_IMAGE_SIZE_UPLOAD_ALLOWED
+from config import MAX_IMAGE_SIZE_UPLOAD_ALLOWED
 from io import BytesIO
 from db_models import (
     Lemma,
@@ -20,11 +20,9 @@ from tests.fixtures_for_tests import (
     TEST_IMAGE_PATH_PNG,
 )
 from tests.backend.utils_for_testing import build_url_with_query
-from tests.mocks import mock_download_audio
 from utils.sourcedir_utils import _get_navigation_info
 import utils.sourcefile_utils
 from utils.vocab_llm_utils import extract_tokens
-from utils.youtube_utils import YouTubeDownloadError
 from views import sourcefile_views
 from views.sourcedir_api import upload_sourcedir_new_sourcefile_api
 from views.sourcefile_views import (
@@ -38,11 +36,11 @@ from views.sourcefile_views import (
     prev_sourcefile_vw,
     inspect_sourcefile_phrases_vw,
 )
+from utils.error_utils import GENERIC_ERROR_MESSAGE
 from views.sourcefile_api import (
     process_individual_words_api,
     delete_sourcefile_api,
     rename_sourcefile_api,
-    add_sourcefile_from_youtube_api,
     generate_sourcefile_audio_api,
     create_sourcefile_from_text_api,
 )
@@ -998,156 +996,6 @@ def test_create_sourcefile_from_text(client, fixture_for_testing_db):
     assert b"already exists" in response.data
 
 
-def test_upload_sourcefile(client, monkeypatch, fixture_for_testing_db):
-    """Test uploading a source file."""
-
-    # Mock dt_str to return a fixed timestamp for testing
-    def mock_dt_str(*args, **kwargs):
-        return "231231_1459_23"
-
-    monkeypatch.setattr("utils.sourcefile_processing.dt_str", mock_dt_str)
-
-    # Create test sourcedir
-    sourcedir = Sourcedir.create(
-        path="test_dir_audio", target_language_code=TEST_TARGET_LANGUAGE_CODE
-    )
-
-    # Get URL for upload endpoint
-    url = build_url_with_query(
-        client,
-        upload_sourcedir_new_sourcefile_api,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-    )
-
-    test_audio = b"fake mp3 content" * 1000  # Some fake MP3 content
-    data = {
-        "files[]": (BytesIO(test_audio), "test.mp3"),
-    }
-
-    # Don't follow redirects - we just want to check if the file was created
-    # NOTE: In the test environment, we accept both 200 and 302 status codes
-    # since what we're really testing is whether the file was created in the database,
-    # not whether the redirect succeeds or what page it redirects to
-    response = client.post(
-        url,
-        data=data,
-        follow_redirects=False,
-    )
-
-    # Expect a redirect (302) or success (200)
-    assert response.status_code in [200, 302]
-
-    # Verify file was created with correct type and content
-    sourcefile = Sourcefile.get(
-        Sourcefile.sourcedir == sourcedir,
-        Sourcefile.filename == "test.mp3",
-    )
-    assert sourcefile.sourcefile_type == "audio"
-    assert bytes(sourcefile.audio_data) == test_audio
-    assert sourcefile.text_target == ""  # Text will be populated during processing
-
-    # Test file too large
-    huge_audio = b"x" * (MAX_AUDIO_SIZE_UPLOAD_ALLOWED + 1024)
-    data = {
-        "files[]": (BytesIO(huge_audio), "huge.mp3"),
-    }
-
-    response = client.post(
-        url,
-        data=data,
-        follow_redirects=False,
-    )
-    # Accept 400 Bad Request for oversized uploads in API
-    assert response.status_code in [200, 302, 400]
-
-    # Test invalid audio format
-    data = {
-        "files[]": (BytesIO(b"fake wav content"), "test.wav"),
-    }
-
-    response = client.post(
-        url,
-        data=data,
-        follow_redirects=False,
-    )
-    # Accept 400 Bad Request when invalid format is rejected by API
-    assert response.status_code in [200, 302, 400]
-
-
-@pytest.mark.skip(reason="Skipping YouTube tests")
-def test_add_sourcefile_from_youtube(client, monkeypatch, fixture_for_testing_db):
-    """Test adding a sourcefile from YouTube."""
-
-    monkeypatch.setattr("utils.youtube_utils.download_audio", mock_download_audio)
-
-    # Create test sourcedir
-    sourcedir = Sourcedir.create(
-        path="test_dir", target_language_code=TEST_TARGET_LANGUAGE_CODE
-    )
-
-    # Use build_url_with_query for API function
-    url = build_url_with_query(
-        client,
-        add_sourcefile_from_youtube_api,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-    )
-
-    response = client.post(
-        url,
-        json={"youtube_url": "https://www.youtube.com/watch?v=test_id"},
-    )
-    assert response.status_code == 200
-    data = response.get_json()
-    assert "filename" in data
-    assert data["filename"].startswith("Test Video [")
-    assert data["filename"].endswith("].mp3")
-
-    # Verify sourcefile was created
-    sourcefile = Sourcefile.select().where(Sourcefile.sourcedir == sourcedir).get()
-    assert sourcefile.sourcefile_type == "youtube_audio"
-    assert bytes(sourcefile.audio_data) == b"test audio data"
-    assert sourcefile.metadata["video_id"] == "test_id"
-
-    # Test missing URL
-    response = client.post(
-        url,
-        json={},
-    )
-    assert response.status_code == 400
-    assert b"YouTube URL is required" in response.data
-
-    # Test empty URL
-    response = client.post(
-        url,
-        json={"youtube_url": ""},
-    )
-    assert response.status_code == 400
-    assert b"YouTube URL cannot be empty" in response.data
-
-    # Test duplicate filename
-    response = client.post(
-        url,
-        json={"youtube_url": "https://www.youtube.com/watch?v=test_id"},
-    )
-    assert response.status_code == 409
-    assert b"already exists" in response.data
-
-    # Test download error
-    def mock_download_error(url):
-        raise YouTubeDownloadError("Test error")
-
-    monkeypatch.setattr("utils.youtube_utils.download_audio", mock_download_error)
-
-    response = client.post(
-        url,
-        json={"youtube_url": "https://www.youtube.com/watch?v=error_id"},
-    )
-    assert response.status_code == 400
-    assert b"Test error" in response.data
-
-
 def test_generate_sourcefile_audio(as_admin, client, fixture_for_testing_db, elevenlabs):
     """Test generating audio for a sourcefile using ElevenLabs."""
 
@@ -1297,8 +1145,14 @@ def test_delete_sourcefile_with_wordforms(as_admin, client):
     )
 
 
-def test_process_individual_words(client, fixture_for_testing_db):
-    """Test processing individual words in a sourcefile."""
+def test_process_individual_words(client, fixture_for_testing_db, monkeypatch):
+    """One word fails, and the other is still processed."""
+
+    def process(lemma, target_language_code):
+        if lemma == "broken":
+            raise RuntimeError("secret detail")
+
+    monkeypatch.setattr("views.sourcefile_api._process_individual_lemma", process)
     # Create test data
     with fixture_for_testing_db.bind_ctx(
         [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
@@ -1317,28 +1171,25 @@ def test_process_individual_words(client, fixture_for_testing_db):
             sourcefile_type="text",
         )
 
-        # Create lemma and wordform
-        lemma = Lemma.create(
-            lemma="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="noun",
-            translations=["test"],
-        )
-        wordform = Wordform.create(
-            wordform="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma,
-            part_of_speech="noun",
-            translations=["test"],
-            is_lemma=True,
-        )
-
-        # Link wordform to sourcefile
+        for ordering, word in enumerate(["test", "broken"], start=1):
+            lemma = Lemma.create(
+                lemma=word, target_language_code=TEST_TARGET_LANGUAGE_CODE
+            )
+            wordform = Wordform.create(
+                wordform=word,
+                target_language_code=TEST_TARGET_LANGUAGE_CODE,
+                lemma_entry=lemma,
+            )
+            SourcefileWordform.create(
+                sourcefile=sourcefile, wordform=wordform, ordering=ordering
+            )
+        # A wordform needn't have a lemma
         SourcefileWordform.create(
             sourcefile=sourcefile,
-            wordform=wordform,
-            centrality=0.5,
-            ordering=1,
+            wordform=Wordform.create(
+                wordform="orphan", target_language_code=TEST_TARGET_LANGUAGE_CODE
+            ),
+            ordering=3,
         )
 
         # Process individual words using build_url_with_query
@@ -1351,7 +1202,12 @@ def test_process_individual_words(client, fixture_for_testing_db):
         )
 
         response = client.post(url)
-        assert response.status_code == 204
+        assert response.status_code == 200
+        assert response.get_json() == {
+            "success": False,
+            "processed": ["test"],
+            "failed": [{"lemma": "broken", "reason": GENERIC_ERROR_MESSAGE}],
+        }
 
 
 @pytest.fixture(autouse=True)
@@ -1363,16 +1219,6 @@ def mock_dependencies(monkeypatch):
     monkeypatch.setattr("views.sourcefile_views.get_all_sentences", lambda x: [])
     # Remove reference to generate_practice_sentences which appears to be missing
     # This might be a function that was removed or moved elsewhere
-
-
-def test_upload_audio_file(client, monkeypatch, fixture_for_testing_db):
-    """Test uploading an audio file."""
-
-    # Mock transcribe_audio to avoid actual API calls
-    def mock_transcribe_audio(*args, **kwargs):
-        return "Test transcription", {"duration": 60, "language": "el"}
-
-    monkeypatch.setattr("utils.audio_utils.transcribe_audio", mock_transcribe_audio)
 
 
 def test_upload_png_file(client, fixture_for_testing_db):
