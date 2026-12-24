@@ -3,8 +3,7 @@
 
     python scripts/prod/check_paid_services.py
 
-Makes a one-word Greek recording in each of our voices, and one in Vietnamese, which uses another
-ElevenLabs model. Then has OpenAI transcribe the first of them, and asks Claude one short question. Uses the keys in .env.prod, and no database.
+Makes a one-word recording in each of our voices, which between them use both ElevenLabs models. Then has OpenAI transcribe the first of them, and asks Claude one short question. Uses the keys in .env.prod, and no database.
 
 It makes each request once, with no retries. If ElevenLabs refuses for a reason that isn't about the
 voice, it isn't asked again. deploy.sh runs this before it changes anything.
@@ -31,7 +30,11 @@ from functools import partial
 
 from loguru import logger
 
-from config import CLAUDE_MODEL_NAME, ELEVENLABS_VOICE_POOL
+from config import (
+    CLAUDE_MODEL_NAME,
+    ELEVENLABS_VOICE_POOL,
+    ELEVENLABS_VOICES_BY_LANGUAGE,
+)
 from utils import audio_utils
 from utils.exceptions import SpeechGenerationError
 from utils.vocab_llm_utils import anthropic_client
@@ -42,9 +45,14 @@ from gjdutils.llms_claude import call_claude_gpt
 logger.remove()  # we print each failure ourselves
 
 WORD = "γεια"
-# (voice, language, word). Vietnamese is one of ELEVENLABS_OTHER_LANGUAGES
-RECORDINGS = [(voice, "el", WORD) for voice in ELEVENLABS_VOICE_POOL]
-RECORDINGS.append((next(iter(ELEVENLABS_VOICE_POOL)), "vi", "chào"))
+# (voice, language, word). Spanish uses ELEVENLABS_MODEL, and Greek the other one
+GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
+RECORDINGS = [(voice, "el", WORD) for voice in GREEK_VOICES]
+RECORDINGS += [
+    (voice, "es", "hola")
+    for voice in ELEVENLABS_VOICE_POOL
+    if voice not in GREEK_VOICES
+]
 ONCE = {"max_retries": 0, "timeout": 60}
 
 make_elevenlabs_client = audio_utils._elevenlabs_client

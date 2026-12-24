@@ -31,7 +31,11 @@ from utils.lang_utils import get_language_name
 from utils.prompt_utils import get_prompt_template_path
 from utils.vocab_llm_utils import anthropic_client, generate_gpt_from_template
 from utils.sentence_utils import generate_sentence
-from utils.audio_utils import ensure_sentence_audio_variants
+from utils.audio_utils import (
+    ensure_sentence_audio_variants,
+    is_current,
+    saved_recordings,
+)
 from db_models import Sentence, SentenceAudio, Lemma, Sourcefile, Sourcedir
 
 
@@ -369,15 +373,13 @@ def learn_sourcefile_generate_api(
 
                 if skip_audio:
                     # When skip_audio=True, only do cheap DB lookup for existing audio
-                    variants = list(
-                        SentenceAudio.select()
-                        .where(SentenceAudio.sentence == s)
-                        .order_by(SentenceAudio.created_at)
-                        .limit(1)
-                    )
+                    variants = saved_recordings(SentenceAudio.sentence, s)
                     if variants:
                         selected_variant_id = variants[0].id
-                        audio_status = "ready"
+                        # If it isn't current, the page has something to play, but still asks
+                        # for a better one
+                        if is_current(variants[0].metadata, target_language_code):
+                            audio_status = "ready"
                 else:
                     # Original behavior: generate audio if missing
                     # Check time budget before expensive audio operations
@@ -389,13 +391,7 @@ def learn_sourcefile_generate_api(
                         )
                         reuse_timed_out = True
                         # Still include sentence but skip audio generation
-                        # Use .limit(1) for efficiency when budget exhausted
-                        variants = list(
-                            SentenceAudio.select()
-                            .where(SentenceAudio.sentence == s)
-                            .order_by(SentenceAudio.created_at)
-                            .limit(1)
-                        )
+                        variants = saved_recordings(SentenceAudio.sentence, s)
                     else:
                         try:
                             variants, _ = ensure_sentence_audio_variants(s, n=1)
@@ -660,32 +656,9 @@ def ensure_sentence_audio_api(sentence_id: int):
                 )
 
             target_language_code = sentence.target_language_code
-
-            # Check for existing audio variants (cheap DB lookup)
-            existing_variants = list(
-                SentenceAudio.select()
-                .where(SentenceAudio.sentence == sentence)
-                .order_by(SentenceAudio.created_at)
-                .limit(1)
-            )
         # Connection released here - TTS runs without holding pool slot
 
-        if existing_variants:
-            # Audio already exists - return it
-            selected_variant_id = existing_variants[0].id
-            duration_s = time.time() - t0
-            return (
-                jsonify(
-                    {
-                        "audio_data_url": f"/api/lang/sentence/{target_language_code}/{sentence_id}/audio?variant_id={selected_variant_id}",
-                        "generated": False,
-                        "duration_s": round(duration_s, 3),
-                    }
-                ),
-                200,
-            )
-
-        # Generate audio (single TTS call, typically 3-8s)
+        # Generate audio if there is none, or only an old one (single TTS call, typically 3-8s)
         # Note: @api_auth_required decorator ensures user is authenticated
         try:
             variants, created_count = ensure_sentence_audio_variants(sentence, n=1)

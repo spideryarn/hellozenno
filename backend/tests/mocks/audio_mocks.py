@@ -7,7 +7,7 @@ import httpx
 import pytest
 from elevenlabs.client import ElevenLabs
 
-from config import ELEVENLABS_VOICE_POOL
+from config import ELEVENLABS_VOICE_POOL, ELEVENLABS_VOICES_BY_LANGUAGE
 
 FAKE_MP3 = b"fake mp3 data"
 
@@ -20,7 +20,14 @@ class FakeElevenLabs:
     def __init__(self):
         self.requests: list[dict] = []
         self.audio = FAKE_MP3
-        self.voices = set(ELEVENLABS_VOICE_POOL.values())
+        self.voices = {
+            voice_id
+            for voices in (
+                ELEVENLABS_VOICE_POOL,
+                *ELEVENLABS_VOICES_BY_LANGUAGE.values(),
+            )
+            for voice_id in voices.values()
+        }
         # Refuse every request after this many
         self.credit: int | None = None
 

@@ -8,6 +8,7 @@
   import { LEMMA_AUDIO_SAMPLES } from '$lib/config';
   import {
     generationErrorMessage,
+    hasOldRecording,
     needsAnotherClick,
     playAudioSequence,
     shuffle,
@@ -44,7 +45,7 @@
   $: target_language_code, lemma, reset();
   onDestroy(reset);
 
-  type Variant = { id: number; provider: string; metadata: Record<string, any>; url: string };
+  type Variant = { id: number; provider: string; metadata: Record<string, any>; current?: boolean; url: string };
 
   async function fetchVariants(skipCache = false): Promise<Variant[]> {
     const res = await apiFetch({
@@ -142,6 +143,9 @@
       } else if (variants.length === 0) {
         return { urls: [], error: 'Login required to generate audio.' };
       }
+    } else if (supabaseClient && hasOldRecording(variants, LEMMA_AUDIO_SAMPLES)) {
+      // Play what there is now. The better recording is for next time.
+      void ensureVariants(LEMMA_AUDIO_SAMPLES);
     }
     
     // 3) Build URLs

@@ -12,6 +12,7 @@ const supabaseClient = {
 const VARIANTS = [1, 2, 3].map((id) => ({ id, url: `/audio?variant_id=${id}` }));
 
 let requests: string[];
+let saved: unknown[];
 let ensure: { status: number; body: unknown };
 let ensureDelay: Promise<void>;
 let play: Mock<(src: string) => Promise<void>>;
@@ -19,11 +20,12 @@ let play: Mock<(src: string) => Promise<void>>;
 beforeEach(() => {
   play = vi.fn();
   requests = [];
+  saved = [];
   ensureDelay = Promise.resolve();
   vi.stubGlobal('fetch', async (url: string) => {
     requests.push(url);
     if (url.includes('/audio/ensure')) await ensureDelay;
-    const { status, body } = url.includes('/audio/ensure') ? ensure : { status: 200, body: [] };
+    const { status, body } = url.includes('/audio/ensure') ? ensure : { status: 200, body: saved };
     return new Response(JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' }
@@ -83,6 +85,25 @@ describe.each([
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
   const ensured = () => requests.some((url) => url.includes('/audio/ensure'));
+
+  test('plays old recordings at once, and asks for a better one', async () => {
+    saved = VARIANTS.map((v) => ({ ...v, current: v.id === 1 }));
+    ensureDelay = new Promise(() => {}); // it never answers
+    play.mockResolvedValue(undefined);
+    await press();
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    expect(ensured()).toBe(true);
+  });
+
+  test("doesn't ask for more when there are enough good ones", async () => {
+    const old = { id: 4, url: '/audio?variant_id=4', current: false };
+    saved = [...VARIANTS.map((v) => ({ ...v, current: true })), old];
+    play.mockResolvedValue(undefined);
+    await press();
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    expect(play.mock.calls.flat()).not.toContain(API_BASE_URL + old.url);
+    expect(ensured()).toBe(false);
+  });
 
   test("doesn't make a recording once the text has changed", async () => {
     ensure = { status: 200, body: { variants: VARIANTS } };

@@ -8,6 +8,7 @@
   import { SENTENCE_AUDIO_SAMPLES } from '$lib/config';
   import {
     generationErrorMessage,
+    hasOldRecording,
     needsAnotherClick,
     playAudioSequence,
     shuffle,
@@ -187,6 +188,9 @@
         return { urls: [], error };
       }
       // Otherwise proceed with existing variants (best-effort, don't block playback)
+    } else if (supabaseClient && hasOldRecording(variants, SENTENCE_AUDIO_SAMPLES)) {
+      // Play what there is now. The better recording is for next time.
+      void ensureVariants(sentenceSlug);
     }
 
     const variantList = Array.isArray(variants) ? variants : [];

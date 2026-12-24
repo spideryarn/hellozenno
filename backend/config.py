@@ -1,6 +1,5 @@
 from utils.types import LanguageLevel
 
-
 # Language configuration
 DEFAULT_LANGUAGE_LEVEL: LanguageLevel = "B1"  # CEFR level for language learning
 
@@ -149,11 +148,12 @@ PYTHAINLP_ENGINE_DEFAULT: str = "newmm"
 # 31 December 2026. ElevenLabs retires voices and models, so see docs/reference/AUDIO.md,
 # "Checking against the real ElevenLabs".
 ELEVENLABS_MODEL: str = "eleven_multilingual_v2"
-# For the languages that ELEVENLABS_MODEL doesn't support. It garbles Vietnamese, Thai, Telugu and
-# Punjabi, for example, without any error.
+# For the languages that ELEVENLABS_MODEL doesn't support, and Greek, where this one sounds better.
+# ELEVENLABS_MODEL garbles Vietnamese, Thai, Telugu and Punjabi, for example, without any error.
 ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES: str = "eleven_v4"
 ELEVENLABS_OTHER_LANGUAGES: set[str] = {
     "bn",
+    "el",
     "ha",
     "hu",
     "mr",
@@ -185,6 +185,49 @@ ELEVENLABS_VOICE_POOL: dict[str, str] = {
     "Warren": "7QN34D2r3hCNwbOYIeK0",
     "Wyatt": "FrS6cKLB1wg4WYgPa9GW",
 }
+
+# Languages with voices of their own. Every one of these passed a check for a foreign accent: see
+# docs/reference/VOICE_ACCENTS.md. The more there are, the less a learner gets used to just a few.
+ELEVENLABS_VOICES_BY_LANGUAGE: dict[str, dict[str, str]] = {
+    "el": {
+        # Greek speakers. The first four are "Infinity" voices. For the others, ElevenLabs promises
+        # two years' notice.
+        "Dimitris": "oM0rTT4KZZcrSuEN0UnQ",
+        "Katerina": "t7C9cEkpMwHG1IMZlJJ5",
+        "Nikos": "QnPbsq4pmOZkrE4RQQCA",
+        "Yiannis": "2KCRgZhHPaecTJfl6gAl",
+        "Anna": "SXis7Zh2pKqhz6qTddlt",
+        "Chrysa": "4hx4668A4ljDTKS4m5oV",
+        "Elias": "LjADh1ECU2fAah7OCeE8",
+        "Panos": "BbaKfkUxNfvcfAmNo76e",
+        "Sophia": "7smwXrU3C1PfaspIIUZB",
+        "Stavros": "3NIJOdpOh5ailCXf4Qmi",
+        "Theos": "n0vzWypeCK1NlWPVwhOc",
+        # The other six haven't been checked in Greek
+        **{
+            name: ELEVENLABS_VOICE_POOL[name]
+            for name in (
+                "Alicia",
+                "Baxter",
+                "Caleb",
+                "Darian",
+                "Eddie",
+                "Elara",
+                "Elowen",
+                "Jade",
+                "Lawrence",
+                "Maisie",
+                "Sawyer",
+                "Talia",
+            )
+        },
+    },
+}
+
+# Recordings in a voice or model we have replaced still play, but only to fill gaps. Each request
+# replaces at most one of them, and only while fewer than this many recordings of any kind were made
+# in the past day, so that they don't use up the ElevenLabs allowance.
+MAX_DAILY_RECORDINGS_WHEN_REPLACING: int = 20
 
 # Number of distinct audio samples to store per lemma (server default)
 LEMMA_AUDIO_SAMPLES: int = 3

@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from typing import Optional, BinaryIO, Any
 from pathlib import Path
 import os
@@ -17,8 +18,10 @@ from config import (
     ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES,
     ELEVENLABS_OTHER_LANGUAGES,
     ELEVENLABS_VOICE_POOL,
+    ELEVENLABS_VOICES_BY_LANGUAGE,
     LEMMA_AUDIO_SAMPLES,
     MAX_AUDIO_SIZE_FOR_STORAGE,
+    MAX_DAILY_RECORDINGS_WHEN_REPLACING,
     SENTENCE_AUDIO_SAMPLES,
     SUPPORTED_LANGUAGES,
 )
@@ -177,6 +180,13 @@ def speech_model(target_language_code: str) -> str:
     return ELEVENLABS_MODEL
 
 
+def speech_voices(target_language_code: str) -> dict[str, str]:
+    """The voices for a language, as {name: ElevenLabs ID}."""
+    return ELEVENLABS_VOICES_BY_LANGUAGE.get(
+        target_language_code, ELEVENLABS_VOICE_POOL
+    )
+
+
 def ensure_audio_data(
     text: str,
     target_language_code: str,
@@ -184,11 +194,12 @@ def ensure_audio_data(
     voice_name: Optional[str] = None,
     voice_settings: Optional[dict[str, Any]] = None,
 ) -> bytes:
-    """Generate an MP3 of the text, in one of the voices in ELEVENLABS_VOICE_POOL.
+    """Generate an MP3 of the text, in one of the voices in speech_voices().
 
     Raises SpeechGenerationError if ElevenLabs can't, or if what it sends can't be used.
     """
-    voice_name = voice_name or next(iter(ELEVENLABS_VOICE_POOL))
+    voices = speech_voices(target_language_code)
+    voice_name = voice_name or next(iter(voices))
     model = speech_model(target_language_code)
     options: dict[str, Any] = {}
     if voice_settings:
@@ -200,7 +211,7 @@ def ensure_audio_data(
     try:
         audio_data = b"".join(
             _elevenlabs_client().text_to_speech.convert(
-                ELEVENLABS_VOICE_POOL[voice_name],
+                voices[voice_name],
                 text=add_delays(text) if should_add_delays else text,
                 model_id=model,
                 output_format="mp3_44100_128",
@@ -231,11 +242,15 @@ DEFAULT_AUDIO_PROVIDER = "elevenlabs"
 MAX_REFUSED_VOICES = 2
 
 
-def select_random_voices(n: int, exclude: set[str] | None = None) -> list[str]:
-    """Select up to n distinct voices from the configured pool."""
+def select_random_voices(
+    n: int, target_language_code: str, exclude: set[str] | None = None
+) -> list[str]:
+    """Select up to n distinct voices from those for the language."""
 
     exclude = exclude or set()
-    available = [voice for voice in ELEVENLABS_VOICE_POOL if voice not in exclude]
+    available = [
+        voice for voice in speech_voices(target_language_code) if voice not in exclude
+    ]
     if not available or n <= 0:
         return []
 
@@ -247,15 +262,65 @@ def select_random_voices(n: int, exclude: set[str] | None = None) -> list[str]:
 
 
 def _build_metadata(
-    voice_name: str, model: str, settings: Optional[dict[str, Any]] = None
+    voice_name: str,
+    target_language_code: str,
+    settings: Optional[dict[str, Any]] = None,
 ) -> dict:
     return {
         "provider": DEFAULT_AUDIO_PROVIDER,
         "voice_name": voice_name,
-        "voice_id": ELEVENLABS_VOICE_POOL[voice_name],
-        "model": model,
+        "voice_id": speech_voices(target_language_code)[voice_name],
+        "model": speech_model(target_language_code),
         "settings": settings or {},
     }
+
+
+def is_current(metadata: Optional[dict], target_language_code: str) -> bool:
+    """Whether a recording has a voice and model that we use now for its language.
+
+    If the language uses ELEVENLABS_MODEL, every recording counts: that is what they were all made
+    with, and none of its voices has been found better than another. Recordings from before December
+    2026 have no voice_id, and a made-up model name.
+    """
+    model = speech_model(target_language_code)
+    if model == ELEVENLABS_MODEL:
+        return True
+    metadata = metadata or {}
+    return (
+        metadata.get("model") == model
+        and metadata.get("voice_id") in speech_voices(target_language_code).values()
+    )
+
+
+def _voice_names(variants) -> set[str]:
+    return {(v.metadata or {}).get("voice_name") for v in variants} - {None}
+
+
+def saved_recordings(owner_field, owner: Sentence | Lemma) -> list:
+    """The recordings that `owner_field` links to `owner`: current ones first, then oldest first."""
+    audio_model = owner_field.model
+    variants = (
+        audio_model.select()
+        .where(owner_field == owner)
+        .order_by(audio_model.created_at)
+    )
+    language = str(owner.target_language_code)
+    return sorted(variants, key=lambda v: not is_current(v.metadata, language))
+
+
+def pick_recording(variants: list, target_language_code: str):
+    """One of the current recordings at random, or of the others if there are none."""
+    current = [v for v in variants if is_current(v.metadata, target_language_code)]
+    return random.choice(current or variants) if variants else None
+
+
+def _may_replace_a_recording() -> bool:
+    since = datetime.now() - timedelta(days=1)
+    made = sum(
+        model.select().where(model.created_at > since).count()
+        for model in (SentenceAudio, LemmaAudio)
+    )
+    return made < MAX_DAILY_RECORDINGS_WHEN_REPLACING
 
 
 def ensure_sentence_audio_variants(
@@ -305,6 +370,9 @@ def _ensure_audio_variants(
 ) -> tuple[list, int]:
     """Top up the recordings that `owner_field` links to `owner`, to n different voices.
 
+    If there are enough, but some aren't current, make one that is, up to a daily limit. The old ones
+    are kept, but come last.
+
     Returns all of them, and how many are new. Each one is saved before the next is generated,
     so a failure never wastes recordings we have already paid for. If ElevenLabs refuses a voice,
     e.g. because they retired it, another is tried. If there is anything to play, a failure is
@@ -324,21 +392,25 @@ def _ensure_audio_variants(
 
     def load() -> list:
         with database.connection_context():
-            return list(
-                audio_model.select()
-                .where(owner_field == owner)
-                .order_by(audio_model.created_at)
-            )
+            return saved_recordings(owner_field, owner)
 
     variants = load()
-    voices = {(v.metadata or {}).get("voice_name") for v in variants} - {None}
-    missing = min(n, len(ELEVENLABS_VOICE_POOL)) - len(voices)
+    voices = _voice_names(variants)
+    wanted = min(n, len(speech_voices(language)))
+    missing = wanted - len(voices)
+    may_generate = not enforce_auth or getattr(g, "user", None) is not None
     if missing <= 0:
-        return variants, 0
+        current = [v for v in variants if is_current(v.metadata, language)]
+        if len(_voice_names(current)) >= wanted or not may_generate:
+            return variants, 0
+        with database.connection_context():
+            if not _may_replace_a_recording():
+                return variants, 0
+        missing = 1
     # With spares, in case ElevenLabs refuses some
-    new_voices = select_random_voices(missing + MAX_REFUSED_VOICES, voices)
+    new_voices = select_random_voices(missing + MAX_REFUSED_VOICES, language, voices)
 
-    if enforce_auth and getattr(g, "user", None) is None:
+    if not may_generate:
         raise AuthenticationRequiredForGenerationError(
             f"Authentication required to generate {kind} audio"
         )
@@ -374,9 +446,7 @@ def _ensure_audio_variants(
                     **{kind: owner},
                     provider=DEFAULT_AUDIO_PROVIDER,
                     audio_data=audio_data,
-                    metadata=_build_metadata(
-                        voice_name, speech_model(language), voice_settings
-                    ),
+                    metadata=_build_metadata(voice_name, language, voice_settings),
                     created_by=created_by,
                 )
                 done += 1
@@ -404,14 +474,3 @@ def _ensure_audio_variants(
     if failure and not variants:
         raise failure
     return variants, created
-
-
-def stream_random_sentence_audio(sentence_id: int) -> Optional[SentenceAudio]:
-    """Fetch a random sentence audio variant."""
-
-    return (
-        SentenceAudio.select()
-        .where(SentenceAudio.sentence == sentence_id)
-        .order_by(fn.Random())
-        .first()
-    )

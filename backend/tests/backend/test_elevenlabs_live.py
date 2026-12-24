@@ -9,7 +9,11 @@ import os
 import pytest
 from elevenlabs.client import ElevenLabs
 
-from config import ELEVENLABS_VOICE_POOL, SUPPORTED_LANGUAGES
+from config import (
+    ELEVENLABS_VOICE_POOL,
+    ELEVENLABS_VOICES_BY_LANGUAGE,
+    SUPPORTED_LANGUAGES,
+)
 from utils.audio_utils import ensure_audio_data, speech_model
 
 LIVE_API_KEY = os.environ.get("ELEVENLABS_LIVE_API_KEY", "").strip()
@@ -21,14 +25,22 @@ pytestmark = [
 ]
 
 
-@pytest.mark.parametrize("voice_name", ELEVENLABS_VOICE_POOL)
-def test_voice_works(voice_name, monkeypatch):
+GREEK_VOICES = ELEVENLABS_VOICES_BY_LANGUAGE["el"]
+OTHER_VOICES = [name for name in ELEVENLABS_VOICE_POOL if name not in GREEK_VOICES]
+
+
+@pytest.mark.parametrize(
+    ("voice_name", "language", "word"),
+    [(name, "el", "γεια") for name in GREEK_VOICES]
+    + [(name, "es", "hola") for name in OTHER_VOICES],
+)
+def test_voice_works(voice_name, language, word, monkeypatch):
     monkeypatch.setattr(
         "utils.audio_utils._elevenlabs_client",
         lambda: ElevenLabs(api_key=LIVE_API_KEY, timeout=30),
     )
     audio = ensure_audio_data(
-        "γεια", "el", voice_name=voice_name, voice_settings={"stability": 0.92}
+        word, language, voice_name=voice_name, voice_settings={"stability": 0.92}
     )
     assert audio.startswith((b"ID3", b"\xff\xfb"))
     assert len(audio) > 5000

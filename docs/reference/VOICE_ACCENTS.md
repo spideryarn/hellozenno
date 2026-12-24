@@ -1,6 +1,8 @@
-# Do our voices speak Greek with a foreign accent?
+# Do our voices sound native?
 
-Checked in December 2026, because nearly all the voices in `ELEVENLABS_VOICE_POOL` belong to English speakers. **We detected no strong foreign accent in the 12 voices tested (of 18), and no consistent gain from changing voice or model**, though Greek speakers' voices did better on one longer sentence. So nothing was changed. A mild accent could have been missed, and no Greek person has listened yet.
+Learners copy what they hear, and most can't tell when a voice has a foreign accent. So we check, with an AI judge. We keep **every** voice that passes, whether or not we like it, because hearing many voices stops a learner getting used to just a few.
+
+**Greek, December 2026: 23 voices passed**, 11 of them Greek speakers' and 12 of our usual ones; 10 women and 13 men. They use the `eleven_v4` model. The other six usual ones aren't tested yet. The check can miss a slight accent, and no Greek person has listened yet. **No other language has been checked.**
 
 See also: `AUDIO.md` (how audio is made and stored), `scripts/voice_accent_eval.py` (the check, to run again).
 
@@ -19,17 +21,40 @@ uv run scripts/voice_accent_eval.py compare /tmp/accents Katerina-eleven_v4 Alic
 - Both say how many calls they will make first. Each costs OpenAI credit, about one cent, and nothing limits the total.
 - Both also play the judge recordings with a known answer, and give no result if it gets those wrong. This is a short version of the checks below. They download those: a few from FLEURS (native speakers, CC BY 4.0), the rest made with free Piper voices.
 - One pair of voices can look clear by luck. Compare several before believing it.
-- It only knows Greek. Another language needs its own sentences and known recordings, checked the same way first.
+- It only knows Greek. For another language, see the last section.
 
-## What we found
+## The pass mark
+
+We set this before scoring the recordings that decided 13 of the 23 voices. We had already seen the other 10 voices' scores, all 96 or more. A voice passes with all of these:
+
+- at least three different recordings, one or more on the model we will use
+- an average of 90 or more out of 100 for every recording. A voice made to sound 45% English scored about 85
+- nothing English heard by the phoneme recogniser described below, on that model
+
+A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elara and Elowen have only one recording on `eleven_v4`, so theirs is the thinnest evidence. Don't rank the voices that pass: the judge can't.
+
+## The Greek voices
+
+| Voices | Notice ElevenLabs promises before one goes |
+| --- | --- |
+| Greek speakers: Dimitris, Katerina, Nikos, Yiannis | No end date ("Infinity") |
+| Greek speakers: Anna, Chrysa, Elias, Panos, Sophia, Stavros, Theos | Two years |
+| Ours: Alicia, Baxter, Caleb, Darian, Eddie, Elara, Elowen, Jade, Lawrence, Maisie, Sawyer, Talia | No end date ("Infinity") |
+
+- They range from young to old, though most are middle-aged, and from about 105 to 240 Hz in pitch. All cost the normal rate, and work by ID without being added to our account.
+- If one disappears, the app uses another. Losing even a few wouldn't matter.
+- Not tested in Greek: Eldrin, Finley, Florence, Kaelen, Warren and Wyatt, from our usual ones, and more Greek speakers in ElevenLabs' library with a year or two's notice: Aria, Atlas, Eugene, Georgios, Menelaos, Theon and Zenia. Martha has a Cypriot accent. Kyriakos and Maria have "live moderation", so avoid them.
+
+## What we found in Greek
 
 Each recording on its own, 0 to 100:
 
 | Voices | Model | Score |
 | --- | --- | --- |
-| 12 of our 18 | `eleven_multilingual_v2` (in use) | 96 to 98 |
+| 12 of our 18 | `eleven_multilingual_v2` (in use then) | 96 to 98 |
 | the same 12 | `eleven_v4` | 97 to 99 |
-| 8 library voices of Greek speakers | both | 97 to 99 |
+| 8 Greek speakers | both | 97 to 99 |
+| 11 Greek speakers | `eleven_v4`, other sentences | 96 to 99 |
 | *For scale: 17 native Greek people* | | *71 to 98, mostly 97* |
 | *One of our voices made to read with an English accent* | `eleven_flash_v2` | *2 to 3* |
 
@@ -67,8 +92,18 @@ Two traps, if you repeat this:
 - The prompt has to make the judge write down the sounds it hears before scoring. Without that, it describes the sentence it was shown, and Gemini called a strong American accent perfect Greek.
 - The app adds pauses to sentences on `eleven_multilingual_v2`. Compare recordings made the same way, or the judge hears the pauses too.
 
-## If we want Greek speakers' voices anyway
+## Why `eleven_v4` for Greek
 
-The evidence for them is one sentence out of five, but nothing counts against them. Four are "Infinity" voices like ours, which ElevenLabs says have no end date: Katerina `t7C9cEkpMwHG1IMZlJJ5`, Yiannis `2KCRgZhHPaecTJfl6gAl`, Nikos `QnPbsq4pmOZkrE4RQQCA` and Dimitris `oM0rTT4KZZcrSuEN0UnQ`. They cost the normal rate and work by ID on our plan, without adding them to the account. Other library voices belong to people who can withdraw them, with up to two years' notice. Only then would it be worth choosing voices per language.
+ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests found it at least as good on single recordings, and Greek speakers' voices on it did better on the longer sentence.
 
-ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) that `eleven_v4` gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". Our results fit that, but `eleven_multilingual_v2` did just as well in Greek. We haven't tested any other language.
+## Other languages
+
+They still use our 18 usual voices on `eleven_multilingual_v2`, or on `eleven_v4` where that doesn't support them. Nobody has checked their accents. To check one:
+
+1. Test the judge first, with real native speakers and foreign ones, and computer voices given English sounds. It must separate them with room to spare.
+2. Score three or more recordings per voice on `eleven_v4`, including native speakers' voices from ElevenLabs' library with long notice periods.
+3. Add those that pass to `ELEVENLABS_VOICES_BY_LANGUAGE`, and the language to `ELEVENLABS_OTHER_LANGUAGES`.
+
+## If a native speaker can help
+
+It takes under 10 minutes. Give them one recording of each voice, about four seconds long, in random order, with a few made to sound foreign mixed in. For each one, ask only: "native", "slightly foreign" or "clearly foreign", and which word gave it away. Take out any voice they call foreign, once they have caught the deliberate ones.

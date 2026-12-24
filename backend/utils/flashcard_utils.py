@@ -2,7 +2,6 @@
 Utility functions for the flashcard system.
 """
 
-import random
 
 from peewee import JOIN, DoesNotExist
 
@@ -23,7 +22,7 @@ from utils.word_utils import (
     prefilter_text,
     sql_prefilter_text,
 )
-from utils.audio_utils import ensure_sentence_audio_variants
+from utils.audio_utils import ensure_sentence_audio_variants, pick_recording
 from utils.sentence_utils import get_random_sentence
 from utils.vocab_llm_utils import extract_tokens, create_interactive_word_data
 from flask import url_for
@@ -292,7 +291,7 @@ def get_flashcard_sentence_data(
                 target_language_code=target_language_code,
                 sentence_id=sentence.id,
                 # A particular one, as the browser may fetch it in several parts
-                variant_id=random.choice(variants).id,
+                variant_id=pick_recording(variants, target_language_code).id,
             )
             if variants
             else None
