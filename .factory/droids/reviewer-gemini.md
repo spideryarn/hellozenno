@@ -1,7 +1,7 @@
 ---
 name: reviewer-gemini
 description: Secondary code reviewer - alternative perspective for triple review
-model: gemini-3-pro-preview
+model: gemini-3.1-pro-preview
 reasoningEffort: high
 tools: ["Read", "LS", "Grep", "Glob"]
 ---
