@@ -83,7 +83,8 @@ quick check that the current model and voices still work.
 - **Between deploys, nothing here notices a retired model.** Sonnet 4 was retired in June 2026, and
   everything that used Claude was broken in production for about ten weeks. The tests fake Claude, the
   health check doesn't call it, and the warning email was missed. `deploy.sh` now runs
-  `scripts/prod/check_paid_services.py`, which calls all three providers and stops the deploy if one fails.
+  `scripts/prod/check_paid_services.py`, which calls all three providers and stops a
+  production deploy if one fails, unless it is told to skip the check.
 - **Newer models take prompts more literally.** Told to `Use "\n\n" to separate paragraphs`, Sonnet 5.6
   typed a backslash and an n. Read the text, not just whether the JSON parses.
 - **Voices retire too.** Every voice we used was an ElevenLabs default voice, and that whole
