@@ -7,7 +7,7 @@
   import { apiFetch } from '$lib/api';
   import { RouteName } from '$lib/generated/routes';
   import { onMount } from 'svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { Breadcrumbs, type BreadcrumbItem } from '$lib';
 
   // Define a type for the lemma row data

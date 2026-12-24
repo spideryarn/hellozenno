@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   import Card from '$lib/components/Card.svelte';
   import Alert from '$lib/components/Alert.svelte';
   import { AudioPlayer } from '$lib';

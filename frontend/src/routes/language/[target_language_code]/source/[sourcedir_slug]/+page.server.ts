@@ -63,8 +63,6 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
         const errorMessage = err instanceof Error
             ? err.message
             : "Unknown error";
-        throw error(404, {
-            message: `Failed to load sourcedir: ${errorMessage}`,
-        });
+        throw error(404, `Failed to load sourcedir: ${errorMessage}`);
     }
 };

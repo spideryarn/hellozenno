@@ -11,7 +11,7 @@
 <div class="container">
   <h1 class="h3 mb-4">Admin</h1>
   <div class="list-group">
-    <a href="/admin/users" data-sveltekit-preload-data="off" class="list-group-item list-group-item-action">Users</a>
+    <a href="/admin/users" data-sveltekit-preload-data="false" class="list-group-item list-group-item-action">Users</a>
   </div>
 </div>
 

@@ -4,7 +4,7 @@
   import { unifiedSearch } from '$lib/api';
   import type { SearchResult } from '$lib/types';
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   import { SITE_NAME } from '$lib/config';
   import { truncate } from '$lib/utils';
   import SearchBarMini from '$lib/components/SearchBarMini.svelte';

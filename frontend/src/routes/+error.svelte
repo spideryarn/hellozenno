@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { get_language_name } from '$lib/utils';
-  import { dev } from '$app/environment';
+  import { dev } from '$app/env';
   import { SITE_NAME, CONTACT_EMAIL } from '$lib/config';
   import MultilingualApology from '$lib/components/MultilingualApology.svelte';
   import ContactButton from '$lib/components/ContactButton.svelte';

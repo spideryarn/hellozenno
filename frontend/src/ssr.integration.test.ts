@@ -426,7 +426,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 			for (const link of links) {
 				// SvelteKit goes by the nearest element that has the attribute
 				const nearest = link.closest('[data-sveltekit-preload-data]');
-				expect(nearest?.getAttribute('data-sveltekit-preload-data'), link.outerHTML).toBe('off');
+				expect(nearest?.getAttribute('data-sveltekit-preload-data'), link.outerHTML).toBe('false');
 			}
 		}
 	});
@@ -454,6 +454,8 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/language/el/wordform/α?q=ά#top')).toBe(
 			'/language/el/wordform/%CE%B1?q=%CE%AC#top'
 		);
+		// The address of a 404 page
+		expect(await location('/no-such-page')).toBe('/auth/profile');
 	});
 
 	it('gives the login form the same destination', async () => {
@@ -464,5 +466,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await shown('/language/el/lemmas')).toBe('/language/el/lemmas');
 		expect(await shown('/')).toBe('/');
 		expect(await shown('/\\elsewhere.example/about')).toBe('/auth/profile');
+		expect(await shown('/no-such-page')).toBe('/auth/profile');
+		expect(await shown('/bad%')).toBe('/auth/profile');
 	});
 });

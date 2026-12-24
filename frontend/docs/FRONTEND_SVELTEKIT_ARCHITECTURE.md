@@ -12,9 +12,9 @@ Hello Zenno/
 │   └── ...               # Models, utils, etc.
 │
 └── frontend/ (SvelteKit App)
-    ├── svelte.config.js  # SvelteKit framework configuration
-    ├── vite.config.js    # Vite build tool configuration
+    ├── vite.config.ts    # Vite, SvelteKit and Vitest configuration
     ├── src/
+    │   ├── env.ts          # The PUBLIC_* variables the app may import from $app/env/public
     │   ├── app.html        # HTML shell template
     │   ├── hooks.server.js # Server-side request hooks (e.g., for auth)
     │   ├── routes/         # Application pages and API endpoints (See SITE_ORGANISATION.md)
@@ -53,7 +53,7 @@ This project represents a transition from a Flask/Jinja/Svelte application to a 
 The SvelteKit development server (`scripts/local/run_sveltekit.sh`):
 - Is typically run by the user separately (e.g., via `npm run dev` or a script).
 - Uses Vite for fast Hot Module Replacement (HMR).
-- Configuration is managed in `svelte.config.js` and `vite.config.js`.
+- Configuration is managed in `vite.config.ts` (SvelteKit 3 has no `svelte.config.js`).
 - Logs are usually output to the console or configured location (e.g., `logs/frontend.log`).
 
 ## Flask API Backend Integration
@@ -76,9 +76,12 @@ For detailed information about the authentication implementation, see [Authentic
 
 The application utilizes Svelte 5's runes for state management, primarily through SvelteKit's built-in `$app/state` module for page data and potentially custom stores located in `src/lib/stores/` for global or cross-component state.
 
-The migration was performed using the SvelteKit migration tool: `npx sv migrate app-state`
+Components in runes mode import `page` from `$app/state`. Components that still use `export let` and `$:`
+import it from `$lib/page-store` and read `$page`: a `$:` statement does not notice a change inside
+`$app/state`'s page, so it would go stale after a client-side navigation. When you convert one of them to
+runes, switch its import.
 
-This change ensures compatibility with future SvelteKit versions, as `$app/stores` will be removed in SvelteKit 3.
+`$lib` is our own alias since SvelteKit 3, set in both `vite.config.ts` and `tsconfig.json`.
 
 ## Special Routing Features
 

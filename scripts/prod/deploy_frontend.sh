@@ -38,8 +38,8 @@ fi
 # Build the environment variables command line arguments.
 #
 # We pass each var via BOTH -e (runtime) AND -b (build-env, alias for
-# --build-env) because SvelteKit inlines `$env/static/public` (any PUBLIC_*
-# var) at build time. If a var is only passed as -e, the built bundle ships
+# --build-env) because SvelteKit inlines the PUBLIC_* vars declared in
+# frontend/src/env.ts at build time. If a var is only passed as -e, the built bundle ships
 # with the OLD value from Vercel's project-level env vars, even though SSR
 # uses the new value. This bit us during the 2026-05-25 publishable-key
 # rotation: see docs/conversations/260525a_supabase_pat_compromise_remediation.md

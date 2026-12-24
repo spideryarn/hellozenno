@@ -4,7 +4,7 @@
 
   let supabaseClient: any = null;
   // Get supabase from root layout data (provided client-side only)
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   $: supabaseClient = $page.data.supabase ?? null;
 
   interface UserRow {
@@ -77,7 +77,7 @@
   />
   <p class="text-muted small mt-3">Click a row to view details (coming soon).</p>
   <div class="mt-3">
-    <a href="/admin" data-sveltekit-preload-data="off" class="btn btn-sm btn-secondary">Back</a>
+    <a href="/admin" data-sveltekit-preload-data="false" class="btn btn-sm btn-secondary">Back</a>
   </div>
   
 </div>

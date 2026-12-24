@@ -5,7 +5,7 @@
    */
   
   import { onMount, onDestroy } from 'svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   
   // Props for the component
   // Image source URL (required)

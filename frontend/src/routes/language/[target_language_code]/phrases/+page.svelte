@@ -3,7 +3,7 @@
     import DataGrid from '$lib/components/DataGrid.svelte';
     import { SITE_NAME } from '$lib/config';
     import { Breadcrumbs, type BreadcrumbItem } from '$lib';
-    // import { page } from '$app/stores'; // page store not used, can be removed or commented if planned for future
+    // import { page } from '$lib/page-store'; // page store not used, can be removed or commented if planned for future
     
     export let data: PageData;
     
@@ -24,7 +24,7 @@
     import { apiFetch } from '$lib/api';
     import { RouteName } from '$lib/generated/routes';
     import { onMount } from 'svelte';
-    import { browser } from '$app/environment';
+    import { browser } from '$app/env';
 
     // Define a type for the phrase row data
     interface PhraseRow {

@@ -23,7 +23,7 @@
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
   import { SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
   import { derived, writable } from 'svelte/store';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   import type { SupabaseClient } from '@supabase/supabase-js';
   
   export let sourcefile: Sourcefile;
@@ -668,7 +668,7 @@
           Practice Flashcards
         </a>
         <div class="section-divider"></div>
-        <a href={learnUrl} data-sveltekit-preload-data="off" class="button">
+        <a href={learnUrl} data-sveltekit-preload-data="false" class="button">
           Learn (MVP)
         </a>
       </div>

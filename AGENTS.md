@@ -109,7 +109,7 @@ cd frontend && npm run lint        # prettier --check + eslint (`npm run format`
 Known baseline (don't be alarmed, and please don't "fix" it in an unrelated PR):
 - `ruff check .` reports ~261 findings, mostly unused imports/variables.
 - `black --check .` wants to reformat ~84 files (was ~52 under black 25.1.0).
-- `npm run lint` fails on ~193 prettier formatting diffs, so eslint never gets to run.
+- `npm run lint` fails on ~191 prettier formatting diffs, so eslint never gets to run.
   `npx eslint .` on its own reports ~601 errors.
 
 CI (`.github/workflows/lint-and-typecheck.yml`) runs all of these, and the
@@ -118,13 +118,11 @@ block a PR; the rest are advisory until the backlog is
 cleared. If you clear one, flip its `continue-on-error` off in the same commit.
 
 ### Frontend dependencies
-- **Node 22.17+ or 24** (`engines` in `frontend/package.json`, enforced by `engine-strict`). Vercel picks
-  its build and runtime version from the same line. CI uses 24.
+- **Node 22.17+ or 24** (`engines` in `frontend/package.json`, enforced by `engine-strict`). SvelteKit 3
+  needs it, and Vercel picks its build and runtime version from the same line. CI uses 24.
 - Avoid releases less than a week old unless they fix something urgent:
   `npm update --before=$(date -v-7d +%F)` (on Linux `date -d '7 days ago' +%F`).
-- Prefer upgrading a parent package to adding an `overrides` entry. There are two: `cookie` under
-  `@sveltejs/kit`, because SvelteKit 2 asks for 0.6 (0.7 checks
-  names, values, domains and paths more strictly; the built server uses the 1.x copy from `@supabase/ssr`), and `tar` under
+- Prefer upgrading a parent package to adding an `overrides` entry. There is one, `tar` under
   `@mapbox/node-pre-gyp`, because no release of node-pre-gyp accepts a patched tar yet. It arrives with
   adapter-vercel, which never touches tar. `node-pre-gyp install` itself does **not** work with tar 8, so
   drop the override if you ever add a native module that installs that way. It fails loudly.

@@ -62,8 +62,6 @@ export const load: PageServerLoad = async ({ params, fetch, locals: { supabase, 
         const errorMessage = err instanceof Error
             ? err.message
             : "Unknown error";
-        throw error(404, {
-            message: `Failed to load sourcefile: ${errorMessage}`,
-        });
+        throw error(404, `Failed to load sourcefile: ${errorMessage}`);
     }
 }; 

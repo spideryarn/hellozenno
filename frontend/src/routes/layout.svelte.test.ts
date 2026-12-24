@@ -9,10 +9,10 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	onNavigate: vi.fn()
 }));
-vi.mock('$app/stores', async () => {
+vi.mock('$lib/page-store', async () => {
 	const { readable } = await import('svelte/store');
 	const page = readable({ url: new URL('http://localhost/about'), params: {}, data: {} });
-	return { page, navigating: readable(null) };
+	return { page };
 });
 
 import Layout from './+layout.svelte';

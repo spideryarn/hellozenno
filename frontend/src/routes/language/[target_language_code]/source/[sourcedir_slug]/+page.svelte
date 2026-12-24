@@ -10,7 +10,7 @@
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import { onMount } from 'svelte';
   import { Breadcrumbs, DescriptionFormatted, SourcedirHeader, type BreadcrumbItem } from '$lib';
-  import { page } from '$app/stores';
+  import { page } from '$lib/page-store';
   import DataGrid from '$lib/components/DataGrid.svelte';
   import { createUserIdColumn } from '$lib/datagrid/utils';
   // PDF rendering library (browser-side)
