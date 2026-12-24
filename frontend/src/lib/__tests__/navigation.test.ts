@@ -30,4 +30,10 @@ describe('links to one thing', () => {
 		expect(decodeURIComponent(url)).toBe(readable);
 		expect(pages.some((pattern) => pattern.test(url))).toBe(true);
 	});
+
+	it('encodes every part', () => {
+		const odd = { target_language_code: 'a/b', sourcedir_slug: 'c?', sourcefile_slug: 'd#' };
+
+		expect(getPageUrl('sourcefile_text', odd)).toBe('/language/a%2Fb/source/c%3F/d%23/text');
+	});
 });

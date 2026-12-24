@@ -3,6 +3,7 @@
 The pages themselves are in the frontend, at the same kind of address.
 """
 
+import unicodedata
 from io import BytesIO
 from pathlib import Path
 
@@ -38,7 +39,7 @@ def _get_sourcefile_with_content(
 
 def _header_safe(filename: str) -> str:
     """Without line breaks and the like, which a header can't hold."""
-    return "".join(char if char.isprintable() else " " for char in filename)
+    return "".join(" " if unicodedata.category(c) == "Cc" else c for c in filename)
 
 
 def access_sourcefile(

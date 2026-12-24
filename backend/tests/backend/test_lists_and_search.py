@@ -67,9 +67,10 @@ def test_lists_are_sorted_and_keep_to_one_language(client):
 
 
 def test_list_of_folders(client):
-    full = Sourcedir.create(path="Full", target_language_code="el")
+    # The newest is last in the alphabet, which is not the order that `date` gives
     Sourcedir.create(path="empty", target_language_code="el")
-    Sourcedir.create(path="French", target_language_code="fr")
+    full = Sourcedir.create(path="full", target_language_code="el")
+    Sourcedir.create(path="french", target_language_code="fr")
     Sourcefile.create(
         sourcedir=full,
         filename="a.txt",
@@ -84,7 +85,7 @@ def test_list_of_folders(client):
     assert [
         (folder["name"], folder["is_empty"], folder["statistics"]["file_count"])
         for folder in folders["sources"]
-    ] == [("empty", True, 0), ("Full", False, 1)]
+    ] == [("empty", True, 0), ("full", False, 1)]
 
 
 def _match(wordform):

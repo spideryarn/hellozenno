@@ -40,7 +40,7 @@ def test_uploaded_files_are_sent_whole_or_in_part(client, monkeypatch, tmp_path)
         ).slug
         return f"/language/el/source/{folder.slug}/{slug}"
 
-    image = file("γάτα.PNG", "image", image_data=b"a picture")
+    image = file("γάτα می\u200cروم.PNG", "image", image_data=b"a picture")
     audio = file("song.mp3", "audio", audio_data=b"some sound")
     text = file("story.txt", "text", audio_data=b"read aloud")
     # Renaming a file doesn't refuse this
@@ -56,7 +56,7 @@ def test_uploaded_files_are_sent_whole_or_in_part(client, monkeypatch, tmp_path)
     assert download.data == b"a picture"
     disposition = download.headers["Content-Disposition"]
     assert disposition.startswith("attachment")
-    assert quote("γάτα.PNG") in disposition
+    assert quote("γάτα می\u200cروم.PNG") in disposition
 
     for action in ("view", "download", "audio"):
         assert client.get(f"{two_lines}/{action}").status_code == 200
