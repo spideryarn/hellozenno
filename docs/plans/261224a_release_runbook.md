@@ -48,7 +48,7 @@ So this is everything on `main` since then:
    ./scripts/prod/check_backup.sh ~/dev/hellozenno/backup/<the file it names>
    ```
 
-   It must end "Every row of every table was restored". The file holds readers' data: keep it out of git and shared folders.
+   It must end "Every row of every table was restored". One or two restore errors are normal, such as `transaction_timeout`, a setting newer than production's Postgres 15. The file holds readers' data: keep it out of git and shared folders.
 5. See which migrations will run. This only reads. It must list 049 and nothing else:
 
    ```bash
@@ -131,4 +131,4 @@ ALTER TABLE lemmaaudio ADD COLUMN voice_name varchar(255);
 UPDATE lemmaaudio SET voice_name = metadata->>'voice_name';
 ```
 
-**The backup** is the last resort: restoring it loses everything readers have done since. Nothing in this release should need it. Ask Greg first.
+**The backup** is the last resort: restoring it loses everything readers have done since. Nothing in this release should need it. Ask Greg first. A backup made by the laptop's `pg_dump` 18 was tested to restore in full into Postgres 15.8, production's version. Don't use `psql`'s `ON_ERROR_STOP` or `--single-transaction`: the newer setting's harmless error would stop it.

@@ -22,7 +22,7 @@ for role in $(grep -oE '(OWNER TO|TO|FOR ROLE) "?[a-z_]+"?;?$' "$FILE" | sed -E 
     db -c "CREATE ROLE \"$role\"" >/dev/null 2>&1 || true
 done
 db -f "$FILE" >/dev/null 2>"$DIR/errors" || true
-echo "Restored, with $(grep -c ERROR "$DIR/errors" || true) errors (missing Supabase extensions are expected)"
+echo "Restored, with $(grep -c ERROR "$DIR/errors" || true) errors (expected: missing Supabase extensions, and settings from a newer pg_dump)"
 
 # Rows of each of our tables, and the logins, in the file: the lines between its COPY and the closing \.
 awk '/^COPY (public\.|auth\.users )/ {t=$2; gsub(/"/, "", t); n=0; next}
