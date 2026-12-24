@@ -112,8 +112,8 @@ Known baseline (don't be alarmed, and please don't "fix" it in an unrelated PR):
 - `npm run lint` fails on ~193 prettier formatting diffs, so eslint never gets to run.
   `npx eslint .` on its own reports ~601 errors.
 
-CI (`.github/workflows/lint-and-typecheck.yml`) runs all of these, and the
-frontend tests and production build. The fatal ruff subset, `npm run check`, the tests and the build
+CI (`.github/workflows/lint-and-typecheck.yml`) runs all of these, the backend and
+frontend tests, and the production build. The fatal ruff subset, `npm run check`, the tests and the build
 block a PR; the rest are advisory until the backlog is
 cleared. If you clear one, flip its `continue-on-error` off in the same commit.
 

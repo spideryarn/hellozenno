@@ -15,6 +15,7 @@ from utils.audio_utils import ensure_audio_data
 LIVE_API_KEY = os.environ.get("ELEVENLABS_LIVE_API_KEY", "").strip()
 
 
+@pytest.mark.uses_network
 @pytest.mark.skipif(not LIVE_API_KEY, reason="Set ELEVENLABS_LIVE_API_KEY to run")
 @pytest.mark.parametrize("voice_name", ELEVENLABS_VOICE_POOL)
 def test_voice_works(voice_name, monkeypatch):

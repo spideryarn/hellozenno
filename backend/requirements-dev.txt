@@ -1,4 +1,4 @@
--r requirements.txt
+-r requirements-test.txt
 beautifulsoup4
 black==26.10.1  # pinned: formatting output varies between releases; keep in step with CI
 ruff==0.13.0  # pinned: new releases add rules; keep in step with .github/workflows/lint-and-typecheck.yml
@@ -9,7 +9,6 @@ ipykernel
 matplotlib
 numpy
 pandas
-pytest
 pytest-watch 
 playwright==1.42.0
 pytest-playwright==0.4.3
