@@ -186,6 +186,7 @@
   
   // Cleanup timeouts and abort in-flight requests on component destroy
   onDestroy(() => {
+    pendingRuns = 0;
     if (autoProcessTimeout) {
       clearTimeout(autoProcessTimeout);
       autoProcessTimeout = null;
@@ -313,7 +314,10 @@
         
         // Start processing with the current number of iterations
         // The processAll method now handles initialization internally
-        await processingQueue.processAll(iterations);
+        showSuccessNotification = false;
+        const success = await processingQueue.processAll(iterations);
+        // Trying again won't help until the reader has seen the error
+        if ($myProcessingState.error) pendingRuns = 0;
         
         // Check if we have processed data
         if ($myProcessingState.processedSourcefileData) {
@@ -321,11 +325,7 @@
           dispatchProcessingComplete($myProcessingState.processedSourcefileData);
           
           // Show success notification briefly (only for the last batch)
-          if (
-            pendingRuns === 0 &&
-            !$myProcessingState.error &&
-            $myProcessingState.failedWords.length === 0
-          ) {
+          if (pendingRuns === 0 && success) {
             // Clear any existing timeout
             if (successNotificationTimeout) {
               clearTimeout(successNotificationTimeout);

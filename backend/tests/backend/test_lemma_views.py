@@ -408,7 +408,7 @@ def test_unreadable_answer_leaves_the_word_as_it_was(
     )
 
     assert response.status_code == 500
-    assert "couldn't be read" in response.get_json()["description"]
+    assert "couldn't be read" in response.get_json()["reason"]
     lemma = Lemma.get_by_id(lemma.id)
     assert not lemma.is_complete  # so it is tried again
     assert lemma.etymology == "from λιμήν"

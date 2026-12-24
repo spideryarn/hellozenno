@@ -57,7 +57,7 @@ describe('SourcefileProcessingQueue', () => {
   const fails = (status = 500) => () => ({
     ok: false,
     status,
-    json: async () => ({ error: 'Failed', description: 'The AI service is busy.' })
+    json: async () => ({ error: 'Failed', reason: 'The AI service is busy.' })
   });
   const newQueue = () => new SourcefileProcessingQueue(null, 'es', 'dir', 'file', 'text');
 
@@ -124,9 +124,30 @@ describe('SourcefileProcessingQueue', () => {
   });
 
   it("doesn't show the reader technical detail", async () => {
-    fakeServer({ uno: () => ({ ok: true, json: async () => JSON.parse('<html>proxy') }) });
+    fakeServer({
+      uno: () => ({ ok: true, json: async () => JSON.parse('<html>proxy') }),
+      dos: () => ({
+        ok: false,
+        status: 502,
+        json: async () => ({ error: 'KeyError: x', description: 'at line 5' })
+      })
+    });
     await newQueue().processAll(1);
-    expect(get(processingState).failedWords[0].reason).toContain("couldn't be read");
+    const [uno, dos] = get(processingState).failedWords;
+    expect(uno.reason).toContain("couldn't be read");
+    expect(dos.reason).toBe("The server couldn't complete it.");
+  });
+
+  it('hands nothing to the page if the reader leaves during the last request', async () => {
+    fakeServer({ uno: works });
+    const queue = newQueue();
+    // @ts-expect-error private
+    queue.getFullSourcefileData = async () => {
+      queue.abort();
+      return { stats: {} };
+    };
+    expect(await queue.processAll(1)).toBe(false);
+    expect(get(processingState).processedSourcefileData).toBeNull();
   });
 });
 

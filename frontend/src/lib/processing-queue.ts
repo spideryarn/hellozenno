@@ -360,9 +360,7 @@ export class SourcefileProcessingQueue {
       if (import.meta.env.DEV) console.log(`${step.type} response status:`, response.status);
 
       if (!response.ok) {
-        let errorData: { error: string; description?: string } = {
-          error: step.lemma ? "The server couldn't complete it." : `HTTP error ${response.status}`
-        };
+        let errorData: { error: string; reason?: string } = { error: `HTTP error ${response.status}` };
         try {
           errorData = await response.json();
         } catch (e) { /* Ignore JSON parsing error */ }
@@ -389,7 +387,9 @@ export class SourcefileProcessingQueue {
           return { ok: true };
         } else {
           throw new StepError(
-            (step.lemma && errorData.description) || errorData.error || `Failed to process ${step.type}`
+            step.lemma
+              ? errorData.reason || "The server couldn't complete it."
+              : errorData.error || `Failed to process ${step.type}`
           );
         }
       } else {
@@ -421,8 +421,15 @@ export class SourcefileProcessingQueue {
   }
 
 
+  private endQuietly(runId: number): false {
+    this.updateStateIfCurrent(runId, state => ({ ...state, isProcessing: false, error: null }));
+    return false;
+  }
+
   // Start processing for a given number of iterations
   public async processAll(iterations: number = 1): Promise<boolean> {
+    if (this.aborted) return false;
+
     // Assign a new run ID to prevent stale updates from previous runs
     const runId = nextRunId++;
     
@@ -549,6 +556,8 @@ export class SourcefileProcessingQueue {
     // 5. Wait for normal steps to complete
     await runQueue.onIdle();
     
+    if (this.aborted) return this.endQuietly(runId);
+
     // 6. If not aborted, re-fetch status and process lemma metadata with fresh data
     if (!aborted) {
       if (import.meta.env.DEV) console.log('Normal steps complete. Re-fetching status for fresh lemma metadata...');
@@ -622,15 +631,14 @@ export class SourcefileProcessingQueue {
       // If freshStatus is null, we already logged warning above
     }
 
-    if (this.aborted) {
-      this.updateStateIfCurrent(runId, state => ({ ...state, isProcessing: false, error: null }));
-      return false;
-    }
+    if (this.aborted) return this.endQuietly(runId);
 
     // Final state update - only if this run is still current
     if (import.meta.env.DEV) console.log('Processing finished. Fetching final data...');
     try {
       const finalSourcefileData = await this.getFullSourcefileData(); // Fetch final state for UI update
+      // Otherwise this text would replace the one on the page the reader has gone to
+      if (this.aborted) return this.endQuietly(runId);
       this.updateStateIfCurrent(runId, state => ({
         ...state,
         isProcessing: false, // Processing is complete (or stopped due to error)

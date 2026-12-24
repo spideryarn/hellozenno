@@ -399,7 +399,7 @@ def complete_lemma_metadata_api(target_language_code: str, lemma: str):
 
     except Exception as e:
         response = jsonify(
-            {"error": "Failed to complete lemma metadata", "description": generation_error_message(e, "complete lemma metadata")}
+            {"error": "Failed to complete lemma metadata", "reason": generation_error_message(e, "complete lemma metadata")}
         )
         response.status_code = 500
         return response

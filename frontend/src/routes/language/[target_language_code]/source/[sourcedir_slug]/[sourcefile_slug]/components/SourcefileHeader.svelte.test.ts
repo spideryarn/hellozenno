@@ -11,13 +11,16 @@ vi.mock('$app/stores', async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 // One word works, then "dos" gets this answer
-async function processWith(status: number) {
+async function processWith(status: number, { clicks = 1, wordListFails = false } = {}) {
+  let lists = 0;
   const fresh = { stats: { wordforms_count: 2, phrases_count: 0 } };
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.includes('/dos/')) {
-      return { ok: false, status, json: async () => ({ error: 'x', description: 'It was busy.' }) };
+      return { ok: false, status, json: async () => ({ error: 'x', reason: 'It was busy.' }) };
     }
     if (!url.includes('status')) return { ok: true, json: async () => fresh };
+    // The list is asked for before the first steps, and again after them
+    if (++lists === 2 && wordListFails) return { ok: false, status: 500 };
     const words = [{ lemma: 'uno' }, { lemma: 'dos' }];
     return { ok: true, json: async () => ({ status: {
       has_text: true,
@@ -46,19 +49,31 @@ async function processWith(status: number) {
       data: { session: {}, supabase: null }
     }
   });
-  await fireEvent.click(getByText('Process this text'));
+  const button = getByText('Process this text');
+  for (let i = 0; i < clicks; i++) await fireEvent.click(button);
   await waitFor(() => expect(updated).toHaveBeenCalled());
-  return container;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return { container, lists };
 }
 
 test('lists the word that failed, and still updates the page', async () => {
-  const container = await processWith(500);
+  const { container } = await processWith(500);
   expect(container.textContent).toContain('dos: It was busy.');
   expect(container.textContent).not.toContain('Successfully');
 });
 
 test('still updates the page when the reader has been logged out', async () => {
-  const container = await processWith(401);
+  const { container } = await processWith(401);
   expect(container.textContent).toContain('log in');
+  expect(container.textContent).not.toContain('Successfully');
+});
+
+test("doesn't run the queued clicks once the reader has been logged out", async () => {
+  const { lists } = await processWith(401, { clicks: 3 });
+  expect(lists).toBe(2);
+});
+
+test("doesn't claim success when the list of words couldn't be fetched", async () => {
+  const { container } = await processWith(500, { wordListFails: true });
   expect(container.textContent).not.toContain('Successfully');
 });
