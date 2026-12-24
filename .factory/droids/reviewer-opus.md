@@ -1,7 +1,7 @@
 ---
 name: reviewer-opus
 description: Deep code reviewer - nuanced analysis for complex changes
-model: claude-opus-4-5-20251101
+model: claude-opus-5-6
 reasoningEffort: high
 tools: ["Read", "LS", "Grep", "Glob"]
 ---

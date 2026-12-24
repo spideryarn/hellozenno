@@ -53,7 +53,7 @@ Supported sourcefile types:
 - image: Image files that contain text, stored in image_data field
        Text is extracted using OCR during processing
 - audio: Audio files (MP3), stored in audio_data field
-       Text is extracted using Whisper API during processing
+       Text is extracted using OpenAI during processing
 
 The processing pipeline is the same for all types:
 1. Extract text (from direct input, OCR, or speech-to-text)
@@ -133,13 +133,13 @@ def get_text_from_sourcefile(
                     ),
                 }
 
-        # If no subtitles or not YouTube, fall back to Whisper transcription
+        # If no subtitles or not YouTube, transcribe the audio
         # Create a temporary file with the correct extension
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_file:
             temp_file.write(sourcefile_entry.audio_data)
             temp_file.flush()
 
-            # Convert language name to code for Whisper API
+            # Convert language name to code for transcription
             target_language_code = sourcefile_entry.sourcedir.target_language_code
             txt_tgt, extra = transcribe_audio(
                 Path(temp_file.name), target_language_code
@@ -152,7 +152,7 @@ def get_text_from_sourcefile(
                 pass
 
             # Add text source to metadata
-            extra["text_source"] = "whisper_transcription"
+            extra["text_source"] = "audio_transcription"
 
             # Make extra metadata JSON-serializable
             if extra:

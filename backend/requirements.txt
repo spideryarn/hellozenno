@@ -11,7 +11,7 @@ gjdutils>=0.6.3  # Sonnet 5 support - see backend/docs/DEVOPS.md before changing
 gunicorn
 jinja2
 loguru>=0.7.2  # For simplified logging
-openai
+openai>=3.76.1,<4  # `languages` for gpt-transcribe
 peewee>=3.17.0,<4  # 4.x removed PooledPostgresqlExtDatabase from playhouse.pool
 peewee-migrate>=1.12.2,<1.14  # 1.14 removed add_columns etc, which old migrations call - see backend/docs/MIGRATIONS.md
 pendulum
