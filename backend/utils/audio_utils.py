@@ -154,8 +154,9 @@ def _speech_error(error: ApiError | httpx.HTTPError) -> SpeechGenerationError:
 
     detail = error.body.get("detail") if isinstance(error.body, dict) else None
     detail = detail if isinstance(detail, dict) else {}
-    # "status" is what they used before "code"
-    codes = [str(detail.get("code") or ""), str(detail.get("status") or "")]
+    # "status" is what they used before "code", but it can say more, e.g. "quota_exceeded" where
+    # "code" is "unauthorized"
+    codes = [str(detail.get("status") or ""), str(detail.get("code") or "")]
     # They don't say what a voice they have retired gives. The voice is part of the URL, so "not
     # found" may well mean the voice, whatever the code.
     # Never for login, credit or rate limits.

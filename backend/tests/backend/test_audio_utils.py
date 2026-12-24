@@ -151,3 +151,15 @@ def test_whether_another_voice_might_work(
     with pytest.raises(SpeechGenerationError) as error:
         ensure_audio_data("One")
     assert error.value.about_the_voice is about_the_voice
+
+
+def test_an_error_is_logged_by_its_more_specific_code(elevenlabs, monkeypatch):
+    detail = {"code": "unauthorized", "status": "quota_exceeded"}
+    monkeypatch.setattr(
+        elevenlabs,
+        "_respond",
+        lambda request: httpx.Response(401, json={"detail": detail}),
+    )
+    with pytest.raises(SpeechGenerationError) as error:
+        ensure_audio_data("One")
+    assert error.value.reason == "quota_exceeded"
