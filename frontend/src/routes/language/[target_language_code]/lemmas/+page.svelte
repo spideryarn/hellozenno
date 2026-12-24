@@ -59,7 +59,7 @@
         return;
     }
 
-    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete ${data.is_admin ? 'all its wordforms' : 'any of its wordforms that you added'}.`)) {
+    if (confirm(`Are you sure you want to delete the lemma "${lemmaValue}"?\nThis will also delete all associated wordforms.`)) {
       try {
         await apiFetch({
           supabaseClient: supabaseClient,

@@ -824,6 +824,11 @@ def generate_sourcefile_api(target_language_code: str):
         sourcedir_path = (
             sourcedir_path_raw.strip() if isinstance(sourcedir_path_raw, str) else None
         ) or gen_sf.DEFAULT_SOURCEDIR_NAME
+        if not slugify(sourcedir_path):
+            return (
+                jsonify({"error": "The name needs at least one letter or number"}),
+                400,
+            )
 
         # Choose level if not provided
         if language_level is None:

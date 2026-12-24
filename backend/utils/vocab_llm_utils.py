@@ -312,7 +312,7 @@ def metadata_for_lemma_full(
         if len(slug) > 255:
             slug = slug[:255]
 
-        # Create sentence if it doesn't exist
+        # Create sentence if it doesn't exist, or add its translation if that's missing
         # Use sourcefile_id=None, sourcedir_id=None to distinguish from "learn" sentences
         sentence, _ = Sentence.get_or_create(
             target_language_code=target_language_code,
@@ -324,6 +324,10 @@ def metadata_for_lemma_full(
                 "slug": slug,
             },
         )
+
+        if not sentence.translation:
+            sentence.translation = example["translation"]
+            sentence.save(only=["translation", "updated_at"])
 
         # Create both the example sentence link and the lemma-sentence relationship
         LemmaExampleSentence.update_or_create(

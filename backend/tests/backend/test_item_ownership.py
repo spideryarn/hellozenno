@@ -96,6 +96,10 @@ OPEN_TO_ALL = {
     "sourcefile_api.process_individual_words_api",
     "sourcefile_api.process_sourcefile_api",
     "sourcefile_api.update_sourcefile_description_api",
+    "sourcefile_processing_api.extract_text_api",
+    "sourcefile_processing_api.process_phrases_api",
+    "sourcefile_processing_api.process_wordforms_api",
+    "sourcefile_processing_api.translate_api",
 }
 
 
@@ -173,6 +177,8 @@ def test_only_the_creator_or_an_admin(
         set_creator(item, SOMEONE_ELSE if allowed else ME)
     item = items[ACTIONS[view][0]]
     set_creator(item, creator)
+    if view == lemma_api.delete_lemma_api:
+        set_creator(items["wordform"], creator)
     sign_in(is_admin)
     before = row(item)
 
@@ -219,6 +225,7 @@ def test_a_lemma_goes_even_if_others_recorded_or_ignored_it(client, items, sign_
     sign_in()
     lemma = items["lemma"]
     set_creator(lemma, ME)
+    set_creator(items["wordform"], ME)
     LemmaAudio.create(
         lemma=lemma,
         provider="elevenlabs",
@@ -231,22 +238,21 @@ def test_a_lemma_goes_even_if_others_recorded_or_ignored_it(client, items, sign_
     assert not row(lemma)
 
 
+@pytest.mark.parametrize("wordform_creator", [SOMEONE_ELSE, None])
 @pytest.mark.parametrize("is_admin", [False, True])
-def test_other_peoples_word_forms_outlive_the_lemma(client, items, sign_in, is_admin):
+def test_a_lemma_with_other_peoples_word_forms_needs_an_admin(
+    client, items, sign_in, is_admin, wordform_creator
+):
     sign_in(is_admin)
-    lemma = items["lemma"]
-    set_creator(lemma, ME)
-    wordforms = {}
-    for creator in (ME, SOMEONE_ELSE, None):
-        wordform = Wordform.create(
-            wordform=f"form {creator}", target_language_code="el", lemma_entry=lemma
-        )
-        set_creator(wordform, creator)
-        wordforms[creator] = wordform
-    assert call(client, lemma_api.delete_lemma_api, items).status_code == 204
-    left = {creator for creator, wordform in wordforms.items() if row(wordform)}
-    assert left == (set() if is_admin else {SOMEONE_ELSE, None})
-    assert all(row(wordforms[creator])["lemma_entry"] is None for creator in left)
+    set_creator(items["lemma"], ME)
+    set_creator(items["wordform"], wordform_creator)
+    response = call(client, lemma_api.delete_lemma_api, items)
+    if is_admin:
+        assert response.status_code == 204
+    else:
+        assert response.status_code == 403
+        assert "Other people have added word forms" in response.get_json()["message"]
+        assert row(items["lemma"]) and row(items["wordform"])
 
 
 def test_a_recording_added_meanwhile_is_kept(client, items, sign_in, monkeypatch):
@@ -305,6 +311,7 @@ def test_processing_keeps_a_rename_and_a_recording_made_meanwhile(items, monkeyp
         ("sourcedir/el", "POST", {"path": "!!!"}),
         ("sourcedir/el/empty-dir/rename", "PUT", {"new_name": "!!!"}),
         ("sentence/el/{sentence}/rename", "PUT", {"new_text": "!!!"}),
+        ("sourcefile/el/generate", "POST", {"sourcedir_path": "!!!"}),
     ],
 )
 def test_names_that_make_no_address_are_refused(
@@ -432,6 +439,7 @@ def test_searching_for_a_new_wordform_keeps_its_existing_lemma(fixture_for_testi
     )
     assert created and wordform.lemma_entry == lemma
     assert row(lemma) == before
+    assert not wordform.is_lemma
 
 
 def test_generating_a_sentence_again_keeps_its_translation(fixture_for_testing_db):
@@ -500,6 +508,43 @@ def test_finishing_a_lemma_saves_only_what_belongs_in_it(items, monkeypatch):
     assert after["target_language_code"] == "el"
     assert after["etymology"] == "from somewhere"
     assert after["is_complete"] is True
+
+
+def test_a_blank_answer_does_not_replace_what_is_there(fixture_for_testing_db):
+    lemma = create_test_lemma(
+        fixture_for_testing_db, translations=["good"], part_of_speech="adjective"
+    )
+    answer = {
+        "translations": [],
+        "part_of_speech": "unknown",
+        "etymology": "",
+        "register": "formal",
+    }
+    saved = Lemma.save_generated(lemma.lemma, "el", answer, is_complete=True)
+    assert (saved.translations, saved.part_of_speech) == (["good"], "adjective")
+    assert (saved.etymology, saved.register) == ("", "formal")
+
+
+@pytest.mark.parametrize("field", ["text_target", "text_english"])
+def test_text_that_arrived_meanwhile_is_kept(items, monkeypatch, field):
+    sourcefile = items["sourcefile"]
+    text = {"text_target": "κείμενο", "text_english": "", field: ""}
+    Sourcefile.update(**text, metadata={}).execute()
+
+    def slow(*args, **kwargs):
+        Sourcefile.update({field: "theirs", "metadata": {"theirs": True}}).execute()
+        return "mine", {"mine": True}
+
+    monkeypatch.setattr(sourcefile_utils, "get_text_from_sourcefile", slow)
+    monkeypatch.setattr(sourcefile_utils, "translate_to_english", slow)
+    loaded = Sourcefile.get_by_id(sourcefile.id)
+    if field == "text_target":
+        entry = sourcefile_utils.ensure_text_extracted(loaded)
+    else:
+        entry = sourcefile_utils.ensure_translation(loaded)
+    saved = row(sourcefile)
+    assert getattr(entry, field) == saved[field] == "theirs"
+    assert saved["metadata"] == {"theirs": True}
 
 
 def test_filling_in_the_same_entry_at_once(fixture_for_testing_db):

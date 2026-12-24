@@ -5,7 +5,7 @@ These endpoints follow the standard pattern:
 /api/lang/lemma/...
 """
 
-from flask import Blueprint, g, jsonify, request, send_file
+from flask import Blueprint, jsonify, request, send_file
 import io
 from peewee import DoesNotExist, fn, prefetch
 import logging
@@ -572,7 +572,7 @@ def get_ignored_lemmas_api(target_language_code: str):
 @lemma_api_bp.route("/<target_language_code>/lemma/<lemma>/delete", methods=["POST"])
 @api_auth_required
 def delete_lemma_api(target_language_code: str, lemma: str):
-    """Delete a lemma and its word forms, but not word forms that somebody else added."""
+    """Delete a lemma and its word forms, if they can all be deleted by this person."""
     # URL decode the lemma parameter to handle non-Latin characters properly
     # Defense in depth: decode explicitly here, in addition to middleware
     lemma = urllib.parse.unquote(lemma)
@@ -591,13 +591,23 @@ def delete_lemma_api(target_language_code: str, lemma: str):
             )
             if not may_change(lemma_model):
                 return not_yours_response()
-            if not getattr(g, "is_admin", False):
-                # Word forms go with their lemma, except those that somebody else added
-                Wordform.update(lemma_entry=None).where(
-                    Wordform.lemma_entry == lemma_model,
-                    Wordform.created_by.is_null()
-                    | (Wordform.created_by != g.user_id),
-                ).execute()
+            # Its word forms go too, so they have to be ours as well
+            if not all(
+                may_change(wordform)
+                for wordform in Wordform.select(Wordform.created_by).where(
+                    Wordform.lemma_entry == lemma_model
+                )
+            ):
+                message = (
+                    "Other people have added word forms to this, "
+                    "so only an admin can delete it."
+                )
+                return (
+                    jsonify(
+                        {"error": "Forbidden", "reason": "has_others", "message": message}
+                    ),
+                    403,
+                )
             lemma_model.delete_instance()
         # Return 204 No Content on successful deletion
         return "", 204

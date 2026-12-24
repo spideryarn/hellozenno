@@ -575,7 +575,8 @@ def learn_sourcefile_generate_api(
                 item = {
                     "sentence": sentence_text,
                     "translation": db_sentence.translation,
-                    "used_lemmas": used_lemmas,
+                    "used_lemmas": db_sentence.generation_metadata.get("used_lemmas")
+                    or [],
                     "language_level": db_sentence.language_level,
                     "audio_data_url": (
                         f"/api/lang/sentence/{target_language_code}/{sent_id}/audio?variant_id={selected_variant_id}"

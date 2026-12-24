@@ -116,6 +116,8 @@ class BaseModel(Model):
                 # Create new record with combined lookup and updates
                 return cls.create(**lookup, **updates), True
 
+    BLANKS = (None, "", "unknown", [], {})
+
     @classmethod
     def create_or_fill(cls, lookup: dict, values: dict):
         """Create the entry, or fill in only what an existing one is missing.
@@ -126,7 +128,6 @@ class BaseModel(Model):
         Returns:
             Tuple of (instance, created)
         """
-        blanks = (None, "", "unknown", [], {})
         with cls._meta.database.atomic():  # type: ignore
             # Locked, so that two people filling it in at once don't undo each other
             existing = cls.select().filter(**lookup).for_update()
@@ -143,7 +144,7 @@ class BaseModel(Model):
             missing = [
                 field
                 for field, value in values.items()
-                if getattr(instance, field) in blanks and value not in blanks
+                if getattr(instance, field) in cls.BLANKS and value not in cls.BLANKS
             ]
             if missing:
                 for field in missing:
@@ -209,7 +210,10 @@ class Lemma(BaseModel):
         metadata: dict,
         is_complete: bool = False,
     ) -> "Lemma":
-        """Save what a model wrote about a lemma, unless its entry is already complete."""
+        """Save what a model wrote about a lemma, unless its entry is already complete.
+
+        A blank answer doesn't replace something we already have.
+        """
         values = {k: metadata[k] for k in cls.GENERATED_FIELDS if k in metadata}
         with cls._meta.database.atomic():  # type: ignore
             instance, _ = cls.create_or_fill(
@@ -218,7 +222,8 @@ class Lemma(BaseModel):
             )
             if not instance.is_complete:
                 for field, value in values.items():
-                    setattr(instance, field, value)
+                    if value not in cls.BLANKS or getattr(instance, field) is None:
+                        setattr(instance, field, value)
                 instance.is_complete = is_complete
                 instance.save(only=[*values, "is_complete", "updated_at"])
         return instance
@@ -469,7 +474,7 @@ class Wordform(BaseModel):
             "translations": metadata.get("translations", []),
             "inflection_type": metadata.get("inflection_type"),
             "possible_misspellings": metadata.get("possible_misspellings"),
-            "is_lemma": metadata.get("is_lemma", False),
+            "is_lemma": metadata.get("is_lemma", wordform == metadata.get("lemma")),
         }
 
         return cls.create_or_fill(

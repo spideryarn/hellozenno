@@ -68,21 +68,21 @@ def generate_sentence(
     )
 
     if not created:
-        updated = False
+        updated = []
         if translation and not db_sentence.translation:
             db_sentence.translation = translation
-            updated = True
+            updated.append("translation")
         if language_level and not db_sentence.language_level:
             db_sentence.language_level = language_level
-            updated = True
+            updated.append("language_level")
         if provenance and db_sentence.provenance != provenance:
             db_sentence.provenance = provenance
-            updated = True
+            updated.append("provenance")
         if generation_metadata and not db_sentence.generation_metadata:
             db_sentence.generation_metadata = generation_metadata
-            updated = True
+            updated.append("generation_metadata")
         if updated:
-            db_sentence.save()
+            db_sentence.save(only=[*updated, "updated_at"])
 
     # Add lemma relationships if provided
     if lemma_words:

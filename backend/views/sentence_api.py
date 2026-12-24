@@ -247,7 +247,7 @@ def rename_sentence_api(target_language_code: str, slug: str):
         sentence.sentence = new_text
         sentence.slug = slugify(new_text)  # Manually update slug
 
-        sentence.save()
+        sentence.save(only=["sentence", "slug", "updated_at"])
 
         return jsonify({"new_text": new_text, "new_slug": sentence.slug}), 200
 

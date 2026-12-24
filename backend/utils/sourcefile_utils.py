@@ -288,6 +288,27 @@ def _has_blob(sourcefile_entry, kind: str) -> bool:
     return bool(flag)
 
 
+def _save_unless_present(sourcefile_entry, field: str, value: str, metadata: dict):
+    """Save generated text, unless somebody else's arrived while we were waiting for it.
+
+    Saves nothing else, or it would undo a rename or move made meanwhile.
+    """
+    with Sourcefile._meta.database.atomic():  # type: ignore
+        saved = (
+            Sourcefile.select(getattr(Sourcefile, field), Sourcefile.metadata)
+            .where(Sourcefile.id == sourcefile_entry.id)
+            .for_update()
+            .get()
+        )
+        sourcefile_entry.metadata = saved.metadata or {}
+        if getattr(saved, field):
+            setattr(sourcefile_entry, field, getattr(saved, field))
+            return
+        sourcefile_entry.metadata.update(metadata)
+        setattr(sourcefile_entry, field, value)
+        sourcefile_entry.save(only=[field, "metadata", "updated_at"])
+
+
 def ensure_text_extracted(sourcefile_entry):
     """Extract text if not already present based on sourcefile type."""
     if sourcefile_entry.text_target:
@@ -299,12 +320,9 @@ def ensure_text_extracted(sourcefile_entry):
         sourcefile_entry, target_language_name
     )
     pop_multi(extra_metadata, ["extract_json_from_markdown"])
-    if sourcefile_entry.metadata is None:
-        sourcefile_entry.metadata = {}
-    sourcefile_entry.metadata.update(extra_metadata)
-    sourcefile_entry.text_target = extracted_text
-    # Only these, or it would undo a rename or move made while we were waiting
-    sourcefile_entry.save(only=["text_target", "metadata", "updated_at"])
+    _save_unless_present(
+        sourcefile_entry, "text_target", extracted_text, extra_metadata
+    )
     return sourcefile_entry
 
 
@@ -324,11 +342,12 @@ def ensure_translation(sourcefile_entry):
         translation_metadata,
         ["response", "extract_json_from_markdown", "client", "extra"],
     )
-    sourcefile_entry.text_english = translated_text
-    if sourcefile_entry.metadata is None:
-        sourcefile_entry.metadata = {}
-    sourcefile_entry.metadata["translation"] = translation_metadata
-    sourcefile_entry.save(only=["text_english", "metadata", "updated_at"])
+    _save_unless_present(
+        sourcefile_entry,
+        "text_english",
+        translated_text,
+        {"translation": translation_metadata},
+    )
     return sourcefile_entry
 
 
