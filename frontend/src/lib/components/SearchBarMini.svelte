@@ -16,8 +16,10 @@
 
   // The box follows a suggestion or the Back button, unless the reader has typed something since
   let lastSearch = initialQuery;
+  let pendingSearch = '';
+  let searches = 0;
   function follow(query: string) {
-    if (searchQuery === lastSearch) searchQuery = query;
+    if (searchQuery.trim() === lastSearch) searchQuery = query;
     lastSearch = query;
   }
   $: follow(initialQuery);
@@ -33,7 +35,8 @@
   });
   
   function buildSearchUrl(query: string, languageCode: string) {
-    if (!query.trim() || !languageCode) return '';
+    query = query.trim();
+    if (!query || !languageCode) return '';
     return `/language/${languageCode}/search?q=${encodeURIComponent(query)}`;
   }
   
@@ -52,7 +55,8 @@
     // Before anything is awaited, or the browser follows the link too
     event?.preventDefault();
 
-    if (!query.trim()) return;
+    query = query.trim();
+    if (!query) return;
     if (!targetLanguageCode) {
       console.error('Target language code not provided to SearchBarMini component');
       return;
@@ -62,12 +66,19 @@
     if (!url) return;
 
     if (isOnSearchPage()) {
+      if (query === pendingSearch) return;
+      const thisSearch = ++searches;
+      pendingSearch = query;
       isSearching = true;
       lastSearch = query;
       try {
         await goto(url);
       } finally {
-        isSearching = false;
+        // Unless a later search is still going
+        if (thisSearch === searches) {
+          pendingSearch = '';
+          isSearching = false;
+        }
       }
     } else {
       window.open(url, '_blank', 'noopener');

@@ -15,7 +15,10 @@ import Wordform from './[target_language_code]/wordform/[wordform]/+page.svelte'
 import Wordforms from './[target_language_code]/wordforms/+page.svelte';
 
 const page = vi.hoisted(() => ({ set: (_value: object) => {} }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), invalidateAll: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	invalidateAll: vi.fn()
+}));
 vi.mock('$app/stores', async () => {
 	const { writable } = await import('svelte/store');
 	const store = writable({});
@@ -155,11 +158,26 @@ it('a second search shows what the server found, and does not search again', asy
 	expect(box).toHaveValue('first');
 	expect(screen.getByText('like-first')).toHaveAttribute('href', url('like-first'));
 
-	await fireEvent.input(box, { target: { value: 'second' } });
+	const finish: (() => void)[] = [];
+	vi.mocked(goto).mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
+	const type = (value: string) => fireEvent.input(box, { target: { value } });
 	const button = screen.getByRole('button', { name: 'Search' });
+	await type('second ');
 	expect(button).toHaveAttribute('href', url('second'));
 	expect(await fireEvent.click(button)).toBe(false); // or the browser would follow the link as well
-	expect(vi.mocked(goto).mock.calls).toEqual([[url('second')]]);
+	await fireEvent.keyDown(box, { key: 'Enter' });
+	expect(vi.mocked(goto).mock.calls).toEqual([[url('second')]]); // still going, so not again
+
+	await type('other');
+	await fireEvent.keyDown(box, { key: 'Enter' });
+	await type('second');
+	await fireEvent.keyDown(box, { key: 'Enter' });
+	expect(goto).toHaveBeenCalledTimes(3);
+	finish[0]();
+	await new Promise((resolve) => setTimeout(resolve));
+	expect(button).toHaveClass('disabled');
+	finish[2]();
+	await waitFor(() => expect(button).not.toHaveClass('disabled'));
 
 	const arrive = async (query: string) => {
 		void rerender(found(query));
