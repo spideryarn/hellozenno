@@ -104,9 +104,9 @@ Suggestion from Claude. A text is translated once, and processing it again keeps
 only way to get another is to upload the text again. A button like the one in 7 could replace just the translation,
 for the person who added the text or an admin.
 
-## 9. Two small fixes for the next batch
+## 9. Small fixes for the next batch
 
-From Claude, 2026-12-24. Neither is a new fault.
+From Claude, 2026-12-24. None is a new fault.
 
 - **Say when a text wasn't made, even after the reader has left the page.** Refused uploads, typed texts and YouTube
   links already do. Generating a text with AI (on a source's page and on the Generate page) and adding a web link
@@ -116,5 +116,7 @@ From Claude, 2026-12-24. Neither is a new fault.
   or a total of 0, so the page says "No data". It should answer with an error, which the page already shows. The order
   also needs the user's id as a second key, or users with equal values can repeat or go missing between pages. And the
   "Target Lang" heading can be clicked, but sorts by when users joined.
+- **Saving a description.** When it fails, the reader sees two alerts, from the page's header and from the editor.
+  One is enough.
 
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.

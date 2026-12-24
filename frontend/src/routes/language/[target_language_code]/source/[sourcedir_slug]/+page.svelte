@@ -454,46 +454,48 @@
     showCreateTextModal = false;
   }
   
+  /**
+   * Asks the API to create a text, and opens it if the reader is still here.
+   * They are told of a failure even if they have left, or they would believe that the text was saved.
+   * Returns whether it was created. The caller's button then stays disabled while the text opens.
+   */
+  async function createText(name: string, routeName: RouteName, body: object): Promise<boolean> {
+    const headers = await createAuthHeaders('application/json');
+    let response: Response;
+    let answer: { slug?: string; error?: string };
+    try {
+      response = await fetch(
+        getApiUrl(routeName, { target_language_code, sourcedir_slug: sourcedir.slug }),
+        { method: 'POST', headers, body: JSON.stringify(body) }
+      );
+      answer = await response.json();
+    } catch (error) {
+      // It may have been created, and only the answer lost
+      console.error('No readable answer about a new text:', error);
+      alert(`We couldn't confirm whether ${name} was created. Please check "${sourcedir.path}" before trying again.`);
+      return false;
+    }
+    if (!response.ok) {
+      alert(`We couldn't create ${name}: ${answer.error || 'something went wrong'}`);
+      return false;
+    }
+    await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${answer.slug}`));
+    return true;
+  }
+
   async function submitCreateText() {
     if (!textTitle.trim() || !textContent.trim() || isCreatingText) {
       return; // Validation should prevent this, but double-check
     }
     
     isCreatingText = true;
-    const title = textTitle.trim();
-    
-    try {
-      // Get headers with auth token
-      const headers = await createAuthHeaders('application/json');
-      
-      const response = await fetch(
-        getApiUrl(RouteName.SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API, {
-          target_language_code: target_language_code,
-          sourcedir_slug: sourcedir.slug
-        }),
-        {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({
-            title,
-            text_target: textContent.trim(),
-            description: textDescription.trim() || null
-          })
-        }
-      );
-      
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to create text file');
-      }
-      
-      const data = await response.json();
-      await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
-    } catch (error) {
-      // Said even if the reader has left the page, as for uploads
-      alert(`The text "${title}" wasn't created: ${error instanceof Error ? error.message : String(error)}`);
-      isCreatingText = false; // Reset only on error, since on success we navigate away
-    }
+    // Read together, before any wait: the reader may close the box and start on another text
+    const body = {
+      title: textTitle.trim(),
+      text_target: textContent.trim(),
+      description: textDescription.trim() || null
+    };
+    isCreatingText = await createText(`the text "${body.title}"`, RouteName.SOURCEFILE_API_CREATE_SOURCEFILE_FROM_TEXT_API, body);
   }
 
   // Generate AI Content submit
@@ -546,35 +548,7 @@
     
     isDownloadingYoutube = true;
     const url = youtubeUrl.trim();
-    
-    try {
-      // Get headers with auth token
-      const headers = await createAuthHeaders('application/json');
-      
-      const response = await fetch(
-        getApiUrl(RouteName.SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API, {
-          target_language_code: target_language_code,
-          sourcedir_slug: sourcedir.slug
-        }),
-        {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({ youtube_url: url })
-        }
-      );
-      
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to download YouTube audio');
-      }
-      
-      const data = await response.json();
-      await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
-    } catch (error) {
-      // Said even if the reader has left the page, as for uploads
-      alert(`The text from ${url} wasn't created: ${error instanceof Error ? error.message : String(error)}`);
-      isDownloadingYoutube = false; // Reset only on error, since on success we navigate away
-    }
+    isDownloadingYoutube = await createText(`the text from ${url}`, RouteName.SOURCEFILE_API_ADD_SOURCEFILE_FROM_YOUTUBE_API, { youtube_url: url });
   }
   
   // URL Upload Modal Function

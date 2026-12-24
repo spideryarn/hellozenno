@@ -150,13 +150,12 @@ it.each(
 	expect(alert).toHaveBeenCalledTimes(stays(leaves) && status === 500 ? 1 : 0);
 });
 
+const source = {
+	...{ target_language_code: 'el', sourcedir: { path: 'My texts', slug: 'dir' } },
+	...{ sourcefiles: [], supported_languages: [], metadata: {} }
+};
 it('says which upload was refused, even after the reader has left', async () => {
-	const { container, unmount } = render(Sourcedir, {
-		data: {
-			...{ target_language_code: 'el', sourcedir: { path: 'My texts', slug: 'dir' } },
-			...{ sourcefiles: [], supported_languages: [], metadata: {} }
-		}
-	} as never);
+	const { container, unmount } = render(Sourcedir, { data: source } as never);
 	const files = [new File(['x'], 'good.jpg'), new File(['x'], 'big.jpg')];
 	await fireEvent.change(container.querySelector('#fileInput')!, { target: { files } });
 	await vi.advanceTimersByTimeAsync(0);
@@ -169,4 +168,41 @@ it('says which upload was refused, even after the reader has left', async () => 
 	expect(alert.mock.calls).toEqual([[message]]);
 	expect(location).toMatchObject({ href: 'here' });
 	expect(location.reload).not.toHaveBeenCalled();
+});
+
+it.each([
+	[
+		'refused',
+		() => Response.json({ error: 'No' }, { status: 400 }),
+		/couldn't create .*"first".*No$/
+	],
+	['cut off', () => new Response('{"sl'), /couldn't confirm whether .*"first".*check "My texts"/],
+	['created', () => Response.json({ slug: 'new' }), null]
+])('a text that is %s, when another is begun meanwhile', async (_, response, message) => {
+	let logIn = (_session: object) => {};
+	const getSession = () => new Promise<object>((resolve) => (logIn = resolve));
+	render(Sourcedir, {
+		data: { ...source, session: {}, supabase: { auth: { getSession } } }
+	} as never);
+	const create = () => screen.getByRole('button', { name: /Creat(e|ing\.\.\.)$/ });
+	const fill = async (text: string) => {
+		await fireEvent.click(screen.getByRole('button', { name: 'Create From Text' }));
+		for (const field of [/^Title/, /^Description/, /^Text Content/])
+			await fireEvent.input(screen.getByLabelText(field), { target: { value: text } });
+	};
+	await fill('first');
+	await fireEvent.click(create());
+	await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+	await fill('second');
+	logIn({ data: {} });
+	await vi.advanceTimersByTimeAsync(0);
+	const [, request] = fetch.mock.calls[0] as unknown as [string, { body: string }];
+	const sent = { title: 'first', text_target: 'first', description: 'first' };
+	expect(JSON.parse(request.body)).toEqual(sent);
+	answer(response());
+	await vi.advanceTimersByTimeAsync(0);
+	expect(alert.mock.calls).toEqual(message ? [[expect.stringMatching(message)]] : []);
+	expect(location.href).toBe(message ? 'here' : '/language/el/source/dir/new');
+	if (message) expect(create()).toBeEnabled();
+	else expect(create()).toBeDisabled(); // or a second click would create it twice
 });
