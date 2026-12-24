@@ -36,8 +36,9 @@ def test_voice_works(voice_name, monkeypatch):
 def test_every_language_is_supported_by_its_model():
     """ElevenLabs gives no error for a language that a model doesn't support: it garbles it."""
     models = {
-        model.model_id: {language.language_id for language in model.languages}
+        model.model_id: {language.language_id for language in model.languages or []}
         for model in ElevenLabs(api_key=LIVE_API_KEY).models.list()
+        if model.can_do_text_to_speech
     }
     unsupported = {
         language
