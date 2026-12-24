@@ -8,7 +8,9 @@ from contextlib import contextmanager
 
 import pytest
 
+from db_models import LemmaAudio, Sentence
 from tests.fixtures_for_tests import (
+    SAMPLE_LEMMA_DATA,
     TEST_TARGET_LANGUAGE_CODE,
     create_complete_test_data,
     create_test_lemma,
@@ -90,6 +92,11 @@ PUBLIC_ENDPOINTS = {
     "wordform_views.wordforms_list_vw",
 }
 
+# The old pages are left out, as is get_mp3_api: it serves a file we don't have here
+API_ENDPOINTS = {
+    endpoint for endpoint in PUBLIC_ENDPOINTS if endpoint.split(".")[0].endswith("_api")
+} - {"wordform_api.get_mp3_api"}
+
 PAID_FUNCTIONS = (
     "generate_gpt_from_template",
     "transcribe_audio",
@@ -100,7 +107,9 @@ PAID_FUNCTIONS = (
 @pytest.fixture
 def signed_out_app(monkeypatch, fixture_for_testing_db):
     """The app as api/index.py builds it, with the real login check."""
-    # Importing it would otherwise rewrite the frontend's generated files
+    # Importing it would otherwise redirect the logs of later tests, and rewrite the frontend's
+    # generated files
+    monkeypatch.setattr("utils.logging_utils.setup_logging", lambda **kwargs: None)
     monkeypatch.setattr("utils.url_registry.generate_typescript_routes", lambda app: "")
     monkeypatch.setattr(
         "utils.language_data_generator.generate_typescript_language_data",
@@ -186,7 +195,9 @@ def test_public_routes_do_not_write_or_spend(
 ):
     db = fixture_for_testing_db
     data = create_complete_test_data(db)
-    lemma, sentence = data["lemma"], data["sentence"]
+    sentence = data["sentence"]
+    lemma = create_test_lemma(db, **SAMPLE_LEMMA_DATA)
+    LemmaAudio.create(lemma=lemma, provider="elevenlabs", audio_data=b"x", metadata={})
     # create_complete_test_data returns the links to the sourcefile under these two names
     phrase, wordform = data["phrase"].phrase, data["wordform"].wordform
     sourcedir = data["sourcedirs"]["with_files"]
@@ -194,6 +205,9 @@ def test_public_routes_do_not_write_or_spend(
         db, sourcedir, filename="new.jpg", text_target="", text_english="", metadata={}
     )
     create_test_lemma(db, lemma="incomplete", translations=[])
+    unrecorded = Sentence.create(
+        target_language_code=TEST_TARGET_LANGUAGE_CODE, sentence="new", translation="new"
+    )
     existing = {
         "target_language_code": TEST_TARGET_LANGUAGE_CODE,
         "sourcedir_slug": sourcedir.slug,
@@ -202,7 +216,7 @@ def test_public_routes_do_not_write_or_spend(
         "wordform": wordform.wordform,
         "word": wordform.wordform,
         "phrase": phrase.canonical_form,
-        "sentence_id": sentence.id,
+        "sentence": sentence,
         "filename": "img/favicon.ico",
     }
     # The second set has everything still to generate
@@ -212,6 +226,7 @@ def test_public_routes_do_not_write_or_spend(
         "lemma": "incomplete",
         "wordform": "missing",
         "word": "missing",
+        "sentence": unrecorded,
     }
     missing = {**to_generate, "lemma": "missing"}
 
@@ -220,12 +235,17 @@ def test_public_routes_do_not_write_or_spend(
     for rule, method in routes(signed_out_app):
         if method != "GET" or rule.endpoint not in PUBLIC_ENDPOINTS:
             continue
-        slug = (phrase if "phrase" in rule.endpoint else sentence).slug
         for values in (existing, to_generate, missing):
-            args = {arg: {**values, "slug": slug}[arg] for arg in rule.arguments}
+            shown = phrase if "phrase" in rule.endpoint else values["sentence"]
+            values = {**values, "slug": shown.slug, "sentence_id": values["sentence"].id}
+            args = {arg: values[arg] for arg in rule.arguments}
             with signed_out_app.test_request_context():
                 url = signed_out_app.url_for(rule.endpoint, **args)
             with side_effects() as seen:
-                client.get(url)
+                status = client.get(url).status_code
             problems += [f"{rule.endpoint}: {effect}" for effect in seen]
+            # Signed-out readers can still see what exists
+            if values["lemma"] == lemma.lemma and rule.endpoint in API_ENDPOINTS:
+                if status != 200:
+                    problems.append(f"{rule.endpoint} gave {status}")
     assert not problems, "\n".join(problems)
