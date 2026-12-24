@@ -139,7 +139,7 @@
         {
           id: "what-tech-stack-is-used",
           question: "What technology stack is Hello Zenno built on?",
-          answer: "Hello Zenno uses Anthropic Claude Sonnet 3.7, a cutting-edge LLM, for generating content. It uses Eleven Labs for audio generation. The backend is built with Python Flask, and the frontend uses SvelteKit. The application is hosted on Vercel with Supabase for the database."
+          answer: "Hello Zenno uses Anthropic Claude Sonnet, a cutting-edge LLM, for generating content. It uses Eleven Labs for audio generation. The backend is built with Python Flask, and the frontend uses SvelteKit. The application is hosted on Vercel with Supabase for the database."
         },
         {
           id: "mobile-apps-offline",

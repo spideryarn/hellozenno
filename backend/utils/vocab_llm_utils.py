@@ -1,7 +1,7 @@
 import json
 import time
 import os
-from anthropic import Anthropic
+from anthropic import Anthropic, NotFoundError
 from openai import OpenAI
 from pprint import pprint
 import re
@@ -16,6 +16,7 @@ from config import (
 from gjdutils.llm_utils import (
     generate_gpt_from_template as _generate_gpt_from_template,
 )
+from utils.claude_models import newest_sonnet, sonnet_version
 from utils.prompt_utils import get_prompt_template_path
 from utils.env_config import CLAUDE_API_KEY, OPENAI_API_KEY
 from utils.lang_utils import get_language_name, get_target_language_code
@@ -43,15 +44,68 @@ EMPTY_LOGD = {
 anthropic_client = Anthropic(api_key=CLAUDE_API_KEY.get_secret_value())
 openai_client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
 
+# Set when CLAUDE_MODEL_NAME turns out to be retired.
+_replacement_model: str | None = None
+
 
 def generate_gpt_from_template(*args, **kwargs):
     """gjdutils' version, but using HelloZenno's own choice of Claude model.
 
     Every LLM call in the app goes through here, so `config.CLAUDE_MODEL_NAME` is
     the single place to change the model. Pass `model=` explicitly to override.
+
+    If Anthropic has retired our model, retries once with the newest Sonnet, and
+    keeps using that one until the process ends.
     """
-    kwargs.setdefault("model", CLAUDE_MODEL_NAME)
-    return _generate_gpt_from_template(*args, **kwargs)
+    global _replacement_model
+
+    if "model" in kwargs:
+        return _generate_gpt_from_template(*args, **kwargs)
+
+    model = current_claude_model()
+    try:
+        return _generate_gpt_from_template(*args, **kwargs, model=model)
+    except NotFoundError as e:
+        if not _is_model_missing(e, model):
+            raise
+        logger.error(
+            "Claude model {} no longer exists. Update CLAUDE_MODEL_NAME: "
+            "see docs/reference/CLAUDE_MODELS.md",
+            model,
+        )
+        replacement = _find_newer_sonnet(kwargs.get("client", anthropic_client), model)
+        if replacement is None:
+            raise
+
+    logger.error("Retrying with {} instead of {}", replacement, model)
+    result = _generate_gpt_from_template(*args, **kwargs, model=replacement)
+    _replacement_model = replacement
+    return result
+
+
+def current_claude_model() -> str:
+    """The model in use: the configured one, unless it turned out to be retired."""
+    return _replacement_model or CLAUDE_MODEL_NAME
+
+
+def _is_model_missing(error: NotFoundError, model: str) -> bool:
+    # The API says "model: <id>", sometimes followed by " was not found. It was
+    # retired on ...". Other missing things are also 404 not_found_error.
+    body = error.body if isinstance(error.body, dict) else {}
+    message = str((body.get("error") or {}).get("message", ""))
+    return message == f"model: {model}" or message.startswith(f"model: {model} ")
+
+
+def _find_newer_sonnet(client: Anthropic, model: str) -> str | None:
+    try:
+        newest = newest_sonnet(m.id for m in client.models.list())
+    except Exception as e:
+        logger.error("Could not list Claude models: {}", e)
+        return None
+    if newest and (sonnet_version(newest) or ()) > (sonnet_version(model) or ()):
+        return newest
+    logger.error("No Sonnet newer than {} is available", model)
+    return None
 
 
 def extract_text_from_image(

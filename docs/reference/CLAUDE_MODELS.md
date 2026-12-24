@@ -9,32 +9,35 @@ See also:
 ## Current model
 
 `config.CLAUDE_MODEL_NAME` (in `backend/config.py`) is the single place the model
-is set. It is currently `claude-sonnet-5`.
+is set. It is currently `claude-sonnet-5-6`.
 
 Every LLM call goes through `utils.vocab_llm_utils.generate_gpt_from_template`,
 a thin wrapper around gjdutils' function that injects `CLAUDE_MODEL_NAME`. To
 change models, edit that one constant. To override for a single call, pass
 `model=` explicitly.
 
-Model IDs from the 4.6 generation onwards (`claude-sonnet-5`, `claude-opus-5`,
-`claude-haiku-4-5`) are pinned snapshots - they never silently roll to a
-different model - so it is safe to hardcode them.
+Anthropic has no "latest" name. Model IDs from the 4.6 generation onwards
+(`claude-sonnet-5-6`, `claude-opus-5-6`) are pinned snapshots - they never silently
+roll to a different model - so it is safe to hardcode them.
 
 ## When a model gets retired
 
-Anthropic retires old models. **A retired model returns HTTP 404 and every LLM
-call in the app fails**, with no deploy and no code change to point at.
+A retired model returns HTTP 404. This broke every Claude-backed feature for
+about ten weeks in 2026, after Sonnet 4 was retired on 2026-06-15: the test suite
+mocks the LLM, `/sys/health-check` only tests Flask, and Anthropic's email was
+missed. Two things now guard against that:
 
-This has already bitten us once. We were on `claude-sonnet-4-0`, an alias for
-`claude-sonnet-4-20250514`, which was deprecated 2026-04-14 and **retired
-2026-06-15**. Every Claude-backed feature - wordform and lemma metadata,
-translations, sentence generation, sourcefile processing, the `/learn` flow -
-was broken in production for about ten weeks before anyone noticed.
-
-Nothing in our setup caught it:
-- `/sys/health-check` tests Flask, not Claude.
-- Every backend test mocks `generate_gpt_from_template`, so the suite passed throughout.
-- The deprecation email went to the account owner 60+ days ahead and was missed.
+1. **A weekly reminder.** `.github/workflows/claude-model-check.yml` runs
+   `scripts/check_claude_model.py`, which reads Anthropic's public deprecations
+   page. It opens or updates one GitHub issue, "Claude model needs updating", when
+   our model is no longer Active or a newer Sonnet is Active. If it can't
+   understand the page, the run fails. **GitHub turns off scheduled workflows in
+   public repos after 60 days without activity**; turn it back on in the Actions tab.
+2. **A safety net.** If a call fails because our model no longer exists,
+   `generate_gpt_from_template` logs an error, retries once with the newest Sonnet
+   that the API lists, and uses that one until the process ends. It never switches
+   while our model works, and never replaces a model passed as `model=`. Every new
+   server process makes the failing call again, so still update the constant.
 
 **To check what is currently callable**, list the live models (this is free):
 
@@ -52,8 +55,8 @@ Anthropic's deprecation schedule: https://platform.claude.com/docs/en/about-clau
 
 Newer models are not always drop-in. When moving to a current model, check:
 
-- **`temperature` / `top_p` / `top_k` are rejected** on Sonnet 5, Opus 5 and the
-  4.7+ family - HTTP 400 from the API, or a `TypeError` from the SDK itself on
+- **`temperature` / `top_p` / `top_k` are rejected** on Sonnet 5 and later, Opus 5
+  and the 4.7+ family - HTTP 400 from the API, or a `TypeError` from the SDK itself on
   anthropic 1.x, which removed the parameter. gjdutils therefore omits the
   keyword entirely unless it is explicitly set, rather than passing `NOT_GIVEN`.
 - **`response.content[0]` is often a `thinking` block, not the answer.** Current
@@ -66,8 +69,13 @@ Newer models are not always drop-in. When moving to a current model, check:
   `max_tokens` is 16384 to leave headroom.
 - **`stop_reason: "refusal"` arrives as HTTP 200**, not an exception. gjdutils
   raises on it rather than reading a missing content block.
+- **Newer models take prompts more literally.** Sonnet 5.6 answered `Use "\n\n" to
+  separate paragraphs` with a typed backslash and n. Compare the old and new models
+  on real calls, and read the text itself, not just whether the JSON parses.
+- **The default effort is `medium` on Sonnet 5.6** (`high` on Sonnet 5), and gjdutils
+  can't set it. Medium did as well on our templates, and faster.
 
-The handling for all four lives in `gjdutils/src/gjdutils/llms_claude.py`
+The handling for the first four lives in `gjdutils/src/gjdutils/llms_claude.py`
 (`call_claude_gpt`), not in this repo - see DEVOPS.md for how that reaches
 production.
 

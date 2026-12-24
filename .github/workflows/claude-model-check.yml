@@ -1,0 +1,35 @@
+name: Claude model check
+
+# Opens one issue when the Claude model in backend/config.py is no longer active or a
+# newer Sonnet is out. See docs/reference/CLAUDE_MODELS.md.
+#
+# GitHub turns off scheduled workflows in a public repo after 60 days without
+# activity. Re-enable it on the Actions tab.
+on:
+  schedule:
+    - cron: '17 7 * * 1' # Mondays, 07:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs at once could each open an issue.
+concurrency:
+  group: claude-model-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_claude_model.py --report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
