@@ -83,7 +83,7 @@ With `--frontend-only`, the API is the same as before, whatever the table says.
 | The frontend deploy | The API is new, the frontend is old. They work together | Fix, then run the same command with `--frontend-only` |
 | "was built, but is not live" | That part is still the old one, unless Vercel was only slow | Look at what is live, with the commands below. If it is still the old one, run `vercel promote <the ID it gave>` in that part's folder |
 
-**If it is cut off part way,** the site still works: each step leaves a working mix of old and new. The end of the log shows the step it had reached. A Vercel build that had started can still finish and go live, so wait a few minutes, then see what is live with the two commands below, adding `--scope <orgId in .vercel/project.json>` if Vercel can't find them. Then run `release.sh` again. If neither part has changed, it starts afresh, and every step is safe to repeat. If only the API has, it changes nothing, and tells you to add `--frontend-only`. If the first run is still going, it says so. After a fix it is a new commit and a new record, so for a rollback use the earliest `live_before_....txt` in `BACKUP_DIR`: it has the API's deployment, then the frontend's.
+**If it is cut off part way,** the site still works: each step leaves a working mix of old and new. The end of the log shows the step it had reached. A Vercel build that had started can still finish and go live, so wait a few minutes, then see what is live with the two commands below, adding `--scope <orgId in .vercel/project.json>` if Vercel can't find them. Then run `release.sh` again. If neither part has changed, it starts afresh, and every step is safe to repeat. If only the API has, it changes nothing, and tells you to add `--frontend-only`. If the first run is still going, it says so. After a fix it is a new commit and a new record, so for a rollback use the `live_before_<commit>.txt` in `BACKUP_DIR` from this release's first try: it has the API's deployment, then the frontend's.
 
 ```bash
 (cd backend && vercel inspect https://api.hellozenno.com)
@@ -126,8 +126,7 @@ It takes seconds, and needs no build. **Afterwards, Vercel stops putting new dep
 **Migration 050:** this undoes the last migration that ran, so check first, with `migrate.sh --dry-run`, that it says there is nothing to run. It turns row-level security off for the five tables that the website reads, and leaves the rest closed. From the clean checkout, with its `.venv` on:
 
 ```bash
-(unset DATABASE_URL; set -a; source .env.prod; set +a; cd backend && VERCEL=1 python -m utils.migrate rollback)
-./scripts/prod/check_direct_reads.sh
+./scripts/prod/migrate.sh --undo-last && ./scripts/prod/check_direct_reads.sh
 ```
 
 The next full deploy would run it again, so fix it first.

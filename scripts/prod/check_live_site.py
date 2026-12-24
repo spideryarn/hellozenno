@@ -9,7 +9,6 @@ For what needs a login, see the list in docs/plans/261224a_release_runbook.md.
 """
 
 import argparse
-import html
 import json
 import re
 import sys
@@ -18,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager
+from html.parser import HTMLParser
 
 API = "https://api.hellozenno.com"
 SITE = "https://www.hellozenno.com"
@@ -46,10 +46,40 @@ def fetch(url, method="GET", body=None, headers=None):
         return error.code, error.headers, error.read()
 
 
-def visible(page):
-    """The text that a page shows, without spaces, because words in the middle of it may be links."""
-    text = re.sub(r"(?s)<(head|script|style)\b.*?</\1>|<[^>]*>", "", page.decode())
-    return "".join(html.unescape(text).split())
+class Page(HTMLParser):
+    """What a reader sees of a page: its text without spaces, as words in it may be links, and how many
+    of its words lead to a word's page."""
+
+    def __init__(self, content):
+        super().__init__()
+        self.text = ""
+        self.words = 0
+        self.hidden = None
+        self.in_word = False
+        self.feed(content.decode())
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("head", "script", "style"):
+            self.hidden = self.hidden or tag
+        elif tag == "a":
+            attrs = dict(attrs)
+            self.in_word = "word-link" in (attrs.get("class") or "").split() and (
+                "/wordform/" in (attrs.get("href") or "")
+            )
+
+    def handle_endtag(self, tag):
+        if tag == self.hidden:
+            self.hidden = None
+        elif tag == "a":
+            self.in_word = False
+
+    def handle_data(self, data):
+        if self.hidden or not data.strip():
+            return
+        self.text += "".join(data.split())
+        if self.in_word:
+            self.words += 1
+            self.in_word = False
 
 
 def ask_api(path, pick=lambda answer: answer):
@@ -204,7 +234,7 @@ for path, pattern in {
         with needs_api(NEEDS.get(path.split("/")[-1], {})):
             status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
             expect(status == 200, f"status {status}")
-            expect(re.search(pattern, visible(content)), f"'{pattern}' is not on it")
+            expect(re.search(pattern, Page(content).text), f"'{pattern}' is not on it")
         return f"{len(content) // 1024} KB"
 
 
@@ -259,7 +289,7 @@ def _():
         {f"/api/lang/word/el/wordform/{urllib.parse.quote(WORD)}": has_the_word}
     ):
         status, _, content = fetch(f"{SITE}{WORD_PAGE}?{fresh}")
-        page = visible(content)
+        page = Page(content).text
         expect(status == 200, f"status {status}")
         expect(WORD in page and "good" in page, "the word or its meaning is missing")
     return WORD
@@ -292,13 +322,7 @@ def _():
             with needs_api(needs):
                 status, _, content = fetch(f"{SITE}{path}?{fresh}")
                 expect(status == 200, f"{path}: status {status}")
-                page = re.sub(r"(?s)<script\b.*?</script>", "", content.decode())
-                words = len(
-                    re.findall(
-                        r'<a href="/language/el/wordform/[^"]+" class="word-link\b[^>]*>[^<]',
-                        page,
-                    )
-                )
+                words = Page(content).words
                 expect(words > 0, f"{path}: no words to click on")
             return f"{words} words"
     raise ApiProblem("no text has any words")
@@ -318,7 +342,7 @@ def _():
     with needs_api({f"/api/lang/sentence/el/{slug}": has_the_sentence}):
         status, _, content = fetch(f"{SITE}{path}?{fresh}")
         expect(status == 200, f"{path}: status {status}")
-        expect(text in visible(content), f"{path}: the sentence is not on it")
+        expect(text in Page(content).text, f"{path}: the sentence is not on it")
     return path
 
 
