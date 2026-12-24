@@ -23,6 +23,7 @@
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
   import FailedWords from '$lib/components/FailedWords.svelte';
   import { LOGIN_NEEDED, SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
+  import { trackPresence } from '$lib/still-here';
   import { derived, writable } from 'svelte/store';
   import { page } from '$app/stores';
   import type { SupabaseClient } from '@supabase/supabase-js';
@@ -43,6 +44,7 @@
     [key: string]: any;
   }; // Add data prop to receive layout data including supabase client
   
+  const ifStillHere = trackPresence();
   let hasLeft = false;
 
   // Variables for sourcedir dropdown
@@ -247,7 +249,8 @@
       });
       
       // After successful move, navigate to the file in its new location
-      window.location.href = `/language/${target_language_code}/source/${newSourcedirSlug}/${result.new_sourcefile_slug}/text`;
+      const newUrl = `/language/${target_language_code}/source/${newSourcedirSlug}/${result.new_sourcefile_slug}/text`;
+      ifStillHere(() => (window.location.href = newUrl));
       
     } catch (error) {
       console.error('Error moving file:', error);
@@ -430,7 +433,7 @@
         target_language_code,
         sourcedir_slug
       });
-      window.location.href = sourcedirUrl;
+      ifStillHere(() => (window.location.href = sourcedirUrl));
     } catch (error) {
       console.error('Error deleting file:', error);
       alert('Failed to delete file. Please try again.');
@@ -467,9 +470,6 @@
         }
       });
       
-      // Update the local state to reflect the filename change
-      sourcefile.filename = newName;
-      
       // Get the new URL with the updated slug
       const sourcefileTextUrl = getPageUrl('sourcefile_text', {
         target_language_code,
@@ -479,7 +479,10 @@
       
       // Use window.location.href instead of SvelteKit navigation
       // This forces a full page reload to ensure all components are fresh
-      window.location.href = sourcefileTextUrl;
+      ifStillHere(() => {
+        sourcefile.filename = newName;
+        window.location.href = sourcefileTextUrl;
+      });
     } catch (error) {
       console.error('Error renaming file:', error);
       alert('Failed to rename file: ' + (error instanceof Error ? error.message : 'Unknown error'));

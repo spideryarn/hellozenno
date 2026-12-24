@@ -219,7 +219,7 @@
       );
       
       if (response.ok) {
-        window.location.href = `/language/${newLanguage}/source/${sourcedir.slug}`;
+        ifStillHere(() => (window.location.href = `/language/${newLanguage}/source/${sourcedir.slug}`));
       } else {
         throw new Error('Failed to update language');
       }

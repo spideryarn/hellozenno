@@ -4,8 +4,10 @@ import { navigating } from '$app/stores';
 import type { Writable } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LemmaDetails from '$lib/components/LemmaDetails.svelte';
+import SourcefileHeader from './[target_language_code]/source/[sourcedir_slug]/[sourcefile_slug]/components/SourcefileHeader.svelte';
 import Flashcard from './[target_language_code]/flashcards/sentence/[slug]/+page.svelte';
 
+vi.mock('svelte/transition', () => ({ slide: () => ({ duration: 0 }) }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', async () => {
 	const { readable, writable } = await import('svelte/store');
@@ -32,23 +34,37 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const when = ['before the answer', 'just after the answer', 'slowly', 'nearly', 'never'];
+const when = [
+	'before the answer',
+	'just after the answer',
+	'slowly',
+	'nearly',
+	'until a login refresh',
+	'never'
+];
 const setNavigating = (to: object | null) =>
 	(navigating as unknown as Writable<object | null>).set(to);
 
-const stays = (leaves: string) => leaves === 'nearly' || leaves === 'never';
+const stays = (leaves: string) => ['nearly', 'until a login refresh', 'never'].includes(leaves);
 
 /** What the late answer did */
 async function resultOf(leave: () => void, response: Response, leaves: string) {
 	if (leaves === 'before the answer') leave();
 	// SvelteKit keeps a page until the next one has loaded
-	if (leaves === 'slowly' || leaves === 'nearly') setNavigating({});
+	if (leaves === 'slowly' || leaves === 'nearly')
+		setNavigating({ complete: new Promise(() => {}) });
+	// which it then gives up on, but without clearing `navigating`
+	if (leaves === 'until a login refresh') {
+		const complete = Promise.reject(new Error());
+		complete.catch(() => {});
+		setNavigating({ complete });
+	}
 	answer(response);
 	await vi.advanceTimersByTimeAsync(100);
 	if (leaves === 'just after the answer') leave();
 	await vi.advanceTimersByTimeAsync(10_000);
 	if (leaves === 'slowly') leave();
-	setNavigating(null);
+	if (leaves !== 'until a login refresh') setNavigating(null);
 	await vi.advanceTimersByTimeAsync(0);
 	return {
 		requests: fetch.mock.calls.length,
@@ -96,5 +112,26 @@ it.each(
 		requests: 1,
 		reloads: 0,
 		opened: stays(leaves) ? next : 'here'
+	});
+});
+
+it('deleting a text, when the reader leaves before the answer', async () => {
+	vi.stubGlobal('confirm', () => true);
+	const { unmount } = render(SourcefileHeader, {
+		sourcefile: { filename: 'x', sourcefile_type: 'text' },
+		metadata: {},
+		navigation: {},
+		target_language_code: 'el',
+		sourcedir_slug: 'dir',
+		sourcefile_slug: 'file',
+		data: { session: null, supabase: { auth: { getSession: async () => ({ data: {} }) } } }
+	} as never);
+	await fireEvent.click(screen.getByRole('button', { name: /^x|expand/i }));
+	await fireEvent.click(screen.getByRole('button', { name: /delete/i }));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(await resultOf(unmount, Response.json({}), 'before the answer')).toEqual({
+		requests: 1,
+		reloads: 0,
+		opened: 'here'
 	});
 });
