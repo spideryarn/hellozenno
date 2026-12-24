@@ -21,6 +21,7 @@
   import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
   import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
+  import FailedWords from '$lib/components/FailedWords.svelte';
   import { LOGIN_NEEDED, SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
   import { derived, writable } from 'svelte/store';
   import { page } from '$app/stores';
@@ -89,6 +90,8 @@
       ...$state,
       isProcessing: false,
       error: null,
+      failedWords: [],
+      untriedWords: 0,
       description: '',
       progress: 0,
       totalSteps: 0
@@ -183,6 +186,7 @@
   
   // Cleanup timeouts and abort in-flight requests on component destroy
   onDestroy(() => {
+    pendingRuns = 0;
     if (autoProcessTimeout) {
       clearTimeout(autoProcessTimeout);
       autoProcessTimeout = null;
@@ -310,15 +314,18 @@
         
         // Start processing with the current number of iterations
         // The processAll method now handles initialization internally
-        await processingQueue.processAll(iterations);
+        showSuccessNotification = false;
+        const success = await processingQueue.processAll(iterations);
+        // Trying again won't help until the reader has seen the error
+        if ($myProcessingState.error) pendingRuns = 0;
         
         // Check if we have processed data
-        if ($myProcessingState.processedSourcefileData && !$myProcessingState.error) {
-          // Dispatch the event with the updated data
+        if ($myProcessingState.processedSourcefileData) {
+          // Show what was processed, even if something failed later
           dispatchProcessingComplete($myProcessingState.processedSourcefileData);
           
           // Show success notification briefly (only for the last batch)
-          if (pendingRuns === 0) {
+          if (pendingRuns === 0 && success) {
             // Clear any existing timeout
             if (successNotificationTimeout) {
               clearTimeout(successNotificationTimeout);
@@ -656,6 +663,10 @@
             {/if}
           </span>
         {/if}
+        <FailedWords
+          failedWords={$myProcessingState.failedWords}
+          untriedWords={$myProcessingState.untriedWords}
+        />
       {:else}
         <div class="process-controls login-prompt">
           <a href={getLoginUrl($page.url)} class="button is-light">

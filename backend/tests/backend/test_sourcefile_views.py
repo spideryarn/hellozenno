@@ -36,6 +36,7 @@ from views.sourcefile_views import (
     prev_sourcefile_vw,
     inspect_sourcefile_phrases_vw,
 )
+from utils.error_utils import GENERIC_ERROR_MESSAGE
 from views.sourcefile_api import (
     process_individual_words_api,
     delete_sourcefile_api,
@@ -1144,8 +1145,14 @@ def test_delete_sourcefile_with_wordforms(client):
     )
 
 
-def test_process_individual_words(client, fixture_for_testing_db):
-    """Test processing individual words in a sourcefile."""
+def test_process_individual_words(client, fixture_for_testing_db, monkeypatch):
+    """One word fails, and the other is still processed."""
+
+    def process(lemma, target_language_code):
+        if lemma == "broken":
+            raise RuntimeError("secret detail")
+
+    monkeypatch.setattr("views.sourcefile_api._process_individual_lemma", process)
     # Create test data
     with fixture_for_testing_db.bind_ctx(
         [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
@@ -1164,28 +1171,25 @@ def test_process_individual_words(client, fixture_for_testing_db):
             sourcefile_type="text",
         )
 
-        # Create lemma and wordform
-        lemma = Lemma.create(
-            lemma="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="noun",
-            translations=["test"],
-        )
-        wordform = Wordform.create(
-            wordform="test",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma,
-            part_of_speech="noun",
-            translations=["test"],
-            is_lemma=True,
-        )
-
-        # Link wordform to sourcefile
+        for ordering, word in enumerate(["test", "broken"], start=1):
+            lemma = Lemma.create(
+                lemma=word, target_language_code=TEST_TARGET_LANGUAGE_CODE
+            )
+            wordform = Wordform.create(
+                wordform=word,
+                target_language_code=TEST_TARGET_LANGUAGE_CODE,
+                lemma_entry=lemma,
+            )
+            SourcefileWordform.create(
+                sourcefile=sourcefile, wordform=wordform, ordering=ordering
+            )
+        # A wordform needn't have a lemma
         SourcefileWordform.create(
             sourcefile=sourcefile,
-            wordform=wordform,
-            centrality=0.5,
-            ordering=1,
+            wordform=Wordform.create(
+                wordform="orphan", target_language_code=TEST_TARGET_LANGUAGE_CODE
+            ),
+            ordering=3,
         )
 
         # Process individual words using build_url_with_query
@@ -1198,7 +1202,12 @@ def test_process_individual_words(client, fixture_for_testing_db):
         )
 
         response = client.post(url)
-        assert response.status_code == 204
+        assert response.status_code == 200
+        assert response.get_json() == {
+            "success": False,
+            "processed": ["test"],
+            "failed": [{"lemma": "broken", "reason": GENERIC_ERROR_MESSAGE}],
+        }
 
 
 @pytest.fixture(autouse=True)
