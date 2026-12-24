@@ -31,8 +31,8 @@ with the code.
 - There is nothing to repair afterwards. The next run on its own rebuilds the tables.
 - Don't reach for `./scripts/local/migrate.sh`. The test tables come from the Peewee models, not
   from migrations, and that script migrates the **dev** database named in `.env.local`. The one
-  exception is `test_migrations.py`, which runs the migrations on a database of its own
-  (`hellozenno_migrations_test`), created and dropped by the test.
+  exception is `test_migrations.py`, which runs the migrations on a database of its own. It creates
+  and drops that database, so the user in `.env.testing` needs the `CREATEDB` privilege.
 - To compare before and after while others are working, use a separate git worktree with its own
   test database (its name must end in `_test`).
 

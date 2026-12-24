@@ -4,6 +4,7 @@ The rest of the suite creates its tables from the Peewee models, so nothing else
 the migrations stop working, for example because a new peewee-migrate dropped a method they call.
 """
 
+import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,6 +16,16 @@ from psycopg2 import sql
 
 from db_models import get_models
 from utils.env_config import DATABASE_URL
+
+# Columns the models no longer have, but which the migrations leave behind. 038, 045 and 047
+# were meant to drop three of them, and silently did not: see backend/docs/MIGRATIONS.md,
+# "Removing Fields". A new migration that drops one should also remove it from here.
+KNOWN_LEFTOVER_COLUMNS = {
+    "lemmaaudio.voice_name",
+    "phrase.difficulty_level",
+    "sentence.audio_data",
+    "sentence.lemma_words",
+}
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 
@@ -29,30 +40,27 @@ def fresh_db():
         "host": url.hostname,
         "port": url.port or 5432,
     }
-    test_db_name = url.path.lstrip("/")
-    assert test_db_name.endswith("_test")
-    fresh_db_name = f"{test_db_name.removesuffix('_test')}_migrations_test"
+    # A new name each time, so that we only ever drop a database we created
+    name = f"hz_migrations_{uuid.uuid4().hex}_test"
+    identifier = sql.Identifier(name)
 
-    admin = psycopg2.connect(dbname=test_db_name, **credentials)
+    admin = psycopg2.connect(dbname=url.path.lstrip("/"), **credentials)
     admin.autocommit = True  # CREATE/DROP DATABASE can't run in a transaction
-    drop = sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(fresh_db_name))
-    database = PostgresqlExtDatabase(fresh_db_name, **credentials)
     try:
         with admin.cursor() as cursor:
-            cursor.execute(drop)
             cursor.execute(
-                sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(
-                    sql.Identifier(fresh_db_name)
-                )
+                sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(identifier)
             )
-        # Supabase provides this table, and some migrations have foreign keys to it
-        database.execute_sql("CREATE SCHEMA auth")
-        database.execute_sql("CREATE TABLE auth.users (id UUID PRIMARY KEY)")
-        yield database
+            database = PostgresqlExtDatabase(name, **credentials)
+            try:
+                # Supabase provides this table, and some migrations have foreign keys to it
+                database.execute_sql("CREATE SCHEMA auth")
+                database.execute_sql("CREATE TABLE auth.users (id UUID PRIMARY KEY)")
+                yield database
+            finally:
+                database.close()
+                cursor.execute(sql.SQL("DROP DATABASE {}").format(identifier))
     finally:
-        database.close()
-        with admin.cursor() as cursor:
-            cursor.execute(drop)
         admin.close()
 
 
@@ -65,13 +73,15 @@ def test_migrations_build_a_fresh_database_that_matches_the_models(fresh_db):
     assert on_disk
     assert sorted(router.done) == on_disk
 
-    missing = []
-    for model in get_models():
-        table = model._meta.table_name
-        columns = {column.name for column in fresh_db.get_columns(table)}
-        missing += [
-            f"{table}.{column}"
-            for column in model._meta.columns
-            if column not in columns
-        ]
-    assert missing == []
+    in_models = {
+        f"{model._meta.table_name}.{column}"
+        for model in get_models()
+        for column in model._meta.columns
+    }
+    in_database = {
+        f"{table}.{column.name}"
+        for table in {model._meta.table_name for model in get_models()}
+        for column in fresh_db.get_columns(table)
+    }
+    assert in_models - in_database == set()
+    assert in_database - in_models == KNOWN_LEFTOVER_COLUMNS

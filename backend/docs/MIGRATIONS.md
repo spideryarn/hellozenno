@@ -17,8 +17,15 @@ under 1.14 or later a fresh database stops at migration 004 with
 `remove_fields` and `change_fields`, which every version has.
 
 `backend/tests/backend/test_migrations.py` runs every migration on an empty database and compares
-the result with the models. It fails if the pin is loosened, or if a model gains a column that no
-migration adds.
+the columns with the models. It fails if the installed `peewee-migrate` can't run them, or if the
+two have drifted apart. CI does not run pytest, so run it yourself after changing either.
+
+**Known fault: running a new migration also re-runs parts of old ones.** Before applying a pending
+migration, `peewee-migrate` replays the ones already recorded, to rebuild its picture of the schema.
+It means to block their SQL, but doesn't for our database class, so any `database.execute_sql()` in
+an old migration runs again. On a populated database that cleared `lemma.example_usage` (014) and
+regenerated sourcedir slugs (008). Fix this in `backend/utils/migrate.py` before adding a migration.
+With nothing pending, it does not happen.
 
 ## Core Principles
 
@@ -201,6 +208,26 @@ When adding fields to existing table
            table_name = 'lemma'
    ```
 
+## Removing Fields
+
+Pass each name as its own argument, and define those fields on the model class in the migration:
+
+```python
+class LemmaAudio(pw.Model):
+    voice_name = pw.CharField()
+
+    class Meta:
+        table_name = "lemmaaudio"
+
+migrator.remove_fields(LemmaAudio, "voice_name")
+```
+
+**If you pass a list, or the class lacks the field, nothing is removed and there is no error.** That
+happened in 038, 045 and 047, so a fresh database still has `phrase.difficulty_level`,
+`sentence.audio_data` and `lemmaaudio.voice_name`. The last is `NOT NULL` and the app no longer sets
+it, so saving lemma audio fails there. Dropping them needs a new migration, because databases that
+have run these three will not run them again.
+
 ## Cross-Schema Foreign Keys (e.g., to auth.users)
 
 When creating foreign keys to tables in another schema (such as Supabase's `auth.users`), we use one of two approaches:
@@ -292,12 +319,12 @@ See `migrations/033_add_user_reference_fields.py` and `migrations/034_add_userle
 ## 2024-09-16 Sentence audio variants refresh
 
 - **045_add_metadata_drop_voice_name_from_lemma_audio**
-  - Adds a JSONB `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and removes the dedicated `voice_name` column.
+  - Adds a JSONB `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and was meant to remove the dedicated `voice_name` column (it did not: see "Removing Fields").
   - Creates a `(lemma_id, created_at)` index to support ordered variant lookups. Rollback re-introduces `voice_name` (best-effort) while keeping metadata.
 - **046_create_sentence_audio_table**
   - Introduces `sentenceaudio` for variant storage (FK → `sentence`, optional FK → `auth.users`). Adds indexes on `sentence_id` and `(sentence_id, created_at)` and enforces cascading deletes.
 - **047_drop_sentence_audio_data**
-  - Drops legacy `sentence.audio_data` now that variants are in `sentenceaudio`. Rollback simply re-adds the column (data loss accepted).
+  - Was meant to drop legacy `sentence.audio_data` (it did not: see "Removing Fields") now that variants are in `sentenceaudio`. Rollback simply re-adds the column (data loss accepted).
 
 ## Questions or Improvements?
 
