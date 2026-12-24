@@ -104,8 +104,9 @@ def _():
         },
     )
     expect(status == 200, f"status {status}")
+    allowed_headers = headers.get("Access-Control-Allow-Headers", "").lower()
     expect(
-        "authorization" in headers.get("Access-Control-Allow-Headers", "").lower(),
+        "authorization" in [name.strip() for name in allowed_headers.split(",")],
         "it does not allow logged-in calls",
     )
     allowed = headers.get("Access-Control-Allow-Origin")
@@ -193,8 +194,13 @@ for name, path, body in [
 
     @check(f"Logged-out visitors can't {name}")
     def _():
-        status, _, _ = fetch(f"{API}/api/lang/{path}", method="POST", body=body)
+        status, headers, _ = fetch(
+            f"{API}/api/lang/{path}", method="POST", body=body, headers={"Origin": SITE}
+        )
         expect(status == 401, f"status {status}, expected 401")
+        # Without this, a page couldn't read the refusal
+        allowed = headers.get("Access-Control-Allow-Origin")
+        expect(allowed == SITE, f"allowed origin is {allowed}")
         return "refused"
 
 

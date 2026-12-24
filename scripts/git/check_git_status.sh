@@ -13,6 +13,10 @@ source scripts/utils/common.sh
 ask_confirmation() {
     local message=$1
     echo -e "${RED}$message${NC}"
+    if [ ! -t 0 ]; then
+        echo_error "Stopping, as there is nobody to ask. Commit or remove the files above first."
+        exit 1
+    fi
     read -p "Do you want to proceed anyway? (y/n): " -n 1 -r
     echo
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
