@@ -6,6 +6,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from unittest.mock import Mock
 from uuid import uuid4
 
 import psycopg2
@@ -38,7 +39,7 @@ from tests.fixtures_for_tests import (
     create_test_sourcefile,
     create_test_wordform,
 )
-from utils import auth_utils, sourcefile_utils, vocab_llm_utils
+from utils import auth_utils, sourcefile_utils, store_utils, vocab_llm_utils
 from utils.env_config import DATABASE_URL
 from utils.lang_utils import get_language_name
 from utils.sentence_utils import generate_sentence
@@ -558,14 +559,101 @@ def test_a_blank_answer_does_not_replace_what_is_there(fixture_for_testing_db, b
     assert (saved.etymology, saved.cultural_context) == ("", "formal")
 
 
-def test_finishing_a_lemma_keeps_what_it_has(fixture_for_testing_db):
-    lemma = create_test_lemma(
-        fixture_for_testing_db, translations=["good"], part_of_speech="unknown"
+def find_word_form(items, found_by):
+    """Find a form of προσγειώνομαι, and get the lemma as it is then."""
+    found = {
+        "wordform": "προσγειώθηκαν",
+        "lemma": "προσγειώνομαι",
+        "part_of_speech": "verb form",
+        "translations": ["they landed"],
+        "inflection_type": "aorist",
+        "centrality": 0.5,
+    }
+    if found_by == "search":
+        Wordform.get_or_create_from_metadata(found["wordform"], "el", found)
+    else:
+        sourcefile_utils._store_word_in_database(items["sourcefile"], found, 1, "el")
+    return Lemma.get(lemma=found["lemma"])
+
+
+@pytest.mark.parametrize("found_by", ["search", "processing a text"])
+@pytest.mark.parametrize("finished_by", ["page", "batch"])
+def test_a_lemma_found_through_a_word_form_gets_its_own_details(
+    items, monkeypatch, found_by, finished_by
+):
+    """It starts out with the word form's, which don't fit the dictionary form."""
+    lemma = find_word_form(items, found_by)
+    assert (lemma.translations, lemma.is_complete) == (["they landed"], False)
+
+    answer = {"translations": ["to land"], "part_of_speech": "verb"}
+    monkeypatch.setattr(
+        vocab_llm_utils, "generate_gpt_from_template", lambda **kwargs: (answer, {})
     )
-    answer = {"translations": ["nice"], "part_of_speech": "verb"}
-    saved = Lemma.save_generated(lemma.lemma, "el", answer)
-    assert (saved.translations, saved.part_of_speech) == (["good"], "verb")
+    if finished_by == "batch":
+        sourcefile_utils.complete_lemma_metadata(lemma)
+    else:
+        monkeypatch.setattr(store_utils, "g", Mock(user={"id": ME}))
+        store_utils.load_or_generate_lemma_metadata(
+            lemma.lemma, "el", generate_if_incomplete=True
+        )
+    saved = Lemma.get_by_id(lemma.id)
+    assert (saved.translations, saved.part_of_speech) == (["to land"], "verb")
     assert saved.is_complete
+    wordform = Wordform.get(wordform="προσγειώθηκαν")
+    assert (wordform.translations, wordform.part_of_speech) == (
+        ["they landed"],
+        "verb form",
+    )
+
+
+@pytest.mark.parametrize("found_by", ["search", "processing a text"])
+@pytest.mark.parametrize("translations", [[], [""]])
+def test_a_complete_lemma_without_translations_is_finished_again(
+    items, monkeypatch, found_by, translations
+):
+    Lemma.create(
+        lemma="προσγειώνομαι",
+        target_language_code="el",
+        translations=translations,
+        is_complete=True,
+    )
+    lemma = find_word_form(items, found_by)
+    assert not lemma.is_complete
+    answer = {"translations": ["to land"], "part_of_speech": "verb"}
+    monkeypatch.setattr(
+        vocab_llm_utils, "generate_gpt_from_template", lambda **kwargs: (answer, {})
+    )
+    sourcefile_utils.complete_lemma_metadata(lemma)
+    saved = row(find_word_form(items, found_by))
+    assert (saved["translations"], saved["is_complete"]) == (["to land"], True)
+
+
+@pytest.mark.parametrize("found_by", ["search", "processing a text"])
+def test_a_complete_lemma_with_translations_stays_complete(items, found_by):
+    Lemma.create(
+        lemma="προσγειώνομαι",
+        target_language_code="el",
+        translations=["to land"],
+        part_of_speech="verb",
+        is_complete=True,
+    )
+    before = row(Lemma.get(lemma="προσγειώνομαι"))
+    assert row(find_word_form(items, found_by)) == before
+
+
+def test_what_an_answer_leaves_out_does_not_replace_what_is_there(items, monkeypatch):
+    lemma = items["lemma"]
+    has = {"register": "formal", "commonality": 0.9, "etymology": "old"}
+    Lemma.update(is_complete=False, guessability=None, **has).execute()
+    answer = {"translations": ["to land"], "commonality": None}
+    monkeypatch.setattr(
+        vocab_llm_utils, "generate_gpt_from_template", lambda **kwargs: (answer, {})
+    )
+    saved = row(sourcefile_utils.complete_lemma_metadata(Lemma.get_by_id(lemma.id)))
+    assert saved["translations"] == ["to land"]
+    assert {field: saved[field] for field in has} == has
+    # A default, as there was nothing
+    assert saved["guessability"] == 0.5
 
 
 def test_unknown_can_be_a_real_translation(fixture_for_testing_db):

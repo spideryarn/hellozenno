@@ -293,12 +293,14 @@ def metadata_for_lemma_full(
         "example_wordforms": [lemma],  # Include at least the lemma itself
     }
 
+    target_language_code = get_target_language_code(target_language_name)
+    Lemma.save_generated(
+        lemma, target_language_code, out, lemma_id=lemma_id, defaults=defaults
+    )
+
     for key, default_value in defaults.items():
         if key not in out or out[key] is None:
             out[key] = default_value
-
-    target_language_code = get_target_language_code(target_language_name)
-    Lemma.save_generated(lemma, target_language_code, out, lemma_id=lemma_id)
 
     return out, extra
 
