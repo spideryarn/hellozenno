@@ -98,8 +98,8 @@ versions are wrong, or if `.env.prod`, `.env.local` or either `.vercel/project.j
 of those are gitignored, so copy them into a new worktree. Without `project.json`, the Vercel CLI
 would offer to create a new project.
 
-It then runs `check_paid_services.py`, which makes one small request per voice to ElevenLabs, and one
-each to OpenAI and Claude, with production's keys. This costs about 1.5 cents. If one of them is down
+It then runs `check_paid_services.py`, which makes one small request per voice to ElevenLabs, one
+for its other model, and one each to OpenAI and Claude, with production's keys. This costs about 1.5 cents. If one of them is down
 and you need to deploy an urgent fix, add `--skip-paid-check`.
 
 For a worked example, with rollback, see

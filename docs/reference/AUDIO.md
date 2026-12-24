@@ -57,6 +57,8 @@ Both helpers:
 
 Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and pass a stable ElevenLabs setting (`{"stability": 0.92}`).
 
+ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So the languages in `ELEVENLABS_OTHER_LANGUAGES` use `ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES`, without the pauses, as that model doesn't understand them. When adding a language to the app, run the live check below.
+
 ---
 
 ## API surface
@@ -108,13 +110,13 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
 
 ### Checking against the real ElevenLabs
 
-The test suite fakes ElevenLabs' server but uses its real SDK and tables built from the migrations. So it notices an SDK or database change, but not ElevenLabs retiring a voice or model. This does, for about 100 characters of credit:
+The test suite fakes ElevenLabs' server but uses its real SDK and tables built from the migrations. So it notices an SDK or database change, but not ElevenLabs retiring a voice or model, or a language that a model doesn't support. This does, for about 100 characters of credit:
 
 ```bash
 ELEVENLABS_LIVE_API_KEY=... pytest backend/tests/backend/test_elevenlabs_live.py
 ```
 
-`deploy.sh` makes the same recordings with production's key (`scripts/prod/check_paid_services.py`), and stops if any voice fails. Run the test above when you change the voices, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
+`deploy.sh` makes similar recordings with production's key (`scripts/prod/check_paid_services.py`), and stops if any voice or model fails. Run the test above when you change the voices, and whenever audio stops working. ElevenLabs announces retirements in advance: [voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices), [models](https://elevenlabs.io/docs/overview/models#deprecated-models).
 
 The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so that a deploy uses the one that was tested. Voices are used by ID, so they needn't be in the account's "My Voices", but that needs a paid ElevenLabs plan.
 
