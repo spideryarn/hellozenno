@@ -157,6 +157,8 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		const stored = JSON.parse(Buffer.from(value, 'base64url').toString());
 		expect(stored.access_token).toBe(fresh.access_token);
 		expect(stored.refresh_token).toBe(fresh.refresh_token);
+		// A shared cache must not keep a response that carries somebody's session
+		expect(response.headers.get('cache-control')).toContain('no-store');
 	});
 });
 
