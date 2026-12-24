@@ -1220,22 +1220,8 @@ def test_add_sourcefile_from_youtube(client, monkeypatch, fixture_for_testing_db
     assert b"Test error" in response.data
 
 
-def test_generate_sourcefile_audio(client, monkeypatch, fixture_for_testing_db):
+def test_generate_sourcefile_audio(client, fixture_for_testing_db):
     """Test generating audio for a sourcefile using ElevenLabs."""
-
-    # Mock outloud_elevenlabs to avoid actual API calls
-    def mock_outloud_elevenlabs(*args, **kwargs):
-        # Simulate API error for very long text
-        # We need to check the raw text before the add_delays function is applied
-        if len(kwargs["text"]) > 1000 or len(args[0]) > 1000:
-            raise Exception("Text too long for ElevenLabs API")
-        # Just create a simple MP3 file
-        with open(kwargs["mp3_filen"], "wb") as f:
-            f.write(b"test audio data")
-
-    monkeypatch.setattr(
-        "gjdutils.outloud_text_to_speech.outloud_elevenlabs", mock_outloud_elevenlabs
-    )
 
     # Create test sourcedir and sourcefile
     sourcedir = Sourcedir.create(

@@ -6,7 +6,13 @@
   import { RouteName } from '$lib/generated/routes';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { LEMMA_AUDIO_SAMPLES } from '$lib/config';
-  import { shuffle, playAudioSequence, type PlaybackHandle } from '$lib/audioSequence';
+  import {
+    generationErrorMessage,
+    playbackErrorMessage,
+    playAudioSequence,
+    shuffle,
+    type PlaybackHandle,
+  } from '$lib/audioSequence';
 
   export let target_language_code: string;
   export let lemma: string;
@@ -41,7 +47,7 @@
 
   async function ensureVariants(
     n: number,
-  ): Promise<{ success: boolean; isAuthError: boolean; variants: Variant[] | null }> {
+  ): Promise<{ variants: Variant[] | null; error: string | null }> {
     try {
       const res = await apiFetch({
         supabaseClient: supabaseClient,
@@ -57,11 +63,10 @@
       // after this write reports "no audio" for audio we just generated.
       // null (rather than []) means an older backend that doesn't send them yet.
       const variants = Array.isArray(res?.variants) ? res.variants : null;
-      return { success: true, isAuthError: false, variants };
-    } catch (e: any) {
-      const isAuthError = e?.status === 401;
-      console.warn('LemmaAudioButton: failed to ensure audio', isAuthError ? '(auth required)' : '', e);
-      return { success: false, isAuthError, variants: null };
+      return { variants, error: null };
+    } catch (e) {
+      console.warn('LemmaAudioButton: failed to ensure audio', e);
+      return { variants: null, error: generationErrorMessage(e) };
     }
   }
 
@@ -80,13 +85,13 @@
       const needed = LEMMA_AUDIO_SAMPLES - variants.length;
       if (needed > 0) {
         if (supabaseClient) {
-          const { success, isAuthError, variants: ensured } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
-          if (success) {
+          const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
+          if (!error) {
             // Only reached against a backend too old to return the variants
             // itself; skip the cache so that fallback can't read the stale list.
             variants = ensured ?? (await fetchVariants(true));
           } else if (variants.length === 0) {
-            errorMessage = isAuthError ? 'Login required to generate audio.' : 'Failed to generate audio.';
+            errorMessage = error;
             isGeneratingAudio = false;
             return;
           }
@@ -111,6 +116,7 @@
       totalToPlay = toPlay.length;
       
       let playbackFailures = 0;
+      let playbackError: Error | null = null;
       playbackHandle = playAudioSequence(toPlay, {
         onProgress: (current, total) => {
           progressCount = current;
@@ -119,13 +125,14 @@
           // Without this the sequence advances silently, so a run of failed
           // loads looks identical to successful playback with no sound.
           playbackFailures += 1;
+          playbackError = err;
           console.warn(`LemmaAudioButton: playback failed for variant ${index}`, err);
         },
         onComplete: () => {
           isPlayingAudio = false;
           playbackHandle = null;
           if (playbackFailures === toPlay.length) {
-            errorMessage = 'Audio failed to play.';
+            errorMessage = playbackErrorMessage(playbackError);
           }
         },
         onCancel: () => {

@@ -2,6 +2,7 @@
  * Audio sequence playback utilities.
  * Shared by LemmaAudioButton, SentenceAudioButton, and other audio playback components.
  */
+import { ApiError } from '$lib/api';
 
 /**
  * Fisher-Yates shuffle - returns a new shuffled array without modifying the original.
@@ -13,6 +14,25 @@ export function shuffle<T>(arr: T[]): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** What to tell the reader when making a recording failed. */
+export function generationErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return 'Login required to generate audio.';
+    // Written for the reader by the API, e.g. that the speech service is out of credit
+    if (typeof error.body.message === 'string') return error.body.message;
+  }
+  return 'Failed to generate audio.';
+}
+
+/** What to tell the reader when none of the recordings played. */
+export function playbackErrorMessage(error: Error | null): string {
+  // Browsers, Safari above all, can refuse to play a sound that starts long after the click, as it
+  // does when the recording had to be made first. A second press works, as it's ready by then.
+  return error?.name === 'NotAllowedError'
+    ? 'The audio is ready: press again to play it.'
+    : 'Audio failed to play.';
 }
 
 export interface PlaybackCallbacks {

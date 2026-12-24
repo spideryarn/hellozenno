@@ -23,13 +23,15 @@ from utils.error_utils import safe_error_message
 from utils.auth_utils import api_auth_required
 from utils.word_utils import get_sourcefile_lemmas
 from utils.store_utils import load_or_generate_lemma_metadata
-from utils.exceptions import AuthenticationRequiredForGenerationError
+from utils.exceptions import (
+    AuthenticationRequiredForGenerationError,
+    SpeechGenerationError,
+)
 from utils.lang_utils import get_language_name
 from utils.prompt_utils import get_prompt_template_path
 from utils.vocab_llm_utils import anthropic_client, generate_gpt_from_template
 from utils.sentence_utils import generate_sentence
 from utils.audio_utils import ensure_sentence_audio_variants
-from utils.db_connection import database
 from db_models import Sentence, SentenceAudio, Lemma, Sourcefile, Sourcedir
 
 
@@ -704,7 +706,7 @@ def ensure_sentence_audio_api(sentence_id: int):
     try:
         # Scope DB reads to release connection before slow TTS generation.
         # This prevents holding a pool slot during the 3-8s TTS call.
-        with database.connection_context():
+        with Sentence._meta.database.connection_context():
             try:
                 sentence = Sentence.get_by_id(sentence_id)
             except Sentence.DoesNotExist:
@@ -761,6 +763,17 @@ def ensure_sentence_audio_api(sentence_id: int):
                     }
                 ),
                 401,
+            )
+        except SpeechGenerationError as gen_err:
+            return (
+                jsonify(
+                    {
+                        "error": "Audio generation failed",
+                        "message": gen_err.user_message,
+                        "duration_s": round(time.time() - t0, 3),
+                    }
+                ),
+                502,
             )
         except Exception as gen_err:
             duration_s = time.time() - t0

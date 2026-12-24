@@ -1,30 +1,33 @@
 from typing import Optional, BinaryIO, Any
 from pathlib import Path
 import os
-import tempfile
 import random
-from peewee import fn
+import re
+
+import httpx
+from elevenlabs.client import ElevenLabs
+from elevenlabs.core.api_error import ApiError
+from elevenlabs.types import VoiceSettings
+from flask import g
 from loguru import logger
-from utils.env_config import ELEVENLABS_API_KEY, OPENAI_API_KEY
+from openai import OpenAI
+from peewee import fn
+
 from config import (
-    MAX_AUDIO_SIZE_FOR_STORAGE,
-    SUPPORTED_LANGUAGES,
+    ELEVENLABS_MODEL,
     ELEVENLABS_VOICE_POOL,
     LEMMA_AUDIO_SAMPLES,
+    MAX_AUDIO_SIZE_FOR_STORAGE,
     SENTENCE_AUDIO_SAMPLES,
+    SUPPORTED_LANGUAGES,
 )
-from gjdutils.audios import play_mp3
-from gjdutils.outloud_text_to_speech import outloud_elevenlabs
-from openai import OpenAI
-
-# Exceptions for auth gating
-from .exceptions import AuthenticationRequiredForGenerationError
-
-from db_models import Lemma, Sentence, LemmaAudio, SentenceAudio
-from utils.db_connection import database
-
-# Import the exception and g for global context
-from flask import g
+from db_models import Lemma, LemmaAudio, Sentence, SentenceAudio
+from utils.env_config import ELEVENLABS_API_KEY, OPENAI_API_KEY
+from utils.exceptions import (
+    AuthenticationRequiredForGenerationError,
+    SpeechGenerationError,
+    UserInputError,
+)
 
 # Initialize OpenAI client
 client = OpenAI(api_key=OPENAI_API_KEY.get_secret_value())
@@ -145,76 +148,67 @@ def add_delays(txt: str) -> str:
     return txt_slow
 
 
+# ElevenLabs' errors carry a short code, e.g. "quota_exceeded" or "voice_not_found"
+_SPEECH_ERROR_CODE = re.compile(r"[a-z_]{1,40}")
+
+
+def _elevenlabs_client() -> ElevenLabs:
+    # Tests replace this with a client whose network is faked, so that they still go through
+    # the real SDK
+    return ElevenLabs(api_key=ELEVENLABS_API_KEY.get_secret_value().strip(), timeout=30)
+
+
+def _speech_error_code(error: Exception) -> str:
+    """Why ElevenLabs refused, in a form that is safe to show: never its own message."""
+    body = getattr(error, "body", None)
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(detail, dict):
+        for code in (detail.get("status"), detail.get("code")):
+            if isinstance(code, str) and _SPEECH_ERROR_CODE.fullmatch(code):
+                return code
+    status_code = getattr(error, "status_code", None)
+    return f"status {status_code}" if status_code else "no response"
+
+
 def ensure_audio_data(
     text: str,
     should_add_delays: bool = True,
-    should_play: bool = False,
-    verbose: int = 0,
     voice_name: Optional[str] = None,
     voice_settings: Optional[dict[str, Any]] = None,
-    target_language_code: Optional[str] = None,
 ) -> bytes:
-    """Core function to generate audio data from text.
+    """Generate an MP3 of the text, in one of the voices in ELEVENLABS_VOICE_POOL.
 
-    Args:
-        text: Text to generate audio for
-        should_add_delays: Whether to add delays between sentences
-        should_play: Whether to play the audio after generating
-        verbose: Verbosity level
-
-    Returns:
-        bytes: Generated MP3 audio data
+    Raises SpeechGenerationError if ElevenLabs can't, or if what it sends can't be used.
     """
-    if verbose >= 1:
-        print(f"Generating audio for: {text[:100]}...")
-
-    # Add delays if requested
-    text_with_delays = add_delays(text) if should_add_delays else text
-
-    # Select a voice: prefer explicit voice_name, else fall back to the first configured voice
-    selected_voice = voice_name or (
-        ELEVENLABS_VOICE_POOL[0] if ELEVENLABS_VOICE_POOL else ""
-    )
-
-    if verbose >= 1:
-        print(f"Selected voice: {selected_voice}")
-
-    # Create temporary file for ElevenLabs API
-    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=True) as temp_file:
-        outloud_elevenlabs(
-            text=text_with_delays,
-            api_key=ELEVENLABS_API_KEY.get_secret_value().strip(),
-            mp3_filen=temp_file.name,
-            bot_name=selected_voice,
-            voice_settings=voice_settings,
-        )
-
-        # Read the generated audio
-        temp_file.seek(0)
-        audio_data = temp_file.read()
-
-        # Check size. An empty file means the TTS call produced nothing; storing
-        # it yields a variant that can never play, and the failure only shows up
-        # later as silence.
-        if not audio_data:
-            raise ValueError("Generated audio was empty")
-        if len(audio_data) > MAX_AUDIO_SIZE_FOR_STORAGE:
-            raise ValueError(
-                f"Generated audio too large (max {MAX_AUDIO_SIZE_FOR_STORAGE/(1024*1024):.1f}MB)"
+    voice_name = voice_name or next(iter(ELEVENLABS_VOICE_POOL))
+    try:
+        audio_data = b"".join(
+            _elevenlabs_client().text_to_speech.convert(
+                ELEVENLABS_VOICE_POOL[voice_name],
+                text=add_delays(text) if should_add_delays else text,
+                model_id=ELEVENLABS_MODEL,
+                output_format="mp3_44100_128",
+                **(
+                    {"voice_settings": VoiceSettings(**voice_settings)}
+                    if voice_settings
+                    else {}
+                ),
             )
+        )
+    except (ApiError, httpx.HTTPError) as e:
+        code = _speech_error_code(e)
+        logger.error("ElevenLabs failed (voice={}, {}): {}", voice_name, code, e)
+        raise SpeechGenerationError(code) from e
 
-        # Play if requested
-        if should_play:
-            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=True) as play_file:
-                play_file.write(audio_data)
-                play_file.flush()
-                play_mp3(play_file.name)
-
-        return audio_data
+    # Storing an empty file would give a recording that can never play
+    if not audio_data:
+        raise SpeechGenerationError("empty recording")
+    if len(audio_data) > MAX_AUDIO_SIZE_FOR_STORAGE:
+        raise SpeechGenerationError("recording too large")
+    return audio_data
 
 
 DEFAULT_AUDIO_PROVIDER = "elevenlabs"
-DEFAULT_AUDIO_MODEL = "elevenlabs-tts-v1"
 
 
 def select_random_voices(n: int, exclude: set[str] | None = None) -> list[str]:
@@ -259,13 +253,13 @@ def _is_duplicate_variant_error(exc: Exception) -> bool:
 
 
 def _build_metadata(voice_name: str, settings: Optional[dict[str, Any]] = None) -> dict:
-    metadata = {
+    return {
         "provider": DEFAULT_AUDIO_PROVIDER,
         "voice_name": voice_name,
-        "model": DEFAULT_AUDIO_MODEL,
+        "voice_id": ELEVENLABS_VOICE_POOL[voice_name],
+        "model": ELEVENLABS_MODEL,
         "settings": settings or {},
     }
-    return metadata
 
 
 def ensure_sentence_audio_variants(
@@ -274,107 +268,15 @@ def ensure_sentence_audio_variants(
     *,
     enforce_auth: bool = True,
 ) -> tuple[list[SentenceAudio], int]:
-    """Ensure up to n distinct voice variants exist for a sentence.
-
-    Important: Keep DB connections scoped to the minimal sections of code that
-    actually touch the database so we don't hold pool connections during slow
-    external TTS calls. This helps avoid pool exhaustion under load.
-    """
-
-    text = (sentence.sentence or "").strip()
-    if not text:
-        raise ValueError("Sentence text is required for audio generation")
-
-    # Load existing variants within a short-lived DB connection
-    with database.connection_context():
-        existing_variants = list(
-            SentenceAudio.select()
-            .where(SentenceAudio.sentence == sentence)
-            .order_by(SentenceAudio.created_at)
-        )
-
-    existing_voice_names = {
-        (variant.metadata or {}).get("voice_name")
-        for variant in existing_variants
-        if (variant.metadata or {}).get("voice_name")
-    }
-
-    target_total = min(n, len(ELEVENLABS_VOICE_POOL))
-    missing = max(0, target_total - len(existing_voice_names))
-    new_voice_names = select_random_voices(missing, existing_voice_names)
-
-    if enforce_auth and new_voice_names and (not hasattr(g, "user") or g.user is None):
-        raise AuthenticationRequiredForGenerationError(
-            "Authentication required to generate sentence audio"
-        )
-
-    created_variants: list[SentenceAudio] = []
-    created_by = getattr(g, "user_id", None)  # Pass user UUID (FK)
-
-    # Generate audio outside of any DB connection
-    generated_payloads: list[tuple[str, bytes, dict]] = []
-    for voice_name in new_voice_names:
-        audio_bytes = ensure_audio_data(
-            text=text,
-            should_add_delays=True,
-            should_play=False,
-            verbose=0,
-            voice_name=voice_name,
-        )
-        metadata = _build_metadata(voice_name)
-        generated_payloads.append((voice_name, audio_bytes, metadata))
-
-    # Persist generated variants using short-lived DB connections
-    # Re-check for each voice to handle concurrent requests gracefully
-    for voice_name, audio_bytes, metadata in generated_payloads:
-        with database.connection_context():
-            # Check if this voice was created by a concurrent request
-            already_exists = (
-                SentenceAudio.select()
-                .where(SentenceAudio.sentence == sentence)
-                .where(
-                    fn.json_extract_path_text(
-                        SentenceAudio.metadata, "voice_name"
-                    )
-                    == voice_name
-                )
-                .exists()
-            )
-            if already_exists:
-                continue
-
-            try:
-                variant = SentenceAudio.create(
-                    sentence=sentence,
-                    provider=metadata["provider"],
-                    audio_data=audio_bytes,
-                    metadata=metadata,
-                    created_by=created_by,
-                )
-                created_variants.append(variant)
-            except Exception as e:
-                # A concurrent request may have inserted this voice between the
-                # check above and this insert. Anything else is a real failure and
-                # must not be reported to the caller as a success.
-                if not _is_duplicate_variant_error(e):
-                    logger.error(
-                        f"Failed to persist sentence audio variant "
-                        f"(voice={voice_name}): {e}",
-                        exc_info=True,
-                    )
-                    raise
-                logger.debug(f"Skipping duplicate sentence audio variant: {e}")
-
-    # Always re-read: a concurrent request may have added variants even when this
-    # one created none, and callers rely on this list being the current truth.
-    with database.connection_context():
-        existing_variants = list(
-            SentenceAudio.select()
-            .where(SentenceAudio.sentence == sentence)
-            .order_by(SentenceAudio.created_at)
-        )
-
-    return existing_variants, len(created_variants)
+    """Ensure up to n distinct voice variants exist for a sentence."""
+    return _ensure_audio_variants(
+        SentenceAudio.sentence,
+        sentence,
+        sentence.sentence,
+        n,
+        enforce_auth=enforce_auth,
+        should_add_delays=True,
+    )
 
 
 def ensure_lemma_audio_variants(
@@ -383,102 +285,116 @@ def ensure_lemma_audio_variants(
     *,
     enforce_auth: bool = True,
 ) -> tuple[list[LemmaAudio], int]:
-    """Ensure up to n distinct voice variants exist for a lemma.
+    """Ensure up to n distinct voice variants exist for a lemma."""
+    return _ensure_audio_variants(
+        LemmaAudio.lemma,
+        lemma,
+        lemma.lemma,
+        n,
+        enforce_auth=enforce_auth,
+        should_add_delays=False,
+        voice_settings={"stability": 0.92},
+    )
 
-    Keep DB connection windows short to protect the pool under concurrent play.
+
+def _ensure_audio_variants(
+    owner_field,
+    owner: Sentence | Lemma,
+    text: str,
+    n: int,
+    *,
+    enforce_auth: bool,
+    should_add_delays: bool,
+    voice_settings: Optional[dict[str, Any]] = None,
+) -> tuple[list, int]:
+    """Top up the recordings that `owner_field` links to `owner`, to n different voices.
+
+    Returns all of them, and how many are new. Each one is saved before the next is generated,
+    so a failure never wastes recordings we have already paid for. If there is anything to play,
+    a failure is logged rather than raised.
+
+    Holds no database connection while waiting for ElevenLabs, as the pool is small.
     """
+    audio_model = owner_field.model
+    kind = owner_field.name
+    # Not `utils.db_connection.database`: that is None if this module is imported before init_db()
+    database = audio_model._meta.database
 
-    text = (lemma.lemma or "").strip()
+    text = (text or "").strip()
     if not text:
-        raise ValueError("Lemma text is required for audio generation")
+        raise UserInputError("There is no text to make a recording of.")
 
-    with database.connection_context():
-        existing_variants = list(
-            LemmaAudio.select()
-            .where(LemmaAudio.lemma == lemma)
-            .order_by(LemmaAudio.created_at)
-        )
-
-    existing_voice_names = {
-        (variant.metadata or {}).get("voice_name")
-        for variant in existing_variants
-        if (variant.metadata or {}).get("voice_name")
-    }
-
-    target_total = min(n, len(ELEVENLABS_VOICE_POOL))
-    missing = max(0, target_total - len(existing_voice_names))
-    new_voice_names = select_random_voices(missing, existing_voice_names)
-
-    if enforce_auth and new_voice_names and (not hasattr(g, "user") or g.user is None):
-        raise AuthenticationRequiredForGenerationError(
-            "Authentication required to generate lemma audio"
-        )
-
-    created_variants: list[LemmaAudio] = []
-    created_by = getattr(g, "user_id", None)
-    voice_settings = {"stability": 0.92}
-
-    generated_payloads: list[tuple[str, bytes, dict]] = []
-    for voice_name in new_voice_names:
-        audio_bytes = ensure_audio_data(
-            text=text,
-            should_add_delays=False,
-            should_play=False,
-            verbose=0,
-            voice_name=voice_name,
-            voice_settings=voice_settings,
-        )
-        metadata = _build_metadata(voice_name, settings=voice_settings)
-        generated_payloads.append((voice_name, audio_bytes, metadata))
-
-    # Re-check for each voice to handle concurrent requests gracefully
-    for voice_name, audio_bytes, metadata in generated_payloads:
+    def load() -> list:
         with database.connection_context():
-            # Check if this voice was created by a concurrent request
-            already_exists = (
-                LemmaAudio.select()
-                .where(LemmaAudio.lemma == lemma)
-                .where(
-                    fn.json_extract_path_text(LemmaAudio.metadata, "voice_name")
-                    == voice_name
-                )
-                .exists()
+            return list(
+                audio_model.select()
+                .where(owner_field == owner)
+                .order_by(audio_model.created_at)
             )
-            if already_exists:
-                continue
 
-            try:
-                variant = LemmaAudio.create(
-                    lemma=lemma,
-                    provider=metadata["provider"],
-                    audio_data=audio_bytes,
-                    metadata=metadata,
+    variants = load()
+    voices = {(v.metadata or {}).get("voice_name") for v in variants} - {None}
+    missing = min(n, len(ELEVENLABS_VOICE_POOL)) - len(voices)
+    new_voices = select_random_voices(missing, voices)
+    if not new_voices:
+        return variants, 0
+
+    if enforce_auth and getattr(g, "user", None) is None:
+        raise AuthenticationRequiredForGenerationError(
+            f"Authentication required to generate {kind} audio"
+        )
+    created_by = getattr(g, "user_id", None)
+
+    created = 0
+    failure: Exception | None = None
+    for voice_name in new_voices:
+        try:
+            audio_data = ensure_audio_data(
+                text=text,
+                should_add_delays=should_add_delays,
+                voice_name=voice_name,
+                voice_settings=voice_settings,
+            )
+            with database.connection_context():
+                # A concurrent request may have saved this voice while we were generating it
+                if (
+                    audio_model.select()
+                    .where(owner_field == owner)
+                    .where(
+                        fn.json_extract_path_text(audio_model.metadata, "voice_name")
+                        == voice_name
+                    )
+                    .exists()
+                ):
+                    continue
+                audio_model.create(
+                    **{kind: owner},
+                    provider=DEFAULT_AUDIO_PROVIDER,
+                    audio_data=audio_data,
+                    metadata=_build_metadata(voice_name, voice_settings),
                     created_by=created_by,
                 )
-                created_variants.append(variant)
-            except Exception as e:
-                # A concurrent request may have inserted this voice between the
-                # check above and this insert. Anything else is a real failure and
-                # must not be reported to the caller as a success.
-                if not _is_duplicate_variant_error(e):
-                    logger.error(
-                        f"Failed to persist lemma audio variant "
-                        f"(voice={voice_name}): {e}",
-                        exc_info=True,
-                    )
-                    raise
-                logger.debug(f"Skipping duplicate lemma audio variant: {e}")
+                created += 1
+        except Exception as e:
+            if _is_duplicate_variant_error(e):
+                continue
+            # Pass the error as an argument, never in an f-string: with keyword arguments,
+            # loguru treats braces in the message as placeholders and crashes
+            logger.opt(exception=True).error(
+                "Failed to make or save {} audio (id={}, voice={}): {}",
+                kind,
+                owner.id,
+                voice_name,
+                e,
+            )
+            failure = e
+            break  # the next voice would most likely fail too, and may cost money
 
-    # Always re-read: a concurrent request may have added variants even when this
-    # one created none, and callers rely on this list being the current truth.
-    with database.connection_context():
-        existing_variants = list(
-            LemmaAudio.select()
-            .where(LemmaAudio.lemma == lemma)
-            .order_by(LemmaAudio.created_at)
-        )
-
-    return existing_variants, len(created_variants)
+    # Read them again, as a concurrent request may have added some
+    variants = load()
+    if failure and not variants:
+        raise failure
+    return variants, created
 
 
 def stream_random_sentence_audio(sentence_id: int) -> Optional[SentenceAudio]:
@@ -490,44 +406,3 @@ def stream_random_sentence_audio(sentence_id: int) -> Optional[SentenceAudio]:
         .order_by(fn.Random())
         .first()
     )
-
-
-def ensure_model_audio_data(
-    model,
-    should_add_delays: bool = True,
-    should_play: bool = False,
-    verbose: int = 0,
-) -> None:
-    """Ensure legacy models with audio_data blobs have generated audio.
-
-    This retains compatibility for Sourcefile-style models that still store
-    a single audio blob instead of variants.
-    """
-
-    if not hasattr(model, "audio_data"):
-        raise AttributeError("Model does not define audio_data")
-
-    if getattr(model, "audio_data", None):
-        return
-
-    if not hasattr(g, "user") or g.user is None:
-        raise AuthenticationRequiredForGenerationError(
-            "Authentication required to generate audio"
-        )
-
-    text = getattr(model, "text_target", None) or getattr(model, "sentence", None)
-    if not text:
-        raise ValueError("No text available for audio generation")
-
-    if verbose >= 1:
-        print(
-            f"Generating audio for {model.__class__.__name__}: {getattr(model, 'id', '?')}"
-        )
-
-    model.audio_data = ensure_audio_data(
-        text=text,
-        should_add_delays=should_add_delays,
-        should_play=should_play,
-        verbose=verbose,
-    )
-    model.save()

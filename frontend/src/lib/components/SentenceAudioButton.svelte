@@ -6,7 +6,13 @@
   import { RouteName } from '$lib/generated/routes';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { SENTENCE_AUDIO_SAMPLES } from '$lib/config';
-  import { shuffle, playAudioSequence, type PlaybackHandle } from '$lib/audioSequence';
+  import {
+    generationErrorMessage,
+    playbackErrorMessage,
+    playAudioSequence,
+    shuffle,
+    type PlaybackHandle,
+  } from '$lib/audioSequence';
 
   export let target_language_code: string;
   export let sentenceId: string | number | undefined = undefined;
@@ -55,9 +61,9 @@
 
   async function ensureVariants(
     slug: string,
-  ): Promise<{ success: boolean; isAuthError: boolean; variants: { url: string }[] | null }> {
+  ): Promise<{ variants: { url: string }[] | null; error: string | null }> {
     if (!supabaseClient) {
-      return { success: false, isAuthError: true, variants: null };
+      return { variants: null, error: 'Login required to generate audio.' };
     }
     try {
       const res = await apiFetch({
@@ -74,11 +80,10 @@
       // after this write reports "no audio" for audio we just generated.
       // null (rather than []) means an older backend that doesn't send them yet.
       const variants = Array.isArray(res?.variants) ? res.variants : null;
-      return { success: true, isAuthError: false, variants };
-    } catch (e: any) {
-      const isAuthError = e?.status === 401;
-      console.warn('SentenceAudioButton: failed to ensure audio', isAuthError ? '(auth required)' : '', e);
-      return { success: false, isAuthError, variants: null };
+      return { variants, error: null };
+    } catch (e) {
+      console.warn('SentenceAudioButton: failed to ensure audio', e);
+      return { variants: null, error: generationErrorMessage(e) };
     }
   }
 
@@ -123,8 +128,8 @@
       // one-variant sentence ever reaching the full set.
       const variantsSoFar = Array.isArray(variants) ? variants.length : 0;
       if (variantsSoFar < SENTENCE_AUDIO_SAMPLES) {
-        const { success, isAuthError, variants: ensured } = await ensureVariants(sentenceSlug);
-        if (success) {
+        const { variants: ensured, error } = await ensureVariants(sentenceSlug);
+        if (!error) {
           // Only reached against a backend too old to return the variants
           // itself; no-store keeps that fallback off the stale cached list.
           variants = ensured ?? (await apiFetch({
@@ -135,7 +140,7 @@
           }));
         } else if (!Array.isArray(variants) || variants.length === 0) {
           // Only error if we have no variants to play at all
-          errorMessage = isAuthError ? 'Login required to generate audio.' : 'Failed to generate audio.';
+          errorMessage = error;
           isGeneratingAudio = false;
           return;
         }
@@ -158,6 +163,7 @@
       isPlayingAudio = true;
       
       let playbackFailures = 0;
+      let playbackError: Error | null = null;
       playbackHandle = playAudioSequence(toPlay, {
         onProgress: (current, total) => {
           progressCount = current;
@@ -166,13 +172,14 @@
           // Without this the sequence advances silently, so a run of failed
           // loads looks identical to successful playback with no sound.
           playbackFailures += 1;
+          playbackError = err;
           console.warn(`SentenceAudioButton: playback failed for variant ${index}`, err);
         },
         onComplete: () => {
           isPlayingAudio = false;
           playbackHandle = null;
           if (playbackFailures === toPlay.length) {
-            errorMessage = 'Audio failed to play.';
+            errorMessage = playbackErrorMessage(playbackError);
           }
         },
         onCancel: () => {

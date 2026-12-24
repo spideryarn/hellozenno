@@ -7,7 +7,6 @@ These endpoints follow the standard pattern:
 
 import os
 import json
-import tempfile
 import random
 import time
 from datetime import datetime
@@ -24,10 +23,8 @@ from flask import (
 )
 from peewee import DoesNotExist, IntegrityError
 
-from utils.env_config import ELEVENLABS_API_KEY
-from utils.audio_utils import add_delays, ensure_sentence_audio_variants
+from utils.audio_utils import ensure_audio_data, ensure_sentence_audio_variants
 from config import (
-    MAX_AUDIO_SIZE_FOR_STORAGE,
     DEFAULT_LANGUAGE_LEVEL,
     DEFAULT_MAX_NEW_PHRASES_PER_PROCESSING,
     DEFAULT_MAX_NEW_WORDS_PER_PROCESSING,
@@ -39,7 +36,6 @@ from db_models import (
     Sentence,
     SentenceLemma,
 )
-from gjdutils.outloud_text_to_speech import outloud_elevenlabs
 from utils.sourcedir_utils import (
     _get_sourcedir_entry,
     get_sourcedir_or_404,
@@ -67,7 +63,7 @@ import utils.generate_sourcefiles as gen_sf
 from views.sourcefile_views import inspect_sourcefile_text_vw
 from utils.error_utils import safe_error_message
 from utils.cache_utils import cache_publicly
-from utils.exceptions import UserInputError
+from utils.exceptions import SpeechGenerationError, UserInputError
 from utils.url_utils import fetch_public_url, SSRFValidationError
 
 # Create a blueprint with standardized prefix
@@ -937,7 +933,6 @@ def generate_sourcefile_audio_api(
     target_language_code: str, sourcedir_slug: str, sourcefile_slug: str
 ):
     """Generate audio for a sourcefile using ElevenLabs."""
-    temp_file = None
     try:
         sourcefile_entry = (
             # filename/sourcefile_type are needed by Sourcefile.save() below
@@ -963,45 +958,21 @@ def generate_sourcefile_audio_api(
                 400,
             )
 
-        temp_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
-        try:
-            outloud_elevenlabs(
-                text=add_delays(str(sourcefile_entry.text_target)),
-                api_key=ELEVENLABS_API_KEY.get_secret_value().strip(),
-                mp3_filen=temp_file.name,
-            )
-
-            # Read the generated audio
-            temp_file.seek(0)
-            audio_data = temp_file.read()
-
-            # Check size
-            if len(audio_data) > MAX_AUDIO_SIZE_FOR_STORAGE:
-                raise ValueError(
-                    f"Generated audio too large (max {MAX_AUDIO_SIZE_FOR_STORAGE/(1024*1024):.1f}MB)"
-                )
-
-            # Store in database
-            sourcefile_entry.audio_data = bytes(audio_data)  # Ensure it's bytes
-            sourcefile_entry.save()
-
-            return "", 204
-
-        except Exception as e:
-            current_app.logger.error(f"Error generating audio: {str(e)}")
-            return jsonify({"error": safe_error_message(e, "generate audio")}), 500
+        sourcefile_entry.audio_data = ensure_audio_data(
+            str(sourcefile_entry.text_target)
+        )
+        sourcefile_entry.save()
+        return "", 204
 
     except DoesNotExist:
         return jsonify({"error": "Source file not found"}), 404
-
-    finally:
-        # Clean up temp file
-        if temp_file is not None:
-            try:
-                temp_file.close()
-                os.unlink(temp_file.name)
-            except Exception as e:
-                current_app.logger.error(f"Error cleaning up temp file: {str(e)}")
+    except SpeechGenerationError as e:
+        return (
+            jsonify({"error": "Audio generation failed", "message": e.user_message}),
+            502,
+        )
+    except Exception as e:
+        return jsonify({"error": safe_error_message(e, "generate audio")}), 500
 
 
 @sourcefile_api_bp.route(

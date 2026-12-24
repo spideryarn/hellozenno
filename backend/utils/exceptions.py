@@ -15,6 +15,15 @@ class UserInputError(UserFacingError, ValueError):
     """The user gave us a value we can't accept."""
 
 
+class SpeechGenerationError(UserFacingError):
+    """ElevenLabs couldn't make a recording. `reason` is shown to the user, so keep it our own words
+    or one of ElevenLabs' short codes, never its full message.
+    """
+
+    def __init__(self, reason: str):
+        super().__init__(f"The speech service couldn't make this recording ({reason}).")
+
+
 class AuthenticationRequiredForGenerationError(Exception):
     """Custom exception raised when AI generation is required but the user is not logged in."""
 

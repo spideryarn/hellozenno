@@ -25,6 +25,7 @@ from utils.audio_utils import ensure_sentence_audio_variants
 from utils.sentence_utils import get_random_sentence
 from utils.vocab_llm_utils import extract_tokens, create_interactive_word_data
 from flask import url_for
+from loguru import logger
 
 # Import the exception
 from utils.exceptions import (
@@ -165,14 +166,17 @@ def get_flashcard_sentence_data(
     try:
         variants, _ = ensure_sentence_audio_variants(sentence)
     except AuthenticationRequiredForGenerationError:
-        audio_requires_login = True
         variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
+        # Any recording will do: logging in would only add more voices
+        audio_requires_login = not variants
     except DatabaseOverloadedError:
         # Don't fall back to another query we also can't get a connection for -
         # let overload reach the 503 handler with a useful message.
         raise
     except Exception as e:
-        print(f"Error getting/generating audio for Sentence {sentence.id}: {e}")
+        logger.opt(exception=True).error(
+            "No audio for flashcard sentence {}: {}", sentence.id, e
+        )
         variants = list(sentence.audio_variants.order_by(SentenceAudio.created_at))  # type: ignore
 
     sourcefile_entry = None
