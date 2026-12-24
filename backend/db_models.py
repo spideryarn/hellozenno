@@ -18,6 +18,8 @@ from peewee import (
 )
 from playhouse.postgres_ext import JSONField
 from psycopg2.errors import DeadlockDetected
+import random
+import time
 from datetime import datetime
 from functools import wraps
 from typing import Optional
@@ -47,15 +49,20 @@ class AuthUser(Model):
 
 
 def retry_after_deadlock(save):
-    """Try once more if Postgres stopped a transaction so that another could go on."""
+    """Run a whole transaction again if Postgres stops it to end a deadlock, up to three times.
+
+    Not for use inside another transaction, which would keep its locks.
+    """
 
     @wraps(save)
     def wrapped(*args, **kwargs):
-        try:
-            return save(*args, **kwargs)
-        except OperationalError as e:
-            if not isinstance(getattr(e, "orig", None), DeadlockDetected):
-                raise
+        for _ in range(2):
+            try:
+                return save(*args, **kwargs)
+            except OperationalError as e:
+                if not isinstance(getattr(e, "orig", None), DeadlockDetected):
+                    raise
+            time.sleep(random.uniform(0.05, 0.3))
         return save(*args, **kwargs)
 
     return wrapped
@@ -237,7 +244,7 @@ class Lemma(BaseModel):
     )
 
     @classmethod
-    @retry_after_deadlock  # The answer was paid for
+    @retry_after_deadlock  # Or an answer that we paid for would be lost
     def save_generated(
         cls,
         lemma: str,
@@ -280,20 +287,6 @@ class Lemma(BaseModel):
             for example in examples
             if example.get("phrase") and example.get("translation")
         }
-        # Lock any that ours could clash with before adding ours. Somebody renaming one of them to
-        # one that we have just added would be waiting for us, and we would then be waiting for them.
-        list(
-            Sentence.select(Sentence.id)
-            .where(
-                Sentence.target_language_code == self.target_language_code,
-                Sentence.sourcefile.is_null(),
-                Sentence.sourcedir.is_null(),
-                Sentence.slug.in_([slugify(phrase)[:255] for phrase in translations])
-                | Sentence.sentence.in_(list(translations)),
-            )
-            .order_by(Sentence.id)
-            .for_update()
-        )
         sentences = {}
         # In the order of their addresses, which have to be unique, so that two lemmas
         # with the same examples can't each be waiting for the other
@@ -757,8 +750,8 @@ class Sentence(BaseModel):
         """Keep the sentences of a file or folder that is about to be deleted.
 
         They then belong to no text, and those have to differ in both text and address. So one
-        that is already there takes over the recordings and links of the same sentence, and a
-        different sentence with the same address gets a new address.
+        that is already there takes over the recordings and links of the same sentence, and its
+        translation if it has none itself. A different sentence with the same address gets a new address.
         """
         field = getattr(cls, source._meta.table_name)
         unattached = cls.sourcefile.is_null() & cls.sourcedir.is_null()
@@ -769,6 +762,9 @@ class Sentence(BaseModel):
             )
             same = others.where(cls.sentence == sentence.sentence).for_update().first()
             if same:
+                if is_blank("translation", same.translation or ""):
+                    same.translation = sentence.translation
+                    same.save(only=["translation", "updated_at"])
                 SentenceAudio.update(sentence=same).where(
                     SentenceAudio.sentence == sentence
                 ).execute()

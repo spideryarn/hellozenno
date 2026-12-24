@@ -132,6 +132,17 @@ def test_deleting_the_files_keeps_their_sentences(
     assert not Sentence.select().where(Sentence.sourcefile.is_null(False)).exists()
 
 
+@pytest.mark.parametrize("own, kept", [("", "Hi"), ("Hello", "Hello")])
+def test_a_merged_sentence_only_takes_a_translation_it_lacks(files, own, kept):
+    remaining = Sentence.create(
+        target_language_code="el", sentence="Γεια σου", translation=own
+    )
+    generate_sentence("el", "Γεια σου", "Hi", sourcefile_id=files[0].id)
+    Sentence.release_from(files[0])
+    assert Sentence.get().id == remaining.id
+    assert Sentence.get().translation == kept
+
+
 def test_a_renamed_sentence_loses_its_recordings(client, files, as_admin):
     """They would otherwise go to another sentence with the new text when the file goes."""
     unattached, _ = generate_sentence("el", "Καλημέρα", "x")
