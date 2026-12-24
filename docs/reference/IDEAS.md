@@ -141,4 +141,29 @@ From Claude, 2026-12-24. None is a new fault.
   that reads the wrong table, or leaves out `created_by_id`, would pass. Answer only for the right table, and check
   the `select`.
 
+## 10. A way back in for someone who forgets their password
+
+From Claude, 2026-12-24, from reading the code. There is none today:
+
+- An email address and a password are the only way to log in: no Google or similar, and no login link or code by email.
+- The login page has no "Forgot password?", and nothing in the code asks Supabase for a reset email.
+- Nobody can change their password on the site either, even while logged in. The profile page only sets the language.
+- Signing up again with the same address doesn't reset the password. At best the reader sees "User already exists or
+  another issue occurred".
+
+Someone still logged in on another device stays logged in there. Anyone else can only write to the contact address, or
+start again with another email address and lose what they added.
+
+**Helping one person by hand** may not work the obvious way. The site's login library is set to refuse the kind of link
+that Supabase's dashboard should send for a password recovery, and there is no page to type a new password on. Not tried.
+
+**What a fix needs**
+
+- "Forgot password?" on the login page. It should say the same thing whether or not the address has an account.
+- A page to choose a new password, which logged-in readers could use too. The link in the email should also work in a
+  different browser or on another device, which needs a small server route that checks the link's token.
+- Emails that arrive. Supabase's built-in sender only writes to members of the project's own team, two messages an
+  hour ([its docs](https://supabase.com/docs/guides/auth/auth-smtp)), so readers need an email service to be set up
+  there. Check first whether one already is: the repo doesn't show it.
+
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
