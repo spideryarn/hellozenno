@@ -100,7 +100,7 @@
               {#each suggestions as suggestion}
                 <li class="list-group-item">
                   <a 
-                    href="/language/{results.target_language_code}/wordform/{encodeURIComponent(suggestion)}" 
+                    href="/language/{results.target_language_code}/search?q={encodeURIComponent(suggestion)}" 
                     class="hz-foreign-text"
                   >
                     {suggestion}

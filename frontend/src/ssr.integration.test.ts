@@ -372,7 +372,9 @@ describe('redirects', { timeout: 60_000 }, () => {
 			[{ status: 'redirect', data: { wordform: 'ά' } }, 'wordform/ά']
 		] as const) {
 			answers['GET /api/lang/el/unified_search'] = { status: 200, body };
+			requests = [];
 			const response = await get('/language/el/search?q=x');
+			expect(requests.filter(({ path }) => path.endsWith('/unified_search'))).toHaveLength(1);
 			expect(response.headers.get('location')).toBe(encodeURI(`/language/el/${target}`));
 		}
 	});

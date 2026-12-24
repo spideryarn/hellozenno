@@ -13,7 +13,15 @@
   export let initialQuery: string = '';
   
   let searchQuery = initialQuery;
-  $: searchQuery = initialQuery; // follows a suggestion, or the Back button
+
+  // The box follows a suggestion or the Back button, unless the reader has typed something since
+  let lastSearch = initialQuery;
+  function follow(query: string) {
+    if (searchQuery === lastSearch) searchQuery = query;
+    lastSearch = query;
+  }
+  $: follow(initialQuery);
+
   let searchInput: HTMLInputElement;
   let searchButton: HTMLAnchorElement;
   let isSearching = false;
@@ -24,9 +32,9 @@
     }
   });
   
-  function buildSearchUrl(query: string) {
-    if (!query.trim() || !targetLanguageCode) return '';
-    return `/language/${targetLanguageCode}/search?q=${encodeURIComponent(query)}`;
+  function buildSearchUrl(query: string, languageCode: string) {
+    if (!query.trim() || !languageCode) return '';
+    return `/language/${languageCode}/search?q=${encodeURIComponent(query)}`;
   }
   
   function isOnSearchPage() {
@@ -50,11 +58,12 @@
       return;
     }
 
-    const url = buildSearchUrl(query);
+    const url = buildSearchUrl(query, targetLanguageCode);
     if (!url) return;
 
     if (isOnSearchPage()) {
       isSearching = true;
+      lastSearch = query;
       try {
         await goto(url);
       } finally {
@@ -185,7 +194,7 @@
       </div>
     </div>
     <a 
-      href={buildSearchUrl(searchQuery)}
+      href={buildSearchUrl(searchQuery, targetLanguageCode)}
       class="btn btn-primary search-button"
       target={isOnSearchPage() ? "_self" : "_blank"}
       tabindex="0"

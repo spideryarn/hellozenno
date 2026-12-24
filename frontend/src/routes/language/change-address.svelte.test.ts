@@ -161,11 +161,18 @@ it('a second search shows what the server found, and does not search again', asy
 	expect(await fireEvent.click(button)).toBe(false); // or the browser would follow the link as well
 	expect(vi.mocked(goto).mock.calls).toEqual([[url('second')]]);
 
-	void rerender(found('third')); // as a suggestion or the Back button would
-	show('third');
-	await screen.findByText('like-third');
+	const arrive = async (query: string) => {
+		void rerender(found(query));
+		show(query);
+		await screen.findByText(`like-${query}`);
+	};
+	await arrive('second');
 	expect(screen.queryByText('like-first')).toBeNull();
+	await arrive('third'); // as a suggestion or the Back button would
 	expect(box).toHaveValue('third');
+	await fireEvent.input(box, { target: { value: 'half-typ' } });
+	await arrive('fourth');
+	expect(box).toHaveValue('half-typ');
 	expect(fetch).not.toHaveBeenCalled();
 	vi.unstubAllGlobals();
 });
