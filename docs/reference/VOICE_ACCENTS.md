@@ -32,7 +32,7 @@ We set this before scoring the recordings that decided 13 of the 23 voices. We h
 - an average of 90 or more out of 100 for every recording. A voice made to sound 45% English scored about 85
 - closer to Greek sounds than English ones, on that model, according to the phoneme recogniser described below
 
-A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elara and Elowen have only one recording on `eleven_v4`, so theirs is the thinnest evidence. Don't rank the voices that pass: the judge can't.
+A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elara, Elowen and Jade have only one scored recording on `eleven_v4`, so theirs is the thinnest evidence. Don't rank the voices that pass: the judge can't.
 
 ## The Greek voices
 
@@ -65,7 +65,7 @@ A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elar
 "Notice" is how long ElevenLabs promises before a voice goes, as of 24 December 2026. "No end date" is what they call "Infinity". The phoneme check was run on 1 to 6 of the `eleven_v4` recordings. Above 0 means closer to Greek sounds than English ones.
 
 - They range from young to old, though most are middle-aged, and from about 105 to 240 Hz in pitch. All cost the normal rate, and work by ID without being added to our account.
-- If one disappears, the app uses another, and the check before each deploy (`check_paid_services.py`) names it. Losing even a few wouldn't matter.
+- If one disappears, words and sentences use another, trying up to two more. A recording of a whole text always uses the first in the list, so replace that one if it goes. The check before each deploy (`check_paid_services.py`) names any that has gone. Losing even a few wouldn't matter.
 - Not tested in Greek: Eldrin, Finley, Florence, Kaelen, Warren and Wyatt, from our usual ones, and more Greek speakers in ElevenLabs' library with a year or two's notice: Aria, Atlas, Eugene, Georgios, Menelaos, Theon and Zenia. Martha has a Cypriot accent. Kyriakos and Maria have "live moderation", so avoid them.
 
 ## What we found in Greek

@@ -328,9 +328,9 @@ def judge(args: argparse.Namespace) -> None:
             n[1]: mean(s) for n, s in scores.items() if n[0] == label and len(n) == 2
         }
         detail = "  ".join(
-            f"{s} {score:.0f}" for s, score in sorted(by_sentence.items())
+            f"{s} {score:.1f}" for s, score in sorted(by_sentence.items())
         )
-        print(f"  {mean(by_sentence.values()):3.0f}  {label}: {detail}")
+        print(f"  {mean(by_sentence.values()):5.1f}  {label}: {detail}")
 
 
 def compare(args: argparse.Namespace) -> None:
@@ -395,7 +395,11 @@ def make(args: argparse.Namespace) -> None:
         for s in sentences
     ]
     # One label could otherwise end up holding two different voices
-    if existing := [path.name for path, _, _ in todo if path.exists()]:
+    if existing := [
+        path.name
+        for name in voices
+        for path in args.folder.glob(f"{name}-{args.model}__*.mp3")
+    ]:
         sys.exit(f"Already there, so use another folder or name: {existing}")
     characters = sum(len(text) for _, _, text in todo)
     print(f"{len(todo)} recordings, {characters} characters of ElevenLabs credit")
