@@ -383,3 +383,31 @@ def test_load_lemma_metadata_with_none(client, fixture_for_testing_db):
     assert metadata["guessability"] == 0.5
     assert metadata["register"] == "unknown"
     assert metadata["example_usage"] == []
+
+
+def test_unreadable_answer_leaves_the_word_as_it_was(
+    client, fixture_for_testing_db, monkeypatch
+):
+    lemma = Lemma.create(
+        lemma="λιμάνι",
+        target_language_code=TEST_TARGET_LANGUAGE_CODE,
+        etymology="from λιμήν",
+        is_complete=False,
+    )
+    # What gjdutils returns when Claude's JSON doesn't parse, e.g. because it was cut short
+    monkeypatch.setattr(
+        "utils.vocab_llm_utils.generate_gpt_from_template",
+        lambda **kwargs: (
+            {"error": "Failed to parse API response", "raw_response": '{"lemma": "λι'},
+            {},
+        ),
+    )
+
+    response = client.post(
+        f"/api/lang/lemma/{TEST_TARGET_LANGUAGE_CODE}/{lemma.lemma}/complete_metadata"
+    )
+
+    assert response.status_code == 500
+    lemma = Lemma.get_by_id(lemma.id)
+    assert not lemma.is_complete  # so it is tried again
+    assert lemma.etymology == "from λιμήν"
