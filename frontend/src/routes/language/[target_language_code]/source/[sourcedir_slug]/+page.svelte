@@ -437,7 +437,7 @@
           alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
         }
         // Successful upload - reload the page to show newly uploaded files
-        ifStillHere(() => window.location.reload());
+        await ifStillHere(() => window.location.reload());
       } else {
         // All files failed
         throw new Error(problems.join('\n'));
@@ -497,7 +497,7 @@
       }
       
       const data = await response.json();
-      ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
+      await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
       alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
       isCreatingText = false; // Reset only on error, since on success we navigate away
@@ -529,7 +529,7 @@
       });
 
       const url = (result as any)?.url_text_tab || `/language/${target_language_code}/source/${sourcedir.slug}`;
-      ifStillHere(() => (window.location.href = url));
+      await ifStillHere(() => (window.location.href = url));
     } catch (e: any) {
       genError = e?.message || 'Failed to generate content';
     } finally {
@@ -576,7 +576,7 @@
       }
       
       const data = await response.json();
-      ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
+      await ifStillHere(() => (window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`));
     } catch (error) {
       alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
       isDownloadingYoutube = false; // Reset only on error, since on success we navigate away
