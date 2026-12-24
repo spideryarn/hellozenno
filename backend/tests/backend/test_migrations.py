@@ -492,17 +492,22 @@ def _recordings(database) -> list[tuple]:
     return [(slug, bytes(audio), voice) for slug, audio, voice in rows.fetchall()]
 
 
+def _copy_audio(database):
+    # Only this one: a later migration may drop the old column
+    ReplaySafeRouter(database, migrate_dir=str(MIGRATIONS_DIR)).run(COPY_AUDIO)
+
+
 def test_old_sentence_audio_is_copied_once_and_kept(db_with_old_audio):
     expected = [("both", b"new mp3", "Alicia"), ("old", b"old mp3", "unknown")]
 
-    _migrate(db_with_old_audio, MIGRATIONS_DIR)
+    _copy_audio(db_with_old_audio)
     assert _recordings(db_with_old_audio) == expected
 
     # Again, as if it had not been recorded as done
     db_with_old_audio.execute_sql(
         "DELETE FROM migratehistory WHERE name = %s", (COPY_AUDIO,)
     )
-    _migrate(db_with_old_audio, MIGRATIONS_DIR)
+    _copy_audio(db_with_old_audio)
     assert _recordings(db_with_old_audio) == expected
 
     [(kept,)] = db_with_old_audio.execute_sql(
@@ -513,5 +518,5 @@ def test_old_sentence_audio_is_copied_once_and_kept(db_with_old_audio):
 
 def test_copying_old_sentence_audio_is_skipped_if_the_column_is_gone(db_with_old_audio):
     db_with_old_audio.execute_sql("ALTER TABLE sentence DROP COLUMN audio_data")
-    _migrate(db_with_old_audio, MIGRATIONS_DIR)
+    _copy_audio(db_with_old_audio)
     assert _recordings(db_with_old_audio) == [("both", b"new mp3", "Alicia")]
