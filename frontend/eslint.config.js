@@ -19,7 +19,11 @@ export default ts.config(
 		languageOptions: {
 			globals: { ...globals.browser, ...globals.node }
 		},
-		rules: { 'no-undef': 'off' }
+		rules: {
+			'no-undef': 'off',
+			// Only matters for an app served from a sub-path, which this is not
+			'svelte/no-navigation-without-resolve': 'off'
+		}
 	},
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
@@ -30,6 +34,13 @@ export default ts.config(
 				extraFileExtensions: ['.svelte'],
 				parser: ts.parser
 			}
+		},
+		rules: {
+			// The typescript-eslint version crashes on an unused `$: name = ...` in a legacy component,
+			// and takes the whole run down with it. Seen with typescript-eslint 8.65 to 8.76 and
+			// svelte-eslint-parser 1.13.
+			'@typescript-eslint/no-unused-vars': 'off',
+			'no-unused-vars': 'error'
 		}
 	}
 );

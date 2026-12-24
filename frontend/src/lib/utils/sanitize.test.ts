@@ -123,7 +123,9 @@ describe('sanitizeHtml', () => {
 		});
 
 		it('keeps mailto links and the text of removed elements', () => {
-			expect(sanitizeHtml('<a href="mailto:a@ok.test">mail</a>')).toContain('href="mailto:a@ok.test"');
+			expect(sanitizeHtml('<a href="mailto:a@ok.test">mail</a>')).toContain(
+				'href="mailto:a@ok.test"'
+			);
 			expect(sanitizeHtml('<div>Καλημέρα <u>κόσμε</u> &amp; υγεία</div>')).toBe(
 				'Καλημέρα κόσμε &amp; υγεία'
 			);
@@ -198,9 +200,7 @@ describe('sanitizeHtml', () => {
 
 describe('escapeHtml', () => {
 	it('escapes HTML entities', () => {
-		expect(escapeHtml('<script>alert(1)</script>')).toBe(
-			'&lt;script&gt;alert(1)&lt;/script&gt;'
-		);
+		expect(escapeHtml('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
 	});
 
 	it('escapes quotes', () => {

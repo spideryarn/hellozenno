@@ -16,11 +16,15 @@ vi.mock('$app/state', () => {
 
 it('re-runs `$:` statements in legacy components after a client-side navigation', () => {
 	render(PageStoreFixture);
-	expect(screen.getByTestId('path')).toHaveTextContent('/auth?next=%2Flanguage%2Fel%2Flemmas Greek');
+	expect(screen.getByTestId('path')).toHaveTextContent(
+		'/auth?next=%2Flanguage%2Fel%2Flemmas Greek'
+	);
 
 	flushSync(() => {
 		state.page.url = new URL('https://site.test/language/fr/lemmas');
 		state.page.data = { language_name: 'French' };
 	});
-	expect(screen.getByTestId('path')).toHaveTextContent('/auth?next=%2Flanguage%2Ffr%2Flemmas French');
+	expect(screen.getByTestId('path')).toHaveTextContent(
+		'/auth?next=%2Flanguage%2Ffr%2Flemmas French'
+	);
 });

@@ -108,7 +108,8 @@ cd frontend && npm run lint        # prettier --check + eslint (`npm run format`
 Known baseline (don't be alarmed, and please don't "fix" it in an unrelated PR):
 - `ruff check .` reports ~261 findings, mostly unused imports/variables.
 - `black --check .` wants to reformat ~84 files (was ~52 under black 25.1.0).
-- `npm run lint` fails on ~211 prettier formatting diffs.
+- `npm run lint` fails on ~194 prettier formatting diffs, so eslint never gets to run.
+  `npx eslint .` on its own reports ~601 errors.
 
 CI (`.github/workflows/lint-and-typecheck.yml`) runs all of these. Only the fatal ruff
 subset and `npm run check` block a PR; the rest are advisory until the backlog is
