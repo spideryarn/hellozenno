@@ -148,7 +148,8 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 	});
 
 	it('signs the reader out when a refreshed session turns out to be revoked', async () => {
-		answers['POST /auth/v1/token'] = { status: 200, body: makeSession(3600, 'fresh') };
+		const fresh = makeSession(3600, 'fresh');
+		answers['POST /auth/v1/token'] = { status: 200, body: fresh };
 		answers['GET /auth/v1/user'] = {
 			status: 403,
 			body: { code: 'session_not_found', message: 'Session from session_id claim does not exist' }
@@ -158,6 +159,7 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		expect(response.status).toBe(200);
 		expect(await response.text()).toContain('Login / Sign Up');
 		expect(requests.map((r) => r.path)).toEqual(['/auth/v1/token', '/auth/v1/user']);
+		expect(requests[1]!.authorization).toBe(`Bearer ${fresh.access_token}`);
 		const cookies = response.headers.getSetCookie().filter((c) => c.startsWith(`${COOKIE}=`));
 		expect(cookies).toHaveLength(1);
 		expect(cookies[0]).toMatch(new RegExp(`^${COOKIE}=;.*Max-Age=0`));
