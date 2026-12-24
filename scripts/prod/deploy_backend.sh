@@ -108,6 +108,7 @@ else
     # Run database migrations for production deployment
     echo "Running database migrations..."
     ../scripts/prod/migrate.sh
+    ../scripts/prod/check_direct_reads.sh
 
     # Generate sitemaps HERE - yes, in the *backend* deploy script.
     #

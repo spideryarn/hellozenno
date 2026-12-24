@@ -292,7 +292,13 @@ def _():
             with needs_api(needs):
                 status, _, content = fetch(f"{SITE}{path}?{fresh}")
                 expect(status == 200, f"{path}: status {status}")
-                words = len(re.findall(r'class="[^"]*word-link', content.decode()))
+                page = re.sub(r"(?s)<script\b.*?</script>", "", content.decode())
+                words = len(
+                    re.findall(
+                        r'<a href="/language/el/wordform/[^"]+" class="word-link\b[^>]*>[^<]',
+                        page,
+                    )
+                )
                 expect(words > 0, f"{path}: no words to click on")
             return f"{words} words"
     raise ApiProblem("no text has any words")
