@@ -84,7 +84,7 @@ All its output is also saved in `BACKUP_DIR`. Run it somewhere that won't stop i
 | The frontend deploy | The API is new, the frontend is old. They work together | `./scripts/prod/deploy_frontend.sh` |
 | The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
 
-**If it is cut off part way,** the site still works: each step leaves a working mix of old and new. The end of the log shows the step it had reached. A Vercel build that had started can still finish and go live, so wait a few minutes, then see what is live with the two commands below, adding `--scope <orgId in .vercel/project.json>` if Vercel can't find them. Then use the table above, or run `release.sh` again: it repeats every step safely, and still knows what was live before the release, as long as the commit is the same. After a fix it is a new commit, so use the earliest `live_before_....txt` in `BACKUP_DIR` for a rollback.
+**If it is cut off part way,** the site still works: each step leaves a working mix of old and new. The end of the log shows the step it had reached. A Vercel build that had started can still finish and go live, so wait a few minutes, then see what is live with the two commands below, adding `--scope <orgId in .vercel/project.json>` if Vercel can't find them. Then run `release.sh` again. If neither part has changed, it starts afresh, and every step is safe to repeat. If one has, it changes nothing and says how to finish. If the first run is still going, it says so. After a fix it is a new commit and a new record, so for a rollback use the earliest `live_before_....txt` in `BACKUP_DIR`: it has the API's deployment, then the frontend's.
 
 ```bash
 (cd backend && vercel inspect https://api.hellozenno.com)
@@ -122,6 +122,8 @@ Each part can be rolled back alone. Any mix works, because the old API and the n
 **Frontend or API:** use the commands that `release.sh` printed. They are also at the end of its log. Vercel may ask you to confirm; `--yes` answers that.
 
 It takes seconds, and needs no build. **Afterwards, Vercel stops putting new deployments live.** So after the next deploy, run `vercel promote <new deployment>` in that folder, which turns this back on.
+
+Rolling back the API also brings back the routes removed in #26, so prefer a fix if you can.
 
 After 31 December, the old API can play saved recordings but not make new ones. If only the voices are at fault, change `ELEVENLABS_VOICE_POOL` and deploy again instead.
 

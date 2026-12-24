@@ -23,6 +23,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 # Override, because env_config would prefer any keys already set in this shell
 load_dotenv(ROOT / ".env.prod", override=True)
 os.environ["USE_LOCAL_TO_PROD"] = "1"
+# These would send production's keys to another server
+for name in ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"):
+    os.environ.pop(name, None)
 
 from functools import partial
 

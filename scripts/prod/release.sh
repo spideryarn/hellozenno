@@ -11,6 +11,11 @@ set -e
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$SCRIPT")/../.."
 
+RELEASE_LOG=""
+if [ "$1" = "--logging-to" ]; then # only this script uses this, to call itself
+    RELEASE_LOG=$2
+    shift 2
+fi
 if [ $# -gt 0 ] && [ "$*" != "--skip-paid-check" ]; then
     echo "Usage: ./scripts/prod/release.sh [--skip-paid-check]"
     exit 1
@@ -24,8 +29,7 @@ OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 # With no input, anything that would ask a question fails instead of waiting.
 if [ -z "$RELEASE_LOG" ]; then
     RELEASE_LOG="$OUT_DIR/release_$(date +%y%m%d_%H%M_%S).log"
-    export RELEASE_LOG
-    "$SCRIPT" "$@" < /dev/null 2>&1 | tee -i "$RELEASE_LOG"
+    PYTHONUNBUFFERED=1 "$SCRIPT" --logging-to "$RELEASE_LOG" "$@" < /dev/null 2>&1 | tee -i "$RELEASE_LOG"
     exit "${PIPESTATUS[0]}"
 fi
 
@@ -45,6 +49,14 @@ SITE_URL=https://www.hellozenno.com
 RECORD="$OUT_DIR/live_before_$(git rev-parse --short HEAD).txt"
 
 echo "Output is also saved in $RELEASE_LOG"
+
+# Killing the command that started this may leave this part running, so never run two at once
+LOCK="$OUT_DIR/release_running.pid"
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
+    echo_error "A release is still running, as process $(cat "$LOCK"). Follow its log in $OUT_DIR"
+    exit 1
+fi
+echo $$ > "$LOCK"
 step "1 of 4: Checking this checkout, and what is live now"
 ./scripts/prod/check_ready.sh
 
@@ -62,22 +74,28 @@ live_id() {
     echo "$id"
 }
 
-if [ -f "$RECORD" ]; then
-    echo "This release was started before, so using what was live before that"
-else
-    if ! OLD_API=$(live_id backend "$API_URL") || ! OLD_SITE=$(live_id frontend "$SITE_URL"); then
-        echo_error "Couldn't look up what is live. Nothing has been changed."
-        echo "If Vercel says you aren't logged in, Greg needs to run: vercel login"
-        exit 1
-    fi
-    if [ "$OLD_API" = "$OLD_SITE" ]; then
-        echo_error "Vercel gave the same deployment for both sites. Nothing has been changed."
-        exit 1
-    fi
+if ! OLD_API=$(live_id backend "$API_URL") || ! OLD_SITE=$(live_id frontend "$SITE_URL"); then
+    echo_error "Couldn't look up what is live. Nothing has been changed."
+    echo "If Vercel says you aren't logged in, Greg needs to run: vercel login"
+    exit 1
+fi
+if [ "$OLD_API" = "$OLD_SITE" ]; then
+    echo_error "Vercel gave the same deployment for both sites. Nothing has been changed."
+    exit 1
+fi
+if [ ! -f "$RECORD" ]; then
     echo "$OLD_API $OLD_SITE" > "$RECORD.partial"
     mv "$RECORD.partial" "$RECORD"
+elif [ "$(cat "$RECORD")" != "$OLD_API $OLD_SITE" ]; then
+    # Deploying a part again would put the version from before out of reach of a rollback
+    echo_error "An earlier run of this release got part way, so this one has changed nothing."
+    echo "Live before the release: $(cat "$RECORD")"
+    echo "Live now:                $OLD_API $OLD_SITE"
+    echo "If only the first of the two has changed, finish with: ./scripts/prod/deploy_frontend.sh"
+    echo "Then run: python3 scripts/prod/check_live_site.py"
+    echo "To roll back instead, see docs/plans/261224a_release_runbook.md"
+    exit 1
 fi
-read -r OLD_API OLD_SITE < "$RECORD"
 echo "Before this release, the API was $OLD_API and the frontend was $OLD_SITE"
 
 # Says whether one part has changed. Fails unless it has.

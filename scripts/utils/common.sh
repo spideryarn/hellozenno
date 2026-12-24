@@ -7,7 +7,7 @@ YELLOW='\033[0;33m'
 NC='\033[0m' # No Color
 
 # These would send a script to another database or Vercel project than the one it names
-unset ${!PG*} VERCEL_ORG_ID VERCEL_PROJECT_ID
+unset ${!PG*} VERCEL_ORG_ID VERCEL_PROJECT_ID NOW_ORG_ID NOW_PROJECT_ID
 
 # Function to print success messages
 echo_success() {

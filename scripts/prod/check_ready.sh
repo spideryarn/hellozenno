@@ -26,6 +26,10 @@ sys.exit(not all(x["orgId"] and x["projectId"] for x in links) or links[0]["proj
     need "backend/ and frontend/ must each be linked to their own Vercel project"
 fi
 
+if [ -e .vercel/repo.json ]; then
+    need "Remove .vercel/repo.json: the Vercel CLI would use it instead of the two project.json files"
+fi
+
 for name in DATABASE_URL CLAUDE_API_KEY OPENAI_API_KEY ELEVENLABS_API_KEY FLASK_SECRET_KEY \
     LOGS_DIR USE_LOCAL_TO_PROD SUPABASE_URL VITE_FRONTEND_URL VITE_API_URL \
     PUBLIC_SUPABASE_URL PUBLIC_SUPABASE_ANON_KEY; do

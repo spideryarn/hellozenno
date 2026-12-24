@@ -88,5 +88,5 @@ echo "Deploying Frontend to Vercel..."
 if [[ "$PREVIEW" == "true" ]]; then
     echo_success "Preview deployments completed successfully!"
 else
-    echo_success "Production deployments completed successfully!"
+    echo_success "Both production deployments have finished"
 fi
