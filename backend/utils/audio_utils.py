@@ -139,7 +139,8 @@ def add_delays(txt: str) -> str:
     return txt_slow
 
 
-# ElevenLabs' errors carry a short code, e.g. "quota_exceeded" or "voice_not_found"
+# ElevenLabs' errors carry a short code, e.g. "insufficient_credits" or "voice_not_found":
+# https://elevenlabs.io/docs/eleven-api/resources/errors
 _SPEECH_ERROR_CODE = re.compile(r"[a-z_]{1,40}")
 
 
@@ -149,16 +150,28 @@ def _elevenlabs_client() -> ElevenLabs:
     return ElevenLabs(api_key=ELEVENLABS_API_KEY.get_secret_value().strip(), timeout=30)
 
 
-def _speech_error_code(error: Exception) -> str:
+def _speech_error(error: ApiError | httpx.HTTPError) -> SpeechGenerationError:
     """Why ElevenLabs refused, as one of its short codes if it gave one."""
-    body = getattr(error, "body", None)
-    detail = body.get("detail") if isinstance(body, dict) else None
-    if isinstance(detail, dict):
-        for code in (detail.get("status"), detail.get("code")):
-            if isinstance(code, str) and _SPEECH_ERROR_CODE.fullmatch(code):
-                return code
-    status_code = getattr(error, "status_code", None)
-    return f"status {status_code}" if status_code else "no response"
+    if not isinstance(error, ApiError):
+        return SpeechGenerationError("no response")
+
+    detail = error.body.get("detail") if isinstance(error.body, dict) else None
+    detail = detail if isinstance(detail, dict) else {}
+    # "status" is what they used before "code"
+    codes = [
+        code
+        for code in (detail.get("code"), detail.get("status"))
+        if isinstance(code, str) and _SPEECH_ERROR_CODE.fullmatch(code)
+    ]
+    # They don't say what a voice they have retired gives. The voice is part of the URL, so "not
+    # found" may well mean the voice, whatever the code.
+    about_the_voice = (
+        any("voice" in code for code in codes)
+        or detail.get("param") == "voice_id"
+        or error.status_code in (404, 410)
+    )
+    reason = codes[0] if codes else f"status {error.status_code}"
+    return SpeechGenerationError(reason, about_the_voice)
 
 
 def ensure_audio_data(
@@ -187,9 +200,11 @@ def ensure_audio_data(
             )
         )
     except (ApiError, httpx.HTTPError) as e:
-        code = _speech_error_code(e)
-        logger.error("ElevenLabs failed (voice={}, {}): {}", voice_name, code, e)
-        raise SpeechGenerationError(code) from e
+        error = _speech_error(e)
+        logger.error(
+            "ElevenLabs failed (voice={}, {}): {}", voice_name, error.reason, e
+        )
+        raise error from e
 
     # Storing an empty file would give a recording that can never play
     problem = None
@@ -363,12 +378,10 @@ def _ensure_audio_variants(
                 e,
             )
             failure = e
-            # Only a problem with this voice, e.g. "voice_not_found", is worth trying another for.
-            # After anything else that would most likely fail too, and could cost time or money.
+            # After anything but a problem with this voice, e.g. no credit, another would most likely
+            # fail too, and could cost time or money.
             refused += 1
-            about_the_voice = isinstance(e, SpeechGenerationError) and (
-                "voice" in e.reason
-            )
+            about_the_voice = getattr(e, "about_the_voice", False)
             if not about_the_voice or refused > MAX_REFUSED_VOICES:
                 break
 
