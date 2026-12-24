@@ -115,8 +115,18 @@
   /** Debounce timer for filter input */
   let filterTimer: number | undefined;
 
+  let loadFailed = false;
+  let latestRequest = 0;
+  let hasFirstPage = initialRows.length > 0;
+
   async function fetchRows() {
     if (!loadData) return;
+    if (hasFirstPage) {
+      // The server has already sent these rows
+      hasFirstPage = false;
+      return;
+    }
+    const request = ++latestRequest;
     isLoading = true;
     try {
       const params: any = {
@@ -135,11 +145,17 @@
       }
       
       const { rows: fetchedRows, total: fetchedTotal } = await loadData(params);
+      if (request !== latestRequest) return;
+      loadFailed = false;
       serverRows = fetchedRows;
       total = fetchedTotal;
       hasLoadedOnce = true;
+    } catch (error) {
+      if (request !== latestRequest) return;
+      console.error('Error loading rows:', error);
+      loadFailed = true;
     } finally {
-      isLoading = false;
+      if (request === latestRequest) isLoading = false;
     }
   }
 
@@ -155,9 +171,10 @@
     fetchRows();
   }
 
-  $: visibleRows = loadData ? serverRows : rows.slice(0, pageSize);
+  // A list has no loadData on the server, which sends the initial rows
+  $: visibleRows = loadData ? serverRows : (rows.length > 0 ? rows : initialRows).slice(0, pageSize);
 
-  $: totalPagesValue = Math.max(1, Math.ceil((loadData ? total : rows.length) / pageSize));
+  $: totalPagesValue = Math.max(1, Math.ceil((rows.length || total) / pageSize));
 
   function cycleSort(colId: string) {
     if (sortField !== colId) {
@@ -325,10 +342,16 @@
       </thead>
     {/if}
     <tbody>
-      {#if isLoading || (visibleRows.length === 0 && loadData && showLoadingOnInitial && !hasLoadedOnce)}
+      {#if isLoading || (visibleRows.length === 0 && loadData && showLoadingOnInitial && !hasLoadedOnce && !loadFailed)}
         <tr>
           <td colspan={columns.length} class="text-center py-4">
             <LoadingSpinner />
+          </td>
+        </tr>
+      {:else if loadFailed}
+        <tr>
+          <td colspan={columns.length} class="text-center text-danger py-4" role="alert">
+            Couldn't load this list. Please reload the page to try again.
           </td>
         </tr>
       {:else if visibleRows.length === 0}

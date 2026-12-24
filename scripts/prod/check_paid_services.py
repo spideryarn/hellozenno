@@ -3,8 +3,9 @@
 
     python scripts/prod/check_paid_services.py
 
-Makes a one-word Greek recording in each of our voices, and one in Vietnamese, which uses another
-ElevenLabs model. Then has OpenAI transcribe the first of them, and asks Claude one short question. Uses the keys in .env.prod, and no database.
+Makes a one-word recording in each of our voices, which between them use both ElevenLabs models, and
+names any voice that has gone. Then has OpenAI transcribe the first of them, and asks Claude one short
+question. Uses the keys in .env.prod, and no database.
 
 It makes each request once, with no retries. If ElevenLabs refuses for a reason that isn't about the
 voice, it isn't asked again. deploy.sh runs this before it changes anything.
@@ -31,7 +32,11 @@ from functools import partial
 
 from loguru import logger
 
-from config import CLAUDE_MODEL_NAME, ELEVENLABS_VOICE_POOL
+from config import (
+    CLAUDE_MODEL_NAME,
+    ELEVENLABS_VOICE_POOL,
+    GREEK_VOICES,
+)
 from utils import audio_utils
 from utils.exceptions import SpeechGenerationError
 from utils.vocab_llm_utils import anthropic_client
@@ -42,9 +47,13 @@ from gjdutils.llms_claude import call_claude_gpt
 logger.remove()  # we print each failure ourselves
 
 WORD = "γεια"
-# (voice, language, word). Vietnamese is one of ELEVENLABS_OTHER_LANGUAGES
-RECORDINGS = [(voice, "el", WORD) for voice in ELEVENLABS_VOICE_POOL]
-RECORDINGS.append((next(iter(ELEVENLABS_VOICE_POOL)), "vi", "chào"))
+# (voice, language, word): every voice once. Greek and Spanish use different models
+RECORDINGS = [(voice, "el", WORD) for voice in GREEK_VOICES]
+RECORDINGS += [
+    (voice, "es", "hola")
+    for voice in ELEVENLABS_VOICE_POOL
+    if voice not in GREEK_VOICES
+]
 ONCE = {"max_retries": 0, "timeout": 60}
 
 make_elevenlabs_client = audio_utils._elevenlabs_client
@@ -70,10 +79,10 @@ def fail(provider, problem):
 
 
 def check_voices():
-    """Return the first recording, or None."""
+    """Return the first recording, with its language and word, or None."""
     first = None
     for number, (voice, language, word) in enumerate(RECORDINGS, 1):
-        name = f"{voice} ({language}, {audio_utils.speech_model(language)})"
+        name = f"{voice} ({language}, {audio_utils.speech_for(language).model})"
         try:
             audio = audio_utils.ensure_audio_data(
                 word, language, voice_name=voice, voice_settings={"stability": 0.92}
@@ -87,24 +96,25 @@ def check_voices():
             continue
         if audio[:3] == b"ID3" or audio[:1] == b"\xff":
             print(f"ok      ElevenLabs: {name}, {len(audio)} bytes")
-            first = first or audio
+            first = first or (audio, language, word)
         else:
             fail("ElevenLabs", f"{name}: what it sent is not an MP3")
     return first
 
 
-def check_transcription(recording):
-    if not recording:
+def check_transcription(first):
+    if not first:
         print("SKIPPED OpenAI: ElevenLabs made no recording for it to transcribe")
         return
+    recording, language, word = first
     file = io.BytesIO(recording)
     file.name = "check.mp3"
     try:
-        text, _ = audio_utils.transcribe_audio(file, "el")
+        text, _ = audio_utils.transcribe_audio(file, language)
         if text == "-":  # transcribe_audio's way to say it heard nothing
-            fail("OpenAI", f"heard nothing, though we said '{WORD}'")
+            fail("OpenAI", f"heard nothing, though we said '{word}'")
         else:
-            print(f"ok      OpenAI: heard '{text}' (we said '{WORD}')")
+            print(f"ok      OpenAI: heard '{text}' (we said '{word}')")
     except Exception as error:
         fail("OpenAI", f"{type(error).__name__}: {error}")
 

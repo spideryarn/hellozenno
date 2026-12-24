@@ -13,7 +13,7 @@ from flask import g
 from loguru import logger
 from peewee import IntegrityError
 
-from config import ELEVENLABS_MODEL, ELEVENLABS_VOICE_POOL
+from config import DEFAULT_SPEECH, GREEK_VOICES, SPEECH_BY_LANGUAGE
 from db_models import Lemma, LemmaAudio, Sentence, SentenceAudio
 from tests.mocks.audio_mocks import FAKE_MP3
 from utils import audio_utils
@@ -29,6 +29,14 @@ def _fake_variant(variant_id: int = 7):
         metadata={"voice_name": "Alice"},
         created_at=datetime(2026, 1, 2, 3, 4, 5),
     )
+
+
+@pytest.mark.parametrize("language", ["el", "es", "vi"])
+def test_each_language_uses_its_own_voices(language):
+    voices = SPEECH_BY_LANGUAGE.get(language, DEFAULT_SPEECH).voices
+    assert set(audio_utils.select_random_voices(99, language)) == set(voices)
+    assert ("Nikos" in voices) == (language == "el")
+    assert ("Wyatt" in voices) == (language != "el"), "not checked in Greek"
 
 
 class TestSerialiseVariants:
@@ -110,7 +118,7 @@ class TestEnsureAudio:
             part = client.get(variant["url"], headers={"Range": "bytes=0-1"})
             assert (part.status_code, part.data) == (206, FAKE_MP3[:2])
 
-        assert {r["model_id"] for r in elevenlabs.requests} == {ELEVENLABS_MODEL}
+        assert {r["model_id"] for r in elevenlabs.requests} == {"eleven_v4"}
         assert {r["voice_id"] for r in elevenlabs.requests} == {
             variant["metadata"]["voice_id"] for variant in body["variants"]
         }
@@ -156,11 +164,11 @@ class TestEnsureAudio:
     def test_a_retired_voice_is_replaced_by_another(
         self, client, owner, elevenlabs, monkeypatch
     ):
-        voices = list(ELEVENLABS_VOICE_POOL)[:6]
+        voices = list(GREEK_VOICES)[:6]
         for name in voices[:2]:
-            elevenlabs.voices.remove(ELEVENLABS_VOICE_POOL[name])
+            elevenlabs.voices.remove(GREEK_VOICES[name])
         monkeypatch.setattr(
-            audio_utils, "select_random_voices", lambda n, exclude: voices[:n]
+            audio_utils, "select_random_voices", lambda n, language, exclude: voices[:n]
         )
         logged = []
         handler = logger.add(logged.append, level="ERROR")

@@ -172,10 +172,20 @@ it('a second search shows what the server found, and does not search again', asy
 	};
 	await arrive('second');
 	expect(screen.queryByText('like-first')).toBeNull();
+	let finishSlow = () => {};
+	vi.mocked(goto).mockReturnValueOnce(new Promise<void>((resolve) => (finishSlow = resolve)));
+	await type('slow');
+	await fireEvent.click(button);
+	expect(button).toHaveClass('disabled');
 	await arrive('third'); // as a suggestion or the Back button would
+	expect(button).not.toHaveClass('disabled');
 	expect(box).toHaveValue('third');
+	vi.mocked(goto).mockReturnValueOnce(new Promise(() => {}));
 	await type('fourth');
 	await fireEvent.click(button);
+	finishSlow();
+	await new Promise((resolve) => setTimeout(resolve));
+	expect(button).toHaveClass('disabled'); // the fourth is still going
 	await type('fourth '); // the reader is adding a word to it
 	await arrive('fourth');
 	expect(box).toHaveValue('fourth ');

@@ -1,5 +1,6 @@
-from utils.types import LanguageLevel
+from typing import NamedTuple
 
+from utils.types import LanguageLevel
 
 # Language configuration
 DEFAULT_LANGUAGE_LEVEL: LanguageLevel = "B1"  # CEFR level for language learning
@@ -151,23 +152,6 @@ PYTHAINLP_ENGINE_DEFAULT: str = "newmm"
 # they say have no end date. Their "Default" voices, which we used before, stop working on
 # 31 December 2026. ElevenLabs retires voices and models, so see docs/reference/AUDIO.md,
 # "Checking against the real ElevenLabs".
-ELEVENLABS_MODEL: str = "eleven_multilingual_v2"
-# For the languages that ELEVENLABS_MODEL doesn't support. It garbles Vietnamese, Thai, Telugu and
-# Punjabi, for example, without any error.
-ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES: str = "eleven_v4"
-ELEVENLABS_OTHER_LANGUAGES: set[str] = {
-    "bn",
-    "ha",
-    "hu",
-    "mr",
-    "no",
-    "pa",
-    "sw",
-    "te",
-    "th",
-    "ur",
-    "vi",
-}
 ELEVENLABS_VOICE_POOL: dict[str, str] = {
     "Alicia": "BFd5oBc2DDna33pSi4Gf",
     "Baxter": "jSuBIjxMKhqIfb0wCK1F",
@@ -187,6 +171,62 @@ ELEVENLABS_VOICE_POOL: dict[str, str] = {
     "Talia": "OZ0L6eISlOejga3XjDFt",
     "Warren": "7QN34D2r3hCNwbOYIeK0",
     "Wyatt": "FrS6cKLB1wg4WYgPa9GW",
+}
+
+# Greek has voices of its own. Each one passed a check for a foreign accent: see
+# docs/reference/VOICE_ACCENTS.md. The more there are, the less a learner gets used to just a few.
+GREEK_VOICES: dict[str, str] = {
+    # Greek speakers' voices, from ElevenLabs' library. These four are "Infinity" voices too.
+    "Dimitris": "oM0rTT4KZZcrSuEN0UnQ",
+    "Katerina": "t7C9cEkpMwHG1IMZlJJ5",
+    "Nikos": "QnPbsq4pmOZkrE4RQQCA",
+    "Yiannis": "2KCRgZhHPaecTJfl6gAl",
+    # Their owners can withdraw these seven, but ElevenLabs promises two years' notice. We checked on
+    # 24 December 2026, so they should work until at least 23 December 2028.
+    "Anna": "SXis7Zh2pKqhz6qTddlt",
+    "Chrysa": "4hx4668A4ljDTKS4m5oV",
+    "Elias": "LjADh1ECU2fAah7OCeE8",
+    "Panos": "BbaKfkUxNfvcfAmNo76e",
+    "Sophia": "7smwXrU3C1PfaspIIUZB",
+    "Stavros": "3NIJOdpOh5ailCXf4Qmi",
+    "Theos": "n0vzWypeCK1NlWPVwhOc",
+    # Those of our usual voices that we have checked in Greek
+    **{
+        name: ELEVENLABS_VOICE_POOL[name]
+        for name in (
+            "Alicia",
+            "Baxter",
+            "Caleb",
+            "Darian",
+            "Eddie",
+            "Elara",
+            "Elowen",
+            "Jade",
+            "Lawrence",
+            "Maisie",
+            "Sawyer",
+            "Talia",
+        )
+    },
+}
+
+
+class Speech(NamedTuple):
+    """Which ElevenLabs model and voices a language uses. Get it with audio_utils.speech_for()."""
+
+    model: str
+    voices: dict[str, str]
+
+
+DEFAULT_SPEECH = Speech("eleven_multilingual_v2", ELEVENLABS_VOICE_POOL)
+SPEECH_BY_LANGUAGE: dict[str, Speech] = {
+    "el": Speech("eleven_v4", GREEK_VOICES),
+    # The default model doesn't support these. It garbles Vietnamese, Thai, Telugu and Punjabi, for
+    # example, without any error.
+    **dict.fromkeys(
+        ("bn", "ha", "hu", "mr", "no", "pa", "sw", "te", "th", "ur", "vi"),
+        Speech("eleven_v4", ELEVENLABS_VOICE_POOL),
+    ),
 }
 
 # Number of distinct audio samples to store per lemma (server default)
