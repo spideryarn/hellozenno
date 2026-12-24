@@ -51,7 +51,7 @@ Suggestion from Claude, after a quick look at both suites:
 - **Why:** word audio failed on every new recording for over a year while the tests passed. They built the tables from the models, not the migrations, and faked ElevenLabs completely.
 - **Pattern to copy:** real migrations and the real client library, with only the outside server faked. PR #14 does this for audio, and `frontend/src/ssr.integration.test.ts` does it for the SvelteKit server. Real paid calls go in a separate check, run on purpose.
 - **Mostly mocks:** `test_youtube_utils.py` replaces yt-dlp, and `test_vocab_llm_utils.py` replaces our own LLM function, then mostly checks that the canned answer comes back. Harder: process one source from upload to saved words and phrases, faking only the LLM's server.
-- **Merge or delete:** `test_views_smoke.py` mostly checks that some HTML came back; `test_flashcard_views.py` has four skipped tests; `frontend/src/demo.spec.ts` checks that 1 + 2 is 3.
+- **Merge or delete:** `test_views_smoke.py` mostly checks that some HTML came back; `frontend/src/demo.spec.ts` checks that 1 + 2 is 3.
 - **Not run by CI:** the Playwright tests in `frontend/e2e/`.
 
 The preference itself is in [TESTING.md](TESTING.md), where someone writing a test will see it.
