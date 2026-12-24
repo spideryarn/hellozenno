@@ -191,7 +191,9 @@ describe('server loading', { timeout: 60_000 }, () => {
 		expect(response.status).toBe(200);
 		// The rendered text went through sanitizeHtml: nothing is left of the tag, handler or scheme ...
 		const rendered = new JSDOM(html).window.document.querySelector('.hz-foreign-text');
-		expect(Array.from<Element>(rendered?.children ?? []).map((element) => element.outerHTML)).toEqual([
+		expect(
+			Array.from<Element>(rendered?.children ?? []).map((element) => element.outerHTML)
+		).toEqual([
 			'<span class="word" data-word="ok">ok</span>',
 			'<a rel="noopener noreferrer">x</a>'
 		]);
