@@ -255,6 +255,8 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/language/el/lemmas')).toBe('/language/el/lemmas');
 		expect(await location('https://elsewhere.example')).toBe('/auth/profile');
 		expect(await location('//elsewhere.example')).toBe('/auth/profile');
+		expect(await location('/\\elsewhere.example/about')).toBe('/auth/profile');
+		expect(await location('/\t/elsewhere.example/about')).toBe('/auth/profile');
 		// Not pages: the address of a 404 page, and one that cannot be decoded
 		expect(await location('/no-such-page')).toBe('/auth/profile');
 		expect(await location('/bad%')).toBe('/auth/profile');
