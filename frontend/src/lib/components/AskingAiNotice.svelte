@@ -23,7 +23,8 @@
 			clearTimeout(timer);
 			slow = false;
 		};
-		// If the login is refreshed meanwhile, SvelteKit gives up on this page, but leaves `navigating` set
+		// If the login is refreshed meanwhile, SvelteKit drops this navigation once the server answers, but
+		// leaves `navigating` set
 		navigation.complete.then(stop, stop);
 		return stop;
 	});
