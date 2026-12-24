@@ -79,7 +79,7 @@ def fail(provider, problem):
 
 
 def check_voices():
-    """Return the first recording, or None."""
+    """Return the first recording, with its language and word, or None."""
     first = None
     for number, (voice, language, word) in enumerate(RECORDINGS, 1):
         name = f"{voice} ({language}, {audio_utils.speech_for(language).model})"
@@ -96,24 +96,25 @@ def check_voices():
             continue
         if audio[:3] == b"ID3" or audio[:1] == b"\xff":
             print(f"ok      ElevenLabs: {name}, {len(audio)} bytes")
-            first = first or audio
+            first = first or (audio, language, word)
         else:
             fail("ElevenLabs", f"{name}: what it sent is not an MP3")
     return first
 
 
-def check_transcription(recording):
-    if not recording:
+def check_transcription(first):
+    if not first:
         print("SKIPPED OpenAI: ElevenLabs made no recording for it to transcribe")
         return
+    recording, language, word = first
     file = io.BytesIO(recording)
     file.name = "check.mp3"
     try:
-        text, _ = audio_utils.transcribe_audio(file, "el")
+        text, _ = audio_utils.transcribe_audio(file, language)
         if text == "-":  # transcribe_audio's way to say it heard nothing
-            fail("OpenAI", f"heard nothing, though we said '{WORD}'")
+            fail("OpenAI", f"heard nothing, though we said '{word}'")
         else:
-            print(f"ok      OpenAI: heard '{text}' (we said '{WORD}')")
+            print(f"ok      OpenAI: heard '{text}' (we said '{word}')")
     except Exception as error:
         fail("OpenAI", f"{type(error).__name__}: {error}")
 

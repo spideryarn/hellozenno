@@ -10,15 +10,15 @@ See also: `AUDIO.md` (how audio is made and stored), `scripts/voice_accent_eval.
 
 ```bash
 export OPENAI_API_KEY=... ELEVENLABS_API_KEY=...
-uv run scripts/voice_accent_eval.py make /tmp/accents --model eleven_v4 --voice Katerina=t7C9cEkpMwHG1IMZlJJ5 --voice Alicia=BFd5oBc2DDna33pSi4Gf
-uv run scripts/voice_accent_eval.py judge /tmp/accents
-uv run scripts/voice_accent_eval.py compare /tmp/accents Katerina-eleven_v4 Alicia-eleven_v4
+uv run scripts/voice_accent_eval.py make /tmp/accents --model eleven_v4 --voice Katerina=t7C9cEkpMwHG1IMZlJJ5 --voice Alicia=BFd5oBc2DDna33pSi4Gf --spend
+uv run scripts/voice_accent_eval.py judge /tmp/accents --spend
+uv run scripts/voice_accent_eval.py compare /tmp/accents Katerina-eleven_v4 Alicia-eleven_v4 --spend
 ```
 
 - `make` costs 265 characters of ElevenLabs credit per voice for all five sentences, and refuses to start a run above `--max-characters`.
 - `judge` scores each recording on its own. It catches a strong accent and misses a mild one.
 - `compare` plays two voices side by side, and hears much smaller differences.
-- Both say how many calls they will make first. Each costs OpenAI credit, about one cent, and nothing limits the total.
+- Without `--spend`, each command only prints what it would cost, and may download the free recordings below. A call to the judge costs about one cent of OpenAI credit.
 - Both also play the judge recordings with a known answer, and give no result if it gets those wrong. This is a short version of the checks below. They download those: a few from FLEURS (native speakers, CC BY 4.0), the rest made with free Piper voices.
 - One pair of voices can look clear by luck. Compare several before believing it.
 - It only knows Greek. For another language, see "Other languages".

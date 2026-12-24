@@ -6,7 +6,8 @@
 """Does a voice speak Greek with a foreign accent? See docs/reference/VOICE_ACCENTS.md first.
 
 An AI model listens blind and in random order. Every run also plays it recordings with a known
-answer, and gives no result if it gets those wrong. Greek only: another language needs its own
+answer, and gives no result if it gets those wrong. Each command prints what it would cost and
+stops, unless you pass --spend. Greek only: another language needs its own
 known recordings. Needs ffmpeg, and OPENAI_API_KEY and ELEVENLABS_API_KEY in the environment.
 
   uv run scripts/voice_accent_eval.py make DIR --model eleven_v4 --voice Katerina=t7C9cEkpMwHG1IMZlJJ5
@@ -37,6 +38,8 @@ import requests
 JUDGE = "gpt-6.3-astra"
 # Dollars per million tokens, to report the cost
 PRICE_IN, PRICE_OUT = 8, 40
+# ElevenLabs: $6 for 30,000 credits, at one per character or less
+PRICE_CHARACTER = 6 / 30_000
 CACHE = Path.home() / ".cache" / "hellozenno-voice-accents"
 PIPER = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 # Native speakers, CC BY 4.0. Fetched when needed, never kept in this repo.
@@ -264,9 +267,18 @@ def load(folder: Path) -> dict[tuple[str, str], bytes]:
     return recordings or sys.exit(f"No <label>__<sentence>.mp3 files in {folder}")
 
 
-def run_blind(jobs: list, work) -> list:
+def stop_unless(spend: bool) -> None:
+    if not spend:
+        print("Nothing sent. Pass --spend to do it.")
+        sys.exit()
+
+
+def run_blind(jobs: list, work, spend: bool) -> list:
     """Do the jobs in random order, and return the answers in the order they were given."""
-    print(f"{len(jobs)} calls to the judge, about ${len(jobs) * 0.01:.2f}")
+    print(
+        f"{len(jobs)} calls to the judge, expected cost about ${len(jobs) * 0.01:.2f}"
+    )
+    stop_unless(spend)
     order = random.sample(range(len(jobs)), len(jobs))
     with ThreadPoolExecutor(8) as pool:
         answers = dict(
@@ -303,6 +315,7 @@ def judge(args: argparse.Namespace) -> None:
             lambda n: type(n) in (int, float) and 0 <= n <= 100,
             job[2],
         ),
+        args.spend,
     )
     scores: dict[tuple, list[float]] = {}
     for (name, _, _), answer in zip(jobs, answers, strict=True):
@@ -364,7 +377,7 @@ def compare(args: argparse.Namespace) -> None:
         return answer == ("B" if swap else "A")
 
     wins: dict[str, list[bool]] = {}
-    for job, won in zip(jobs, run_blind(jobs, first_wins), strict=True):
+    for job, won in zip(jobs, run_blind(jobs, first_wins, args.spend), strict=True):
         wins.setdefault(job[0], []).append(won)
     print("Known recordings:")
     consonant, stress = sum(wins["consonant"]), sum(wins["stress"])
@@ -402,9 +415,13 @@ def make(args: argparse.Namespace) -> None:
     ]:
         sys.exit(f"Already there, so use another folder or name: {existing}")
     characters = sum(len(text) for _, _, text in todo)
-    print(f"{len(todo)} recordings, {characters} characters of ElevenLabs credit")
+    print(
+        f"{len(todo)} recordings, {characters} characters of ElevenLabs credit, "
+        f"at most about ${characters * PRICE_CHARACTER:.2f}"
+    )
     if characters > args.max_characters:
         sys.exit("That is more than --max-characters")
+    stop_unless(args.spend)
     args.folder.mkdir(parents=True, exist_ok=True)
     for path, voice_id, text in todo:
         response = post(
@@ -424,6 +441,12 @@ def make(args: argparse.Namespace) -> None:
         path.write_bytes(response.content)
 
 
+def at_least_one(text: str) -> int:
+    if (number := int(text)) < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -438,14 +461,19 @@ def main() -> None:
     command.set_defaults(run=make)
     command = commands.add_parser("judge", help="score each voice on its own")
     command.add_argument("folder", type=Path)
-    command.add_argument("--repeats", type=int, default=2)
+    command.add_argument("--repeats", type=at_least_one, default=2)
     command.set_defaults(run=judge)
     command = commands.add_parser("compare", help="play two voices side by side")
     command.add_argument("folder", type=Path)
     command.add_argument("first")
     command.add_argument("second")
-    command.add_argument("--repeats", type=int, default=2)
+    command.add_argument("--repeats", type=at_least_one, default=2)
     command.set_defaults(run=compare)
+    for command in commands.choices.values():
+        command.allow_abbrev = False  # so that nothing shorter than --spend spends
+        command.add_argument(
+            "--spend", action="store_true", help="really make the paid requests"
+        )
     args = parser.parse_args()
     args.run(args)
 
