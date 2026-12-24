@@ -41,6 +41,8 @@ for arg in "$@"; do
     esac
 done
 
+check_project . https://api.hellozenno.com
+
 if [[ "$PREVIEW" == "true" ]]; then
     echo "Starting API preview deployment..."
 else
@@ -106,6 +108,7 @@ else
     # Run database migrations for production deployment
     echo "Running database migrations..."
     ../scripts/prod/migrate.sh
+    ../scripts/prod/check_direct_reads.sh
 
     # Generate sitemaps HERE - yes, in the *backend* deploy script.
     #
@@ -139,9 +142,12 @@ else
     echo "Deploying API to Vercel production..."
     DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
-    go_live "$DEPLOY_OUTPUT" https://api.hellozenno.com
-    
-    "$PROJECT_ROOT/scripts/prod/check_health.sh"
+    # The old API isn't put back by itself: it would run old code on a database that has just been
+    # migrated, so a person has to decide
+    api_healthy() {
+        "$PROJECT_ROOT/scripts/prod/check_health.sh" || return 3
+    }
+    go_live "$DEPLOY_OUTPUT" https://api.hellozenno.com api_healthy
 
     echo_success "API production deployment completed!"
 fi 

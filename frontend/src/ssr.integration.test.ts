@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 
 type StubRequest = { method: string; path: string; authorization?: string };
-type StubResponse = { status: number; body: unknown };
+type StubResponse = { status: number; body: unknown; headers?: Record<string, string> };
 
 const COOKIE = 'sb-127-auth-token'; // @supabase/ssr names it after the first label of the host
 const USER = {
@@ -31,6 +31,7 @@ let stub: Server;
 let vite: ViteDevServer;
 let origin: string;
 let requests: StubRequest[] = [];
+let lastQuery: Record<string, string> = {};
 let answers: Record<string, StubResponse> = {};
 
 function jwt(expiresAt: number, label: string): string {
@@ -58,14 +59,16 @@ const get = (path: string, headers: Record<string, string> = {}) =>
 
 beforeAll(async () => {
 	stub = createHttpServer((req, res) => {
-		const path = new URL(req.url!, 'http://stub').pathname;
+		const { pathname: path, searchParams } = new URL(req.url!, 'http://stub');
+		if (path.startsWith('/rest/')) lastQuery = Object.fromEntries(searchParams);
 		requests.push({ method: req.method!, path, authorization: req.headers.authorization });
 		const answer = answers[`${req.method} ${path}`] ?? { status: 404, body: {} };
 		res.writeHead(answer.status, {
 			'content-type': 'application/json',
 			'access-control-allow-origin': '*', // As the API does
 			// As Supabase Auth does. Without it, auth-js ignores the `code` of an error
-			'x-supabase-api-version': '2024-01-01'
+			'x-supabase-api-version': '2024-01-01',
+			...answer.headers
 		});
 		res.end(JSON.stringify(answer.body));
 	});
@@ -161,7 +164,7 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		['/language/el/lemmas', '/rest/v1/lemma'],
 		['/language/el/wordforms', '/rest/v1/wordform'],
 		['/language/el/sentences', '/rest/v1/sentence'],
-		['/language/el/phrases', '/api/lang/phrase/el/phrases'],
+		['/language/el/phrases', '/rest/v1/phrase'],
 		['/language/el/sources', '/rest/v1/sourcedir'],
 		['/language/el/lemma/x', '/api/lang/lemma/el/lemma/x/metadata'],
 		['/language/el/wordform/x', '/api/lang/word/el/wordform/x'],
@@ -538,3 +541,54 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await shown('/\\elsewhere.example/about')).toBe('/auth/profile');
 	});
 });
+
+it.each([
+	['lemmas', 'lemma.asc'],
+	['wordforms', 'wordform.asc'],
+	['sentences', 'updated_at.desc'],
+	['phrases', 'updated_at.desc'],
+	['sources', 'updated_at.desc']
+])(
+	'sends the list of %s with its rows and its language',
+	async (list, order) => {
+		const text = { lemma: 'άλφα', wordform: 'άλφα', sentence: 'άλφα', canonical_form: 'άλφα' };
+		const row = {
+			id: 1,
+			slug: 'a',
+			path: 'άλφα',
+			commonality: null,
+			created_by_id: USER.id,
+			...text
+		};
+		for (const table of ['lemma', 'wordform', 'sentence', 'phrase', 'sourcedir']) {
+			answers[`GET /rest/v1/${table}`] = {
+				status: 200,
+				body: [row],
+				headers: { 'content-range': '0-99/150' }
+			};
+		}
+		answers['GET /api/lang/language_name/el'] = {
+			status: 200,
+			body: { code: 'el', name: 'Greek (modern)' }
+		};
+		const response = await get(`/language/el/${list}`);
+		const { document } = new JSDOM(await response.text()).window;
+		expect(document.querySelector('h1')!.textContent).toContain('Greek (modern)');
+		expect(document.title).toContain('Greek (modern)');
+		expect(document.querySelector('.alert-danger')).toBeNull();
+		expect(document.querySelector('tbody')!.textContent).toContain('άλφα');
+		expect(document.querySelector('.page-total')!.textContent).toBe('/2');
+		expect(document.querySelector('.page-input')!.getAttribute('value')).toBe('1');
+		expect(lastQuery).toMatchObject({
+			target_language_code: 'eq.el',
+			order: `${order},id.asc`,
+			offset: '0',
+			limit: '100'
+		});
+
+		for (const path in answers)
+			if (path.includes('/rest/')) answers[path] = { status: 500, body: {} };
+		expect((await get(`/language/el/${list}`)).status).toBe(500); // not an empty list
+	},
+	60_000
+);

@@ -284,25 +284,6 @@ export async function getLemmasForLanguage(
 }
 
 /**
- * Fetch all phrases for a language
- */
-export async function getPhrasesForLanguage(
-    supabaseClient: SupabaseClient | null,
-    target_language_code: string,
-    sort: string = "alpha", // Sort param likely needs adding to API/RouteParams if used
-) {
-    return apiFetch({ 
-        supabaseClient,
-        routeName: RouteName.PHRASE_API_PHRASES_LIST_API, 
-        params: { target_language_code }, // Add sort param if needed
-        options: {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-        } 
-    });
-}
-
-/**
  * Fetch all wordforms for a language
  */
 export async function getWordformsForLanguage(

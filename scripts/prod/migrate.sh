@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# Migrates the production database. With --dry-run, only lists what would run.
+# Migrates the production database. With --dry-run, only lists what would run. With --undo-last, undoes
+# the last migration that ran, instead.
 
 # Exit on error
 set -e
@@ -31,6 +32,10 @@ echo "Running migrations on Vercel database..."
 cd "$PROJECT_ROOT/backend"
 
 # Run migrations with environment variables properly set
+if [ "$*" = "--undo-last" ]; then
+    VERCEL=1 python -m utils.migrate rollback
+    exit
+fi
 VERCEL=1 python -m utils.migrate migrate "$@"
 
 echo_success "Finished: migrate $*" 
