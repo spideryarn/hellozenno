@@ -82,6 +82,22 @@ def test_failed_call_is_reported_and_saved(monkeypatch, tmp_path):
 
     monkeypatch.setattr(compare_models, "ROOT", tmp_path)
     text = compare_models.summary([result], ["claude-sonnet-5-6"])
-    assert "1 of 1 with problems" in text
+    assert "1 of 1 with problems (FAILED calls count as $0)" in text
     folder = compare_models.save([result], text)
     assert "no such model" in (folder / "generate_topic.txt").read_text()
+
+
+def test_bad_json_is_saved_whole(monkeypatch):
+    answer = '{"lemma": ' + "α" * 1000
+    response = {
+        "stop_reason": "max_tokens",
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+        "content": [{"type": "thinking"}, {"type": "text", "text": answer}],
+    }
+    monkeypatch.setattr(
+        "gjdutils.llm_utils.generate_gpt_from_template",
+        lambda **kwargs: ({"raw_response": answer[:500]}, {"response": response}),
+    )
+    result = compare_models.run_one(None, "claude-sonnet-5-6", "metadata_for_lemma")
+    assert result["problems"] == ["stopped: max_tokens", "bad JSON"]
+    assert result["out"] == answer

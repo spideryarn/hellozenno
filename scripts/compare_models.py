@@ -76,6 +76,9 @@ def run_one(client, model: str, template: str) -> dict:
         result["out"] = out
         result["cost"] = cost(model, usage["input_tokens"], usage["output_tokens"])
         result["problems"] = problems(out, response, spec.get("json", False))
+        if "bad JSON" in result["problems"]:
+            # gjdutils keeps only the first 500 characters
+            result["out"] = "".join(b.get("text") or "" for b in response["content"])
     except Exception as e:  # one failure is a result, not a reason to stop
         result["problems"] = [f"FAILED: {type(e).__name__}: {e}"]
     result["seconds"] = time.time() - started
@@ -95,6 +98,11 @@ def summary(results: list[dict], models: list[str]) -> str:
             f"{'TOTAL':30}{model:20}{sum(r['seconds'] for r in mine):8.1f}"
             f"{sum(r['cost'] for r in mine):9.4f}  "
             f"{sum(bool(r['problems']) for r in mine)} of {len(mine)} with problems"
+            + (
+                " (FAILED calls count as $0)"
+                if any("out" not in r for r in mine)
+                else ""
+            )
         )
     return "\n".join(lines)
 
