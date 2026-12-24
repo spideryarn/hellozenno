@@ -17,6 +17,7 @@
   // The box follows a suggestion or the Back button, unless the reader has typed something since
   let lastSearch = initialQuery;
   let isSearching = false;
+  let latestSearch = 0;
   function follow(query: string) {
     if (searchQuery === lastSearch) searchQuery = query;
     lastSearch = query;
@@ -65,12 +66,13 @@
     if (!url) return;
 
     if (isOnSearchPage()) {
+      const search = ++latestSearch;
       isSearching = true;
       lastSearch = searchQuery;
       try {
         await goto(url);
       } finally {
-        isSearching = false;
+        if (search === latestSearch) isSearching = false;
       }
     } else {
       window.open(url, '_blank', 'noopener');
