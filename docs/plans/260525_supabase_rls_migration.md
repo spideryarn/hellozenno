@@ -1,7 +1,7 @@
 # Plan: Supabase RLS Migration for Hello Zenno
 
 **Date:** 2026-05-25
-**Status:** Deferred — researched, scoped, not scheduled. Resume when there's appetite for a careful prod migration with manual smoke testing.
+**Status:** Done, December 2026, as Option A: `backend/migrations/050_limit_direct_table_access.py`. It also limits the two roles' grants, which this plan didn't cover, and `backend/tests/backend/test_direct_access.py` checks both. For how it works now, see "New Tables" in [`MIGRATIONS.md`](../../backend/docs/MIGRATIONS.md). The rest of this page is as it was written in May.
 
 ## Overview
 
