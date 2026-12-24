@@ -3,13 +3,15 @@
 See "New Tables" in backend/docs/MIGRATIONS.md.
 """
 
+from threading import Timer
+
 import psycopg2
 import pytest
 from peewee import ProgrammingError
-from psycopg2 import sql
+from psycopg2 import errors, sql
 
 from tests.backend.test_migrations import MIGRATIONS_DIR, _migrate
-from tests.backend.test_migrations import fresh_db  # noqa: F401
+from tests.backend.test_migrations import fresh_db, populated_db  # noqa: F401
 from utils.env_config import DATABASE_URL
 from utils.migration_router import ReplaySafeRouter
 
@@ -133,14 +135,14 @@ def test_a_new_table_starts_closed(supabase_db):
     assert without_row_level_security(supabase_db) == ["brand_new"]
 
 
-def test_what_each_role_can_read(supabase_db):
-    _migrate(supabase_db, MIGRATIONS_DIR)
-    supabase_db.execute_sql(
-        "INSERT INTO sourcedir (created_at, updated_at, path, target_language_code, slug) "
-        "VALUES (now(), now(), 'a', 'el', 'a')"
-    )
+def test_what_each_role_can_read(supabase_roles, populated_db):  # noqa: F811
+    supabase_db = populated_db
+    supabase_db.execute_sql("GRANT USAGE ON SCHEMA public TO anon, authenticated")
     for role in ROLES:
-        assert read_as(supabase_db, role, "sourcedir") == 1
+        # Without its policy, a table would look empty rather than give an error
+        assert {
+            t: read_as(supabase_db, role, t) for t in WEBSITE_READS
+        } == dict.fromkeys(WEBSITE_READS, 1)
         with pytest.raises(
             ProgrammingError, match="permission denied for table profile"
         ):
@@ -149,6 +151,34 @@ def test_what_each_role_can_read(supabase_db):
         # Row-level security is a second lock, in case a table is ever granted by mistake
         supabase_db.execute_sql(f"GRANT SELECT ON migratehistory TO {role}")
         assert read_as(supabase_db, role, "migratehistory") == 0
+
+
+@pytest.mark.parametrize("undo", [False, True])
+def test_it_gives_up_if_all_the_waiting_adds_up_to_too_long(supabase_db, undo):
+    router = ReplaySafeRouter(supabase_db, migrate_dir=str(MIGRATIONS_DIR))
+    router.run(LIMIT_ACCESS if undo else BEFORE)
+    before = access(supabase_db), without_row_level_security(supabase_db)
+
+    # Queries on two tables, neither of which takes 5 seconds to finish after the one before
+    running = []
+    for table, seconds in (("lemma", 3), ("wordform", 7)):
+        other = psycopg2.connect(
+            dbname=supabase_db.database, **supabase_db.connect_params
+        )
+        other.cursor().execute(f"SELECT 1 FROM {table}")
+        running.append((other, Timer(seconds, other.rollback)))
+    for _, timer in running:
+        timer.start()
+    try:
+        with pytest.raises(errors.QueryCanceled, match="statement timeout"):
+            router.rollback() if undo else router.run(LIMIT_ACCESS)
+    finally:
+        for other, timer in running:
+            timer.join()
+            other.close()
+
+    assert (access(supabase_db), without_row_level_security(supabase_db)) == before
+    assert (LIMIT_ACCESS in router.done) == undo
 
 
 def test_undoing_it_does_not_reopen_the_tables(supabase_db):

@@ -52,7 +52,7 @@ Master external runbook: `~/security-investigations/260503-supabase-vercel/`.
 3. [ ] **Fix `deploy_frontend.sh` build-env handling** (15 min code) — pass
    `--build-env` for `PUBLIC_*` vars or drop the `-e` injection entirely and
    rely on Vercel project env vars. Bit us mid-rotation today.
-4. [x] **Apply RLS migration to Hello Zenno** — done in migration 050. See "New Tables" in
+4. [ ] **Apply RLS migration to Hello Zenno** — written as migration 050, not yet run in production. See "New Tables" in
    [`backend/docs/MIGRATIONS.md`](backend/docs/MIGRATIONS.md).
 
 ### Outstanding rotation work (Spideryarn + post-rotation cleanup)

@@ -9,8 +9,9 @@ WEBSITE_READS = ("lemma", "wordform", "sentence", "phrase", "sourcedir")
 
 
 def migrate(migrator, database, *, fake=False):
-    # Give up, rather than hold up the live app while waiting for its queries to finish
-    migrator.sql("SET LOCAL lock_timeout = '5s'")
+    # Give up, rather than hold up the live app. Each table stays locked until the end, so this
+    # limits the whole block, not just the wait for each lock
+    migrator.sql("SET LOCAL statement_timeout = '5s'")
     migrator.sql(f"""
         DO $$
         DECLARE
@@ -42,7 +43,15 @@ def migrate(migrator, database, *, fake=False):
 
 def rollback(migrator, database, *, fake=False):
     """Stop using row-level security on the tables the website reads, but leave the rest closed."""
-    migrator.sql("SET LOCAL lock_timeout = '5s'")
-    for name in WEBSITE_READS:
-        migrator.sql(f"DROP POLICY public_read ON public.{name}")
-        migrator.sql(f"ALTER TABLE public.{name} DISABLE ROW LEVEL SECURITY")
+    migrator.sql("SET LOCAL statement_timeout = '5s'")
+    migrator.sql(f"""
+        DO $$
+        DECLARE
+            name text;
+        BEGIN
+            FOREACH name IN ARRAY '{{{",".join(WEBSITE_READS)}}}'::text[] LOOP
+                EXECUTE format('DROP POLICY public_read ON public.%%I', name);
+                EXECUTE format('ALTER TABLE public.%%I DISABLE ROW LEVEL SECURITY', name);
+            END LOOP;
+        END $$;
+        """)

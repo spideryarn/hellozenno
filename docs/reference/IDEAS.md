@@ -56,4 +56,19 @@ Suggestion from Claude, after a quick look at both suites:
 
 The preference itself is in [TESTING.md](TESTING.md), where someone writing a test will see it.
 
+## 5. Read fewer columns straight from the database
+
+Suggestion from Claude. The list pages read five tables themselves, through Supabase, and can read every column of
+them: see "New Tables" in `backend/docs/MIGRATIONS.md`. They don't need all of these:
+
+- **`created_by_id`**, who added an item, as an ID. The lists use it for "Created By" and to decide who sees a delete
+  button. Closing it breaks both, and the queries that ask for it, until the lists come from our API instead.
+- **`sentence.generation_metadata`**, how a sentence was generated. No page reads it from the database, so closing it
+  should break nothing.
+- **`sentence.audio_data`**, old recordings that the app no longer plays. No page reads it. Deleting the column would
+  do instead, once the recordings are copied or no longer wanted.
+
+Postgres can grant some columns of a table. But then a query for `*` fails, and so does one for any column that was
+left out, so check every query first. New columns would also need their own grant.
+
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
