@@ -39,7 +39,8 @@ def migrate(migrator, database, *, fake=False):
             SELECT string_agg(DISTINCT c.relname, ', ') INTO leftover
             FROM pg_index i
             JOIN pg_class c ON c.oid = i.indexrelid
-            JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+            JOIN pg_attribute a ON a.attrelid = i.indrelid
+                AND a.attnum = ANY ((i.indkey::int2[])[0:i.indnkeyatts - 1])
             WHERE i.indrelid = 'sentence'::regclass
                 AND i.indisunique AND c.relname NOT IN {PARTIAL_INDEXES}
                 AND a.attname IN ('sentence', 'slug');

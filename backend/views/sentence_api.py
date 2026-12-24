@@ -263,6 +263,9 @@ def rename_sentence_api(target_language_code: str, slug: str):
         if not may_change(sentence):
             return not_yours_response()
 
+        if new_text == sentence.sentence:
+            return jsonify({"new_text": new_text, "new_slug": sentence.slug}), 200
+
         # Update the sentence text - this will trigger slug regeneration in save()
         sentence.sentence = new_text
         sentence.slug = slugify(new_text)  # Manually update slug

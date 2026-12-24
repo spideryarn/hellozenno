@@ -359,7 +359,18 @@ def _ensure_audio_variants(
                 voice_name=voice_name,
                 voice_settings=voice_settings,
             )
-            with database.connection_context():
+            with database.connection_context(), database.atomic():
+                # Locked, and still with the text that we recorded
+                owner_model = type(owner)
+                unchanged = owner_model.select(owner_model.id).where(
+                    owner_model.id == owner.id,
+                    getattr(owner_model, kind) == getattr(owner, kind),
+                )
+                if not unchanged.for_update().exists():
+                    raise UserInputError(
+                        f"The {kind} was changed while it was being recorded. "
+                        "Please reload the page and try again."
+                    )
                 # A concurrent request may have saved this voice while we were generating it
                 if (
                     audio_model.select()

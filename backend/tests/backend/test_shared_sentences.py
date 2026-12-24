@@ -11,7 +11,7 @@ from db_models import LemmaExampleSentence, Sentence, SentenceAudio, Sourcefile
 from tests.backend.test_item_ownership import somebody_is_waiting
 from tests.backend.test_migrations import MIGRATIONS_DIR, fresh_db  # noqa: F401
 from tests.fixtures_for_tests import create_test_lemma, create_test_sourcefile
-from utils import sitemap_generator
+from utils import audio_utils, sitemap_generator
 from utils.migration_router import ReplaySafeRouter
 from utils.sentence_utils import generate_sentence
 
@@ -137,11 +137,28 @@ def test_a_renamed_sentence_loses_its_recordings(client, files, as_admin):
     renamed, _ = generate_sentence("el", "Καλησπέρα", "x", sourcefile_id=files[0].id)
     SentenceAudio.create(sentence=renamed, audio_data=b"x", metadata={})
     url = f"/api/lang/sentence/el/{renamed.slug}/rename"
+    assert client.put(url, json={"new_text": "Καλησπέρα"}).status_code == 200
+    assert SentenceAudio.select().count() == 1
     assert client.put(url, json={"new_text": "Καλημέρα"}).status_code == 200
     file = files[0]
     url = f"/api/lang/sourcefile/el/{file.sourcedir.slug}/{file.slug}"
     assert client.delete(url).status_code == 204
     assert [s.id for s in Sentence.select()] == [unattached.id]
+    assert not SentenceAudio.select().exists()
+
+
+def test_a_recording_of_the_old_text_is_not_saved(client, files, as_admin, monkeypatch):
+    sentence, _ = generate_sentence("el", "Καλησπέρα", "x")
+    url = f"/api/lang/sentence/el/{sentence.slug}"
+
+    def slow_recording(**kwargs):
+        Sentence.update(sentence="Καλημέρα").execute()
+        return b"x"
+
+    monkeypatch.setattr(audio_utils, "ensure_audio_data", slow_recording)
+    response = client.post(f"{url}/audio/ensure?n=1")
+    assert response.status_code == 400
+    assert "was changed" in response.get_json()["message"]
     assert not SentenceAudio.select().exists()
 
 
@@ -219,8 +236,9 @@ def test_the_migration_stops_if_sentences_would_still_have_to_be_unique(before):
     db.execute_sql(
         "CREATE UNIQUE INDEX surprise ON sentence (slug) WHERE sourcefile_id IS NOT NULL"
     )
+    db.execute_sql("CREATE UNIQUE INDEX harmless ON sentence (id) INCLUDE (slug)")
     old = indexes(db)
-    with pytest.raises(InternalError, match="surprise"):
+    with pytest.raises(InternalError, match="because of: surprise\n"):
         router.run(MIGRATION)
     assert indexes(db) == old
     assert MIGRATION not in ReplaySafeRouter(db, migrate_dir=str(MIGRATIONS_DIR)).done
