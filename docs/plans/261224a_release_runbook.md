@@ -10,7 +10,7 @@ Production runs commit `f6705b8`, deployed on 31 August 2026. The live frontend'
 
 So this is everything on `main` since then:
 - PR #14: new voices, word audio that saves, and migration 049
-- PRs #1-#3, #5, #6 and #8-#13: security updates, login, search and admin fixes, Claude Sonnet 5.6, `gpt-transcribe`
+- PRs #1-#3, #5, #6, #8-#13, #16 and #17: security updates, login, search and admin fixes, Claude Sonnet 5.6, `gpt-transcribe`. Anything merged later ships too, so test it with the rest first
 - The deploy checks used below
 
 **Not included:** #4 (SvelteKit 3) and #7 (drops columns that still hold data; its migration is also numbered 049, so it needs renumbering).
@@ -40,7 +40,7 @@ So this is everything on `main` since then:
    python scripts/prod/check_voices.py
    ```
 
-   It must end "18 of 18 voices work".
+   Every voice must work.
 4. Back up the database, then test the backup by restoring it into a throwaway local Postgres:
 
    ```bash
