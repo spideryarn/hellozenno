@@ -285,7 +285,7 @@
                 Terms of <span class="text-primary-green">Service</span>
               </h1>
               <p class="subtitle mb-2">
-                Last updated: {new Date().toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'})}
+                Last updated: December 24, 2026
               </p>
               <p class="lead mb-3">
                 <span class="badge bg-warning text-dark">Early Stage</span> These terms may evolve as Hello Zenno develops.

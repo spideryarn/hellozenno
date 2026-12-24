@@ -132,7 +132,7 @@
             Hello Zenno uses several AI services to enhance language learning:
             <ul>
               <li>Anthropic Claude: For generating dictionary entries and learning materials, and processing text. It receives the texts, images and web pages you add, words you look up, and sometimes the names of your files and folders</li>
-              <li>Eleven Labs: For generating audio from text</li>
+              <li>Eleven Labs: For generating audio from text. It receives the words, sentences and texts being read aloud</li>
               <li>OpenAI: For turning uploaded audio recordings into text</li>
             </ul>
             Content you upload or create may be sent to these services for processing. This is solely for 
@@ -329,7 +329,7 @@
                 Privacy <span class="text-primary-green">Policy</span>
               </h1>
               <p class="subtitle mb-2">
-                Last updated: {new Date().toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'})}
+                Last updated: December 24, 2026
               </p>
               <p class="lead mb-3">
                 <span class="badge bg-warning text-dark">Early Stage</span> This policy may evolve as Hello Zenno develops.
