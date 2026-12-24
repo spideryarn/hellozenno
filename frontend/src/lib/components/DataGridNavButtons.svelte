@@ -23,7 +23,7 @@
   export let onPageChange: (newPage: number) => void;
 
   // For the page input - separate local value for input
-  let inputValue = '';
+  let inputValue = page.toString();
   let inputError = false;
 
   // Keep input value synced with page when not being edited
