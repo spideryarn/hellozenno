@@ -56,4 +56,22 @@ Suggestion from Claude, after a quick look at both suites:
 
 The preference itself is in [TESTING.md](TESTING.md), where someone writing a test will see it.
 
+## 5. Pay the AI only when somebody needs the answer
+
+From reading the code (2026-12-24). No amounts of money worked out. The AI never writes text for signed-out readers.
+
+**When Learn starts work.** Opening a text's Learn page, before pressing "Start practice", already:
+
+- asks the AI to fill in the details of words that lack them
+- has it write sentences for up to 10 practice cards
+- fetches the audio for the first 3 cards.
+
+This makes practice start quickly. Waiting for the button would save paying for people who only look, but
+everybody else would wait after pressing it. Left as it is for now: few people use the site, and the choice is Greg's.
+
+**Searches that pay again.** When the AI finds one match for a word we don't have, we save it. When it finds several,
+or only suggests spellings, we save nothing. So the same search, a reload, or the Back button asks the AI again. Opening
+such a word's page asks twice: once there, and once on the search page it leads to. Saving the AI's answer for each
+language and search would fix all of these. It needs a new table, and a rule for when an answer is too old.
+
 All quotes are Greg's, 2026-12-24; the steps in 2 summarise the same message.
