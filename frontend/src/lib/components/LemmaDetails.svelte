@@ -5,7 +5,7 @@
   import { LemmaContent, LoadingSpinner } from '$lib';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
-  import { whileHere } from '$lib/while-here';
+  import { trackPresence } from '$lib/still-here';
   import type { Lemma } from '$lib/types';
   import type { Session } from '@supabase/supabase-js';
   
@@ -14,7 +14,7 @@
   export let lemma: string | null = null;
   export let session: Session | null = null; // Auth session
   
-  const ifHere = whileHere();
+  const isHere = trackPresence();
   let isLoading = false;
   let error: string | null = null;
   let authError = false;
@@ -37,7 +37,7 @@
     if (browser && !isLoading) {
       setTimeout(() => {
         if (import.meta.env.DEV) console.log('Retrying fetch after delay for in-progress generation');
-        ifHere(fetchCompleteData);
+        if (isHere()) fetchCompleteData();
         // We don't need additional code here since fetchCompleteData now always reloads 
         // the page when it gets a response from the backend
       }, 5000); // 5 second delay
@@ -92,7 +92,9 @@
       // This ensures we have fresh data from the server
       if (browser && !authError) {
         if (import.meta.env.DEV) console.log('Reloading page to show fresh lemma data');
-        setTimeout(() => ifHere(() => window.location.reload()), 500);
+        setTimeout(() => {
+          if (isHere()) window.location.reload();
+        }, 500);
       }
       
       isLoading = false;

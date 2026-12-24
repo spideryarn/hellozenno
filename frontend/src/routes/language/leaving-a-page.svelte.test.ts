@@ -13,10 +13,12 @@ vi.mock('$app/stores', async () => {
 });
 
 let answer: (response: Response) => void;
+const fetch = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
 const location = { href: 'here', search: '', reload: vi.fn() };
 beforeEach(() => {
 	vi.useFakeTimers();
-	vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
+	fetch.mockClear();
+	vi.stubGlobal('fetch', fetch);
 	vi.stubGlobal('location', location);
 	location.href = 'here';
 	location.reload.mockClear();
@@ -28,14 +30,18 @@ afterEach(() => {
 
 const when = ['before the answer', 'just after the answer', 'never'];
 
-/** Whether the page was reloaded, or another opened */
-async function movedOn(leave: () => void, response: Response, leaves: string) {
+/** What the late answer did */
+async function resultOf(leave: () => void, response: Response, leaves: string) {
 	if (leaves === when[0]) leave();
 	answer(response);
 	await vi.advanceTimersByTimeAsync(100);
 	if (leaves === when[1]) leave();
 	await vi.advanceTimersByTimeAsync(10_000);
-	return location.reload.mock.calls.length > 0 || location.href !== 'here';
+	return {
+		requests: fetch.mock.calls.length,
+		reloads: location.reload.mock.calls.length,
+		opened: location.href
+	};
 }
 
 it.each(when)('the details of a word, when the reader leaves %s', async (leaves) => {
@@ -45,7 +51,12 @@ it.each(when)('the details of a word, when the reader leaves %s', async (leaves)
 		session: {} as never
 	});
 	const response = Response.json({ lemma_metadata: {}, generation_in_progress: true });
-	expect(await movedOn(unmount, response, leaves)).toBe(leaves === 'never');
+	// The details are still being written, so a reader who stays also asks for them again
+	expect(await resultOf(unmount, response, leaves)).toEqual(
+		leaves === 'never'
+			? { requests: 2, reloads: 1, opened: 'here' }
+			: { requests: 1, reloads: 0, opened: 'here' }
+	);
 });
 
 it.each(
@@ -68,5 +79,10 @@ it.each(
 	await fireEvent.keyDown(window, { key: 'ArrowRight' });
 	await fireEvent.click(screen.getAllByRole('button', { name: /ignore/i })[0]);
 	await vi.advanceTimersByTimeAsync(0);
-	expect(await movedOn(unmount, Response.json({}, { status }), leaves)).toBe(leaves === 'never');
+	const next = status === 200 ? '/language/el/flashcards/random' : '/auth?next=%2Flanguage%2Fel';
+	expect(await resultOf(unmount, Response.json({}, { status }), leaves)).toEqual({
+		requests: 1,
+		reloads: 0,
+		opened: leaves === 'never' ? next : 'here'
+	});
 });

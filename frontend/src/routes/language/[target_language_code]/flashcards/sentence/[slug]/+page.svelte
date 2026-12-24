@@ -12,7 +12,7 @@
   import Alert from '$lib/components/Alert.svelte'; // Import Alert
   import { AudioPlayer } from '$lib';
   import { RouteName } from '$lib/generated/routes';
-  import { whileHere } from '$lib/while-here';
+  import { trackPresence } from '$lib/still-here';
   import EnhancedText from '$lib/components/EnhancedText.svelte';
   
   export let data;
@@ -20,7 +20,7 @@
   // Define login URL with redirect back to current page
   $: loginUrl = getLoginUrl($page.url);
   
-  const ifHere = whileHere();
+  const isHere = trackPresence();
   let currentStage = 1; // 1: Audio only, 2: Show sentence, 3: Show translation
   let isIgnoring = false; // Track if we're currently ignoring a lemma
   let ignoreError = ''; // Store any error messages during ignore operation
@@ -146,12 +146,16 @@
         ignoreSuccess = result.message || `☑️ Ignored "${lemma}" successfully`;
         
         // After a short delay, load a new flashcard
-        setTimeout(() => ifHere(nextSentence), 500);
+        setTimeout(() => {
+          if (isHere()) nextSentence();
+        }, 500);
       } catch (error: any) {
         // Handle 401 unauthorized error
         if (error.status === 401) {
           ignoreError = 'Please login to ignore words';
-          setTimeout(() => ifHere(() => (window.location.href = loginUrl)), 1500);
+          setTimeout(() => {
+            if (isHere()) window.location.href = loginUrl;
+          }, 1500);
           return;
         }
         throw error;

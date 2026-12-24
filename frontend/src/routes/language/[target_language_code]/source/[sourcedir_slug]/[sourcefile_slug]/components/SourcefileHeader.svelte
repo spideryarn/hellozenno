@@ -23,6 +23,7 @@
   import SourcefileNavButtons from './SourcefileNavButtons.svelte';
   import FailedWords from '$lib/components/FailedWords.svelte';
   import { LOGIN_NEEDED, SourcefileProcessingQueue, processingState, getSourcefileKey } from '$lib/processing-queue';
+  import { trackPresence } from '$lib/still-here';
   import { derived, writable } from 'svelte/store';
   import { page } from '$app/stores';
   import type { SupabaseClient } from '@supabase/supabase-js';
@@ -43,6 +44,8 @@
     [key: string]: any;
   }; // Add data prop to receive layout data including supabase client
   
+  const isHere = trackPresence();
+
   // Variables for sourcedir dropdown
   let moveError = '';
   
@@ -316,6 +319,8 @@
         // The processAll method now handles initialization internally
         showSuccessNotification = false;
         const success = await processingQueue.processAll(iterations);
+        // The shared state may be about another text by now
+        if (!isHere()) return;
         // Trying again won't help until the reader has seen the error
         if ($myProcessingState.error) pendingRuns = 0;
         
@@ -358,6 +363,7 @@
       }
     } catch (error) {
       console.error('Error processing file:', error);
+      if (!isHere()) return;
       processingState.update(state => ({ 
         ...state, 
         error: error instanceof Error ? error.message : 'Unknown error processing file',

@@ -11,7 +11,7 @@
   import User from 'phosphor-svelte/lib/User';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import { onMount } from 'svelte';
-  import { whileHere } from '$lib/while-here';
+  import { trackPresence } from '$lib/still-here';
   import { Breadcrumbs, DescriptionFormatted, SourcedirHeader, type BreadcrumbItem } from '$lib';
   import { page } from '$app/stores';
   import DataGrid from '$lib/components/DataGrid.svelte';
@@ -61,7 +61,7 @@
   }
   
   // Initialize tooltips when the component is mounted
-  const ifHere = whileHere();
+  const isHere = trackPresence();
   onMount(() => {
     // Initialize Bootstrap tooltips
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
@@ -189,7 +189,7 @@
       
       if (response.ok) {
         // Reload the page to show the updated list
-        ifHere(() => window.location.reload());
+        window.location.reload();
       } else {
         throw new Error('Failed to delete sourcefile');
       }
@@ -437,7 +437,7 @@
           alert(`Uploaded ${successCount} of ${totalFiles} files.\n\n${problems.join('\n')}`);
         }
         // Successful upload - reload the page to show newly uploaded files
-        ifHere(() => window.location.reload());
+        if (isHere()) window.location.reload();
       } else {
         // All files failed
         throw new Error(problems.join('\n'));
@@ -497,7 +497,7 @@
       }
       
       const data = await response.json();
-      window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
+      if (isHere()) window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
     } catch (error) {
       alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
       isCreatingText = false; // Reset only on error, since on success we navigate away
@@ -529,7 +529,7 @@
       });
 
       const url = (result as any)?.url_text_tab || `/language/${target_language_code}/source/${sourcedir.slug}`;
-      window.location.href = url;
+      if (isHere()) window.location.href = url;
     } catch (e: any) {
       genError = e?.message || 'Failed to generate content';
     } finally {
@@ -576,7 +576,7 @@
       }
       
       const data = await response.json();
-      window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
+      if (isHere()) window.location.href = `/language/${target_language_code}/source/${sourcedir.slug}/${data.slug}`;
     } catch (error) {
       alert(`Error: ${error instanceof Error ? error.message : String(error)}`);
       isDownloadingYoutube = false; // Reset only on error, since on success we navigate away
@@ -633,7 +633,7 @@
       urlToUpload = '';
       setTimeout(() => {
         isUrlModalOpen = false;
-        ifHere(() => window.location.reload());
+        if (isHere()) window.location.reload();
       }, 1500);
 
     } catch (error: any) {
