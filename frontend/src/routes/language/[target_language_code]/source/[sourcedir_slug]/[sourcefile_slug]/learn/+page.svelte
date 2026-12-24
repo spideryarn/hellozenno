@@ -202,18 +202,19 @@
   // An old recording still plays, but get a better one for next time. Only for the card being
   // practised, as it costs money.
   const improvedSentences = new Set<number>();
+  const betterAudioUrls = new Map<number, string>(); // by sentence_id, for the next round
   $: improveAudio(cards?.[currentIndex]);
   function improveAudio(card: (typeof cards)[0] | undefined) {
-    if (!card?.sentence_id || card.audio_current !== false) return;
-    if (improvedSentences.has(card.sentence_id)) return;
-    improvedSentences.add(card.sentence_id);
+    const id = card?.sentence_id;
+    if (!id || card.audio_current !== false || improvedSentences.has(id)) return;
+    improvedSentences.add(id);
     apiFetch({
       supabaseClient: $page.data.supabase ?? null,
       routeName: RouteName.LEARN_API_ENSURE_SENTENCE_AUDIO_API,
-      params: { sentence_id: String(card.sentence_id) },
+      params: { sentence_id: String(id) },
       options: { method: 'POST' },
       timeoutMs: 90000,
-    }).catch((e) => console.warn('No better recording:', e));
+    }).then((result) => betterAudioUrls.set(id, result.audio_data_url)).catch((e) => console.warn('No better recording:', e));
   }
 
   // Prefetch audio for current and next cards when practice starts or card changes
@@ -1097,7 +1098,11 @@
       const score = (m?.replayCount || 0) + (Math.max(0, tt) / 2000);
       return { i, score };
     }).sort((a, b) => b.score - a.score);
-    const next = scored.slice(0, Math.min(settingNumSentences, scored.length)).map((s) => cards[s.i]);
+    const next = scored.slice(0, Math.min(settingNumSentences, scored.length)).map((s) => {
+      const card = cards[s.i];
+      const better = card.sentence_id && betterAudioUrls.get(card.sentence_id);
+      return better ? { ...card, audio_data_url: better } : card;
+    });
     if (next.length) {
       cards = next;
       currentIndex = 0;

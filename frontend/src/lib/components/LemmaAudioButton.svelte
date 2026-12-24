@@ -135,6 +135,7 @@
       if (version !== startedVersion) return { urls: [], error: null };
       if (supabaseClient) {
         const { variants: ensured, error } = await ensureVariants(LEMMA_AUDIO_SAMPLES);
+        if (version === startedVersion) improved = ensured;
         if (!error) {
           // Only reached against a backend too old to return the variants
           // itself; skip the cache so that fallback can't read the stale list.

@@ -32,7 +32,10 @@
   // This one still plays, but in a voice we have replaced. Get a better one for next time.
   $: if (browser && data.audio_current === false && data.session) improveAudio(data.slug);
 
+  let improvedSlug: string | null = null; // `data` is also reloaded when the login changes
   function improveAudio(slug: string) {
+    if (slug === improvedSlug) return;
+    improvedSlug = slug;
     apiFetch({
       supabaseClient: $page.data.supabase,
       routeName: RouteName.SENTENCE_API_ENSURE_SENTENCE_AUDIO_API,

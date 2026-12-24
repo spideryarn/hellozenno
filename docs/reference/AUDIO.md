@@ -95,15 +95,14 @@ Streaming endpoints cache-friendly: clients append `?variant_id=` for determinis
   1. Fetch `/audio/variants` to inspect the current variant count.
   2. If fewer than three are available, call `/audio/ensure?n=3` (shows a spinner); unauthenticated users hear any there are, or see a login prompt if there are none. If there are three but some aren't current, make the same call without waiting for it.
   3. Shuffle the first three URLs and play them sequentially, displaying a progress badge (`1/3 → 3/3`).
-- Flashcards and Learn flow pre-generate variants server-side by invoking the ensure helpers during deck preparation, minimising latency while reviewing cards.
-- Clients rely on the streaming headers to display the active voice (e.g., analytics, debug overlays) but do not expose per-voice controls in the UI.
+- A flashcard makes one recording while the page loads, if it has none. Learn asks for the deck first, then for one recording for each card that has none, a few cards ahead.
 
 ---
 
 ## Operational notes
 
 - **Regeneration**: deleting all rows from `sentenceaudio` or `lemmaaudio` is safe; variants will regenerate lazily via `ensure_*` helpers.
-- **Logging**: back-end code logs ensure attempts with sentence/lemma IDs and the voice names chosen. Consider adding light metrics for per-voice usage.
+- **Logging**: a failure is logged with the sentence or lemma ID, the voice and the reason. For which voices are used, look at `metadata`.
 - **Size limits**: `ensure_audio_data` enforces `MAX_AUDIO_SIZE_FOR_STORAGE`. For the ElevenLabs voices we use, single sentences remain well below the limit.
 - **One-off scripts**: see `backend/oneoff/250120_generate_missing_audio_for_sentences.py` for a template that ensures variants in bulk (uses a Flask request context and `enforce_auth=False`).
 
@@ -138,7 +137,7 @@ The `elevenlabs` version is pinned exactly in `backend/requirements.txt`, so tha
 ## Checklist when touching audio
 
 - Update both `SentenceAudio` and `LemmaAudio` tables if schema changes are required.
-- Keep the metadata payload shaped like `{ provider, voice_name, model, settings }` so downstream tooling can reason about audio provenance.
+- Keep the metadata payload shaped like `{ provider, voice_name, voice_id, model, settings }`. `is_current` needs `voice_id` and `model`.
 - When changing `ELEVENLABS_VOICE_POOL`, `ELEVENLABS_VOICES_BY_LANGUAGE`, `ELEVENLABS_MODEL` or the `elevenlabs` version, run the live check above.
 - Remember to adapt the front-end constants in `frontend/src/lib/config.ts` (`LEMMA_AUDIO_SAMPLES`, `SENTENCE_AUDIO_SAMPLES`) if default counts change.
 

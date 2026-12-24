@@ -543,8 +543,9 @@ def learn_sourcefile_generate_api(
                 audio_status = "pending"
 
                 if skip_audio:
-                    # Skip audio generation entirely for new sentences when skip_audio=True
-                    pass
+                    # Don't generate any, but the sentence may not be new: generate_sentence()
+                    # returns one we already have if the text is the same
+                    variants = saved_recordings(SentenceAudio.sentence, db_sentence)
                 else:
                     # Original behavior: generate audio
                     try:
@@ -557,9 +558,9 @@ def learn_sourcefile_generate_api(
                         )
                         variants = []
 
-                    if variants:
-                        selected_variant_id = variants[0].id
-                        audio_status = "ready"
+                if variants:
+                    selected_variant_id = variants[0].id
+                    audio_status = "ready"
 
                 item = {
                     "sentence": sentence_text,
@@ -576,6 +577,9 @@ def learn_sourcefile_generate_api(
                 # Include audio_status when skip_audio=True for frontend tracking
                 if skip_audio:
                     item["audio_status"] = audio_status
+                    item["audio_current"] = not variants or is_current(
+                        variants[0].metadata, target_language_code
+                    )
                 new_items.append(item)
 
             audio_duration = time.time() - audio_t0

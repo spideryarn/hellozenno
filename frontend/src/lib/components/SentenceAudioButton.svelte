@@ -177,6 +177,7 @@
       // Don't pay for a recording that is no longer wanted
       if (version !== startedVersion) return { urls: [], error: null };
       const { variants: ensured, error } = await ensureVariants(sentenceSlug);
+      if (version === startedVersion) improved = ensured;
       if (!error) {
         // Only reached against a backend too old to return the variants
         // itself; no-store keeps that fallback off the stale cached list.

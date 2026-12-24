@@ -30,7 +30,7 @@ We set this before scoring the recordings that decided 13 of the 23 voices. We h
 
 - at least three different recordings, one or more on the model we will use
 - an average of 90 or more out of 100 for every recording. A voice made to sound 45% English scored about 85
-- nothing English heard by the phoneme recogniser described below, on that model
+- closer to Greek sounds than English ones, on that model, according to the phoneme recogniser described below
 
 A voice with any recording below 75 fails. None did. Baxter, Caleb, Darian, Elara and Elowen have only one recording on `eleven_v4`, so theirs is the thinnest evidence. Don't rank the voices that pass: the judge can't.
 
@@ -108,7 +108,7 @@ The judge is OpenAI's `gpt-6.3-astra`, which hears one or two recordings at a ti
 - Alone, it missed an English accent blended down to 30% of full strength, wavered at 45%, and called 60% plainly English.
 - Side by side, it heard the 30% accent 8 times out of 8 (only two voices), planted consonant mistakes 31 of 32 (eight recordings), and misplaced stress 25 of 32 (eight recordings). It didn't hear 15%.
 - Only one judge passed, so nothing independent confirms it. `gpt-audio-1.5` gave an American computer voice 95 out of 100. Older Gemini models missed clear accents. `gemini-4-hydrogen` got its few test recordings right, but the free plan allows only 20 calls a day. Azure's pronunciation scoring [doesn't support Greek](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=pronunciation-assessment).
-- A phoneme recogniser (`facebook/wav2vec2-lv-60-espeak-cv-ft`) also found nothing English in any of the voices. It only detects strong English accents.
+- A phoneme recogniser (`facebook/wav2vec2-lv-60-espeak-cv-ft`) also put every voice closer to Greek sounds than English ones. It only detects strong English accents.
 
 Two traps, if you repeat this:
 
@@ -117,7 +117,7 @@ Two traps, if you repeat this:
 
 ## Why eleven_v4 for Greek
 
-ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests don't show that it is better in general: single recordings scored the same on both models, and our own voices on it won only 17 of 44 comparisons on short sentences. But Greek speakers' voices on it did much better on the longer sentence.
+ElevenLabs [says](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4) it gives "fluent, natural-sounding speech in the target language — rather than carrying over the reference voice's accent". It is also told which language to speak, and doesn't need the pauses that `add_delays` puts in. Our tests don't show that it is better in general: single recordings scored about the same on both models, and our own voices on it won only 17 of 44 comparisons on short sentences. But Greek speakers' voices on it did much better on the longer sentence.
 
 ## Other languages
 

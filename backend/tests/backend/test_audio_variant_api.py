@@ -248,6 +248,21 @@ class TestEnsureAudio:
         body = client.post(f"{owner.ensure_url}?n=3").get_json()
         assert [v["current"] for v in body["variants"]] == [True, False, False]
 
+    def test_gaps_are_filled_with_voices_it_does_not_have(
+        self, client, owner, monkeypatch
+    ):
+        _add_old_recordings(owner)
+        owner.audio.delete().where(
+            owner.audio.id == owner.audio.select().first().id
+        ).execute()
+        # Sarah and Alicia are left, both old. We still use Alicia, so she must not be picked again
+        voices = {name: GREEK_VOICES[name] for name in ("Nikos", "Anna", "Alicia")}
+        monkeypatch.setattr(audio_utils, "speech_voices", lambda language: voices)
+        monkeypatch.setattr(audio_utils.random, "sample", lambda names, n: names[-n:])
+        monkeypatch.setattr(audio_utils, "MAX_REFUSED_VOICES", 0)
+        body = client.post(f"{owner.ensure_url}?n=3").get_json()
+        assert len(_voices(body["variants"])) == len(body["variants"]) == 3
+
     def test_old_recordings_still_play_if_they_cannot_be_replaced(
         self, client, owner, elevenlabs, monkeypatch
     ):

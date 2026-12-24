@@ -110,6 +110,21 @@ describe.each([
     expect(play.mock.calls.flat()).toContain(API_BASE_URL + better.url);
   });
 
+  test("doesn't wait for a second recording when the first press filled the gaps", async () => {
+    saved = [{ ...VARIANTS[0], current: false }];
+    const good = [2, 3].map((id) => ({ ...VARIANTS[id - 1], current: true }));
+    ensure = { status: 200, body: { variants: [...good, ...saved] } };
+    play.mockResolvedValue(undefined);
+    await press();
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(screen.getByRole('button')).toHaveProperty('disabled', false));
+    play.mockClear();
+    ensureDelay = new Promise(() => {}); // it never answers
+    await settle();
+    await fireEvent.click(screen.getByRole('button'));
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+  });
+
   test("doesn't replace an old recording once the text has changed", async () => {
     saved = VARIANTS.map((v) => ({ ...v, current: false }));
     const { rerender } = await press();

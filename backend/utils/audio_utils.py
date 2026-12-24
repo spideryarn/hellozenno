@@ -416,7 +416,8 @@ def _ensure_audio_variants(
     variants = load()
     current_voices = _current_voice_names(variants, language)
     wanted = min(n, len(speech_voices(language)))
-    missing = wanted - len(_voice_names(variants))
+    exclude = _voice_names(variants)
+    missing = wanted - len(exclude)
     may_generate = not enforce_auth or getattr(g, "user", None) is not None
     if missing <= 0:
         if len(current_voices) >= wanted or not (replace_old and may_generate):
@@ -425,10 +426,10 @@ def _ensure_audio_variants(
             if not _may_replace_a_recording():
                 return variants, 0
         missing = 1
+        # A voice we still use may have an old recording, from another model
+        exclude = current_voices
     # With spares, in case ElevenLabs refuses some
-    new_voices = select_random_voices(
-        missing + MAX_REFUSED_VOICES, language, current_voices
-    )
+    new_voices = select_random_voices(missing + MAX_REFUSED_VOICES, language, exclude)
 
     if not may_generate:
         raise AuthenticationRequiredForGenerationError(
