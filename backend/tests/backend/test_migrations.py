@@ -13,24 +13,20 @@ from urllib.parse import urlparse
 
 import psycopg2
 import pytest
-from peewee import CharField, DatabaseProxy, Model
+from flask import Flask
+from peewee import CharField, DatabaseProxy, IntegrityError, InternalError, Model
 from peewee_migrate import Migrator
 from psycopg2 import sql
 
-from db_models import Sourcedir, get_models
+from db_models import Lemma, LemmaAudio, Sourcedir, get_models
+from utils import audio_utils
 from utils.db_connection import MonitoredPooledPostgresqlExtDatabase
 from utils.env_config import DATABASE_URL
 from utils.migration_router import ReplaySafeRouter, ReplayTouchedDatabaseError
 
-# Columns the models no longer have, but which the migrations leave behind. 038, 045 and 047
-# were meant to drop three of them, and silently did not: see backend/docs/MIGRATIONS.md,
-# "Removing Fields". A new migration that drops one should also remove it from here.
-KNOWN_LEFTOVER_COLUMNS = {
-    "lemmaaudio.voice_name",
-    "phrase.difficulty_level",
-    "sentence.audio_data",
-    "sentence.lemma_words",
-}
+# Columns the models no longer have, but which the migrations leave behind. 017 converted this one
+# rather than dropping it. A new migration that drops it should also remove it from here.
+KNOWN_LEFTOVER_COLUMNS = {"sentence.lemma_words"}
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 
@@ -391,3 +387,85 @@ def test_new_migration_can_use_a_model_from_a_replayed_one(
     assert populated_db.execute_sql("SELECT ignored_dt FROM userlemma").fetchall() == [
         (None,)
     ]
+
+
+LEFTOVERS = {
+    "lemmaaudio": "voice_name",
+    "phrase": "difficulty_level",
+    "sentence": "audio_data",
+}
+DROP_LEFTOVERS = "049_drop_leftover_columns"
+
+
+@pytest.fixture
+def db_with_leftovers(fresh_db):
+    """Migrated as far as 048, with a lemma audio row from before 045."""
+    router = ReplaySafeRouter(fresh_db, migrate_dir=str(MIGRATIONS_DIR))
+    router.run("048_add_sentence_source_fks")
+    fresh_db.execute_sql(
+        "INSERT INTO lemma (id, created_at, updated_at, lemma, target_language_code, "
+        "part_of_speech, translations, is_complete) "
+        "VALUES (1000, now(), now(), 'a', 'el', 'noun', '[]', true)"
+    )
+    fresh_db.execute_sql(
+        "INSERT INTO lemmaaudio (created_at, updated_at, lemma_id, provider, voice_name, "
+        "audio_data, metadata) VALUES (now(), now(), 1000, 'elevenlabs', 'Old', 'x', "
+        """'{"provider": "elevenlabs", "voice_name": "Old"}')"""
+    )
+    return fresh_db
+
+
+def leftovers_in(database) -> set:
+    return {
+        table
+        for table, column in LEFTOVERS.items()
+        if column in {c.name for c in database.get_columns(table)}
+    }
+
+
+def test_lemma_audio_can_be_saved_once_the_leftover_columns_are_dropped(
+    db_with_leftovers, monkeypatch
+):
+    assert leftovers_in(db_with_leftovers) == set(LEFTOVERS)
+    with db_with_leftovers.bind_ctx(get_models()):
+        with pytest.raises(IntegrityError, match="voice_name"):
+            LemmaAudio.create(lemma=1000, audio_data=b"mp3", metadata={})
+
+    _migrate(db_with_leftovers, MIGRATIONS_DIR)
+
+    assert leftovers_in(db_with_leftovers) == set()
+    monkeypatch.setattr(audio_utils, "database", db_with_leftovers)
+    monkeypatch.setattr(audio_utils, "ensure_audio_data", lambda **kwargs: b"mp3")
+    db_with_leftovers.close()
+    with Flask(__name__).app_context(), db_with_leftovers.bind_ctx(get_models()):
+        audio_utils.ensure_lemma_audio_variants(
+            Lemma.get_by_id(1000), n=2, enforce_auth=False
+        )
+        voices = [audio.metadata["voice_name"] for audio in LemmaAudio.select()]
+    assert len(voices) == 2
+    assert "Old" in voices
+
+
+@pytest.mark.parametrize("already_gone", [*LEFTOVERS, None])
+def test_dropping_leftover_columns_copes_with_some_or_all_already_gone(
+    db_with_leftovers, already_gone
+):
+    for table in [already_gone] if already_gone else LEFTOVERS:
+        db_with_leftovers.execute_sql(
+            f"ALTER TABLE {table} DROP COLUMN {LEFTOVERS[table]}"
+        )
+
+    _migrate(db_with_leftovers, MIGRATIONS_DIR)
+
+    assert leftovers_in(db_with_leftovers) == set()
+
+
+def test_voice_name_is_kept_if_the_metadata_lacks_it(db_with_leftovers):
+    db_with_leftovers.execute_sql("UPDATE lemmaaudio SET metadata = '{}'")
+    router = ReplaySafeRouter(db_with_leftovers, migrate_dir=str(MIGRATIONS_DIR))
+
+    with pytest.raises(InternalError, match="differs from metadata"):
+        router.run()
+
+    assert leftovers_in(db_with_leftovers) == set(LEFTOVERS)
+    assert DROP_LEFTOVERS not in router.done
