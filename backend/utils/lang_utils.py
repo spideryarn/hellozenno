@@ -1,5 +1,6 @@
 from typing import Optional
 from pycountry import languages
+from utils.exceptions import UserInputError
 from utils.types import VALID_LANGUAGE_LEVELS
 from config import LANGUAGE_NAME_OVERRIDES, SUPPORTED_LANGUAGES
 
@@ -100,7 +101,7 @@ def validate_language_level(value: Optional[str]) -> Optional[str]:
     normalized_value = value.strip().upper()
     
     if normalized_value not in VALID_LANGUAGE_LEVELS:
-        raise ValueError(
+        raise UserInputError(
             f"Invalid language level. Choose from: {', '.join(VALID_LANGUAGE_LEVELS)}"
         )
     return normalized_value

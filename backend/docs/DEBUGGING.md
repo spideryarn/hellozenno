@@ -17,6 +17,12 @@ tail -f logs/backend.log
 grep -i error logs/backend.log
 ```
 
+When a view catches an unexpected exception, the browser only gets a plain "An internal error
+occurred", in development as well as production: the detail is in the log. Use `safe_error_message()`
+from `utils/error_utils.py`, which logs one and returns the other. For text the user should see, raise
+a `UserFacingError` (`utils/exceptions.py`). An exception that no view catches gets the same plain
+answer in production, but `run_backend.sh` runs Flask in debug mode, which shows its debugger page.
+
 ### Frontend debugging
 
 see `frontend/docs/FRONTEND_DEBUGGING.md`

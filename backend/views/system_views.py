@@ -9,6 +9,7 @@ from flask import (
 )
 
 from utils.db_connection import get_db
+from utils.error_utils import safe_error_message
 
 # Create blueprint for system views with the /sys prefix
 system_views_bp = Blueprint("system_views", __name__, url_prefix="/sys")
@@ -45,12 +46,11 @@ def health_check_vw():
         return jsonify(response), 200 if is_healthy else 500
 
     except Exception as e:
-        logger.error(f"Health check failed: {str(e)}")
         return (
             jsonify(
                 {
                     "status": "unhealthy",
-                    "error": str(e),
+                    "error": safe_error_message(e, "health check"),
                     "timestamp": datetime.now().isoformat(),
                 }
             ),
@@ -73,22 +73,11 @@ def get_db_metrics(db):
         cursor.fetchone()
         cursor.close()
 
-        # Get connection info
-        connection_info = {
-            "database": db.database,
-            "host": db.connect_params.get("host", "unknown"),
-            "port": db.connect_params.get("port", "unknown"),
-        }
-
-        return {
-            "connected": True,
-            "connection_info": connection_info,
-        }
+        return {"connected": True}
     except Exception as e:
-        logger.error(f"Database connection test failed: {str(e)}")
         return {
             "connected": False,
-            "error": str(e),
+            "error": safe_error_message(e, "database connection test"),
         }
 
 

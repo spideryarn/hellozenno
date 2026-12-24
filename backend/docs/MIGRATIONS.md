@@ -10,11 +10,22 @@ and that it writes to the `migratehistory` table.
 
 See also: DATABASE.md
 
-**A fresh database needs `peewee-migrate` 1.13.0.** Version 1.14.0 removed `add_columns`,
-`drop_columns` and `change_columns`, which eight of our migrations call, so they fail with
-`'Migrator' object has no attribute 'add_columns'`. `backend/requirements.txt` still allows newer
-versions, so run `pip install peewee-migrate==1.13.0` first. In new migrations use `add_fields`,
-`remove_fields` and `change_fields`, which both versions have.
+**`peewee-migrate` is pinned below 1.14** in `backend/requirements.txt`. Version 1.14.0 removed
+`add_columns`, `drop_columns` and `change_columns`. Eight of our migrations call the first two, so
+under 1.14 or later a fresh database stops at migration 004 with
+`'Migrator' object has no attribute 'add_columns'`. In new migrations use `add_fields`,
+`remove_fields` and `change_fields`, which every version has.
+
+`backend/tests/backend/test_migrations.py` runs every migration on an empty database and compares
+the columns with the models. It fails if the installed `peewee-migrate` can't run them, or if the
+two have drifted apart. CI does not run pytest, so run it yourself after changing either.
+
+**Known fault: running a new migration also re-runs parts of old ones.** Before applying a pending
+migration, `peewee-migrate` replays the ones already recorded, to rebuild its picture of the schema.
+It means to block their SQL, but doesn't for our database class, so any `database.execute_sql()` in
+an old migration runs again. On a populated database that cleared `lemma.example_usage` (014) and
+regenerated sourcedir slugs (008). Rolling back does the same. Fix this in `backend/utils/migrate.py`
+before adding a migration or rolling one back. `migrate` with nothing pending is safe.
 
 ## Core Principles
 
@@ -76,7 +87,7 @@ N.B. Don't run things on production without being explicitly asked to.
 Three-step process to avoid nulls (see `migrations/004_fix_sourcedir_language.py`):
 1. Add column as nullable with a default value
    ```python
-   migrator.add_columns(
+   migrator.add_fields(
        Model,
        new_field=CharField(max_length=2, default="el"),
    )
@@ -92,7 +103,7 @@ Three-step process to avoid nulls (see `migrations/004_fix_sourcedir_language.py
    ```
 
 Note: For complex operations or when using Python functions (like `slugify`), consider:
-- Prefer to use Peewee's built-in functions when possible (e.g., `migrator.add_columns()`, `migrator.drop_columns()`)
+- Prefer to use Peewee's built-in functions when possible (e.g., `migrator.add_fields()`, `migrator.remove_fields()`)
 - For raw SQL operations, always use `migrator.sql()` rather than `database.execute_sql()`
 - Separating steps into individual transactions with `database.atomic()`
 - Using parameterized queries for safety with `migrator.sql("UPDATE ... WHERE id = %s", (value,))`
@@ -115,7 +126,7 @@ See `migrations/004_fix_sourcedir_language.py` for an example.
 
 ### Model Definitions in Migrations
 
-When using `add_columns` or `drop_columns`, you need to define model classes in both `migrate` and `rollback` functions:
+When using `add_fields` or `remove_fields`, you need to define model classes in both `migrate` and `rollback` functions:
 
 ```python
 class MyModel(pw.Model):
@@ -125,7 +136,7 @@ class MyModel(pw.Model):
         table_name = "my_table"
 
 # Then use the model class, not string name:
-migrator.drop_columns(MyModel, ["field"])
+migrator.remove_fields(MyModel, "field")
 ```
 
 Note: No need to bind models to database - they're just used for schema definition.
@@ -137,7 +148,7 @@ Note: No need to bind models to database - they're just used for schema definiti
    - Keep model and migration in sync
    - Add appropriate type hints and docstrings
    - Make a proposal for which indexes (informed by how we're querying that model) we'll need, but check with the user first
-   - Wherever possible, use Peewee's built-in migration functions (e.g., `migrator.add_columns()`, `migrator.drop_columns()`)
+   - Wherever possible, use Peewee's built-in migration functions (e.g., `migrator.add_fields()`, `migrator.remove_fields()`)
    - When raw SQL is unavoidable, always use `migrator.sql()` - never use `database.execute_sql()`
    - Use the `utils/migrate.py` wrapper (from the backend directory) or `scripts/local/migrate.sh` for running migrations
 
@@ -158,8 +169,8 @@ Note: No need to bind models to database - they're just used for schema definiti
    - After any schema change, update `backend/docs/MODELS.md` to reflect new fields/relations. Optionally verify against the live DB (see DATABASE.md "Schema verification").
 
 5. **Common Mistakes to Avoid**
-   - Use `add_columns` not `add_column`
-   - Use `drop_columns(['column_name'])` not `drop_column`
+   - Use `add_fields`, not `add_column` or `add_columns`
+   - Use `remove_fields(Model, 'column_name')`, not `drop_column` or `drop_columns`
    - Define model classes in both `migrate` and `rollback` functions if you need to use them
    - Don't make assumptions about existing data
    - Always test migrations on a copy of production data before deploying
@@ -196,6 +207,26 @@ When adding fields to existing table
        class Meta:
            table_name = 'lemma'
    ```
+
+## Removing Fields
+
+Pass each name as its own argument, and define those fields on the model class in the migration:
+
+```python
+class LemmaAudio(pw.Model):
+    voice_name = pw.CharField()
+
+    class Meta:
+        table_name = "lemmaaudio"
+
+migrator.remove_fields(LemmaAudio, "voice_name")
+```
+
+**If you pass a list, or the class lacks the field, nothing is removed and there is no error.** That
+happened in 038, 045 and 047, so a fresh database still has `phrase.difficulty_level`,
+`sentence.audio_data` and `lemmaaudio.voice_name`. The last is `NOT NULL` and the app no longer sets
+it, so saving lemma audio fails there. Dropping them needs a new migration, because databases that
+have run these three will not run them again.
 
 ## Cross-Schema Foreign Keys (e.g., to auth.users)
 
@@ -288,12 +319,12 @@ See `migrations/033_add_user_reference_fields.py` and `migrations/034_add_userle
 ## 2024-09-16 Sentence audio variants refresh
 
 - **045_add_metadata_drop_voice_name_from_lemma_audio**
-  - Adds a JSONB `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and removes the dedicated `voice_name` column.
+  - Adds a JSONB `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and was meant to remove the dedicated `voice_name` column (it did not: see "Removing Fields").
   - Creates a `(lemma_id, created_at)` index to support ordered variant lookups. Rollback re-introduces `voice_name` (best-effort) while keeping metadata.
 - **046_create_sentence_audio_table**
   - Introduces `sentenceaudio` for variant storage (FK → `sentence`, optional FK → `auth.users`). Adds indexes on `sentence_id` and `(sentence_id, created_at)` and enforces cascading deletes.
 - **047_drop_sentence_audio_data**
-  - Drops legacy `sentence.audio_data` now that variants are in `sentenceaudio`. Rollback simply re-adds the column (data loss accepted).
+  - Was meant to drop legacy `sentence.audio_data` (it did not: see "Removing Fields") now that variants are in `sentenceaudio`. Rollback simply re-adds the column (data loss accepted).
 
 ## Questions or Improvements?
 
