@@ -19,6 +19,7 @@ DIR holds one recording per voice and sentence, named <label>__<sentence>.mp3.
 
 import argparse
 import base64
+import glob
 import json
 import os
 import random
@@ -402,6 +403,8 @@ def compare(args: argparse.Namespace) -> None:
 def make(args: argparse.Namespace) -> None:
     voices = dict(voice.split("=", 1) for voice in args.voice)
     sentences = args.sentences.split(",")
+    if len(set(sentences)) < len(sentences):
+        sys.exit("--sentences has a repeat, which would be paid for twice")
     todo = [
         (args.folder / f"{name}-{args.model}__{s}.mp3", voice_id, SENTENCES[s])
         for name, voice_id in voices.items()
@@ -411,7 +414,7 @@ def make(args: argparse.Namespace) -> None:
     if existing := [
         path.name
         for name in voices
-        for path in args.folder.glob(f"{name}-{args.model}__*.mp3")
+        for path in args.folder.glob(glob.escape(f"{name}-{args.model}__") + "*.mp3")
     ]:
         sys.exit(f"Already there, so use another folder or name: {existing}")
     characters = sum(len(text) for _, _, text in todo)
@@ -438,7 +441,8 @@ def make(args: argparse.Namespace) -> None:
         )
         if response.status_code != 200:
             sys.exit(f"{path.name}: HTTP {response.status_code}")
-        path.write_bytes(response.content)
+        with path.open("xb") as file:  # never overwrite
+            file.write(response.content)
 
 
 def at_least_one(text: str) -> int:
