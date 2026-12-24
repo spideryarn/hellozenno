@@ -160,7 +160,7 @@ Update evergreen documentation to reflect changes:
 | `@planner` | Creates staged implementation plans | inherit |
 | `@implementer` | Executes implementation stages | inherit |
 | `@reviewer-gpt5.2-high` | Primary review (thorough, high reasoning) | gpt-5.2 |
-| `@reviewer-gemini` | Secondary review (alternative perspective) | gemini-3-pro-preview |
+| `@reviewer-gemini` | Secondary review (alternative perspective) | gemini-3.1-pro-preview |
 | `@reviewer-opus` | Deep review (nuanced analysis) | claude-opus-5-6 |
 
 ## Confidence Threshold Rules
