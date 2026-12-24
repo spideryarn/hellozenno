@@ -63,6 +63,7 @@ beforeAll(async () => {
 		const answer = answers[`${req.method} ${path}`] ?? { status: 404, body: {} };
 		res.writeHead(answer.status, {
 			'content-type': 'application/json',
+			'access-control-allow-origin': '*', // As the API does
 			// As Supabase Auth does. Without it, auth-js ignores the `code` of an error
 			'x-supabase-api-version': '2024-01-01'
 		});
@@ -145,6 +146,40 @@ describe('auth cookies', { timeout: 60_000 }, () => {
 		expect(html).not.toContain(USER.email);
 		expect(html).not.toContain(session.access_token);
 		expect(requests.map((r) => r.path)).not.toContain('/api/admin/whoami');
+	});
+
+	it.each([
+		['/language/el/lemmas', '/rest/v1/lemma'],
+		['/language/el/wordforms', '/rest/v1/wordform'],
+		['/language/el/sentences', '/rest/v1/sentence'],
+		['/language/el/phrases', '/api/lang/phrase/el/phrases'],
+		['/language/el/sources', '/rest/v1/sourcedir'],
+		['/language/el/lemma/x', '/api/lang/lemma/el/lemma/x/metadata'],
+		['/language/el/wordform/x', '/api/lang/word/el/wordform/x'],
+		['/language/el/search/x', '/api/lang/word/el/wordform/x'],
+		['/language/el/search?q=x', '/api/lang/el/unified_search'],
+		['/language/el/sentence/x', '/api/lang/sentence/el/x'],
+		['/language/el/source/x', '/api/lang/sourcedir/el/x'],
+		['/language/el/source/x/y/text', '/api/lang/sourcefile/el/x/y/text'],
+		['/language/el/flashcards/sentence/x', '/api/lang/el/flashcards/sentence/x'],
+		['/language/el/flashcards/random', '/api/lang/el/flashcards/random'],
+		['/language/el/phrase/x', '/api/lang/phrase/el/detail/x'],
+		['/auth/profile', null],
+		['/admin/users', null]
+	])('authorizes no other request with a rejected session: %s', async (path, asksFor) => {
+		answers['GET /api/lang/el/search'] = { status: 200, body: {} };
+		answers['GET /api/lang/language_name/el'] = { status: 200, body: { language_name: 'Greek' } };
+		answers['GET /auth/v1/user'] = {
+			status: 403,
+			body: { code: 'bad_jwt', message: 'invalid JWT' }
+		};
+		const session = makeSession(3600, 'rejected');
+		await get(path, { cookie: cookieHeader(session) });
+
+		const carriers = requests.filter((r) => r.authorization?.includes(session.access_token));
+		expect(carriers.map((r) => r.path)).toEqual(['/auth/v1/user']);
+		// Without this, a page that failed before asking for its data would pass
+		if (asksFor) expect(requests.map((r) => r.path)).toContain(asksFor);
 	});
 
 	it('signs the reader out when a refreshed session turns out to be revoked', async () => {
@@ -263,12 +298,143 @@ describe('redirects', { timeout: 60_000 }, () => {
 		}
 	});
 
-	it('sends a signed-in reader who is not an admin away from the admin pages', async () => {
+	it('lets an admin into the admin area', async () => {
+		answers['GET /api/admin/whoami'] = { status: 200, body: { is_admin: true } };
+		const cookie = cookieHeader(makeSession(3600, 'admin'));
+		expect((await get('/admin', { cookie })).status).toBe(200);
+	});
+
+	it.each([
+		{ status: 200, body: { is_admin: false } },
+		{ status: 403, body: {} }
+	])('tells a signed-in reader who is not an admin so, without a redirect: %o', async (answer) => {
+		answers['GET /api/admin/whoami'] = answer;
 		const response = await get('/admin/users', {
 			cookie: cookieHeader(makeSession(3600, 'reader'))
 		});
-		expect(response.status).toBe(307);
-		expect(response.headers.get('location')).toBe('/auth?next=/admin');
+		expect(response.status).toBe(403);
+		expect(await response.text()).toContain('403 - This page is for admins only');
+	});
+
+	it.each([
+		['the API is down', { status: 500, body: {} }],
+		['the API does not accept the session', { status: 401, body: {} }],
+		['the answer is not a yes or no', { status: 200, body: { is_admin: 'false' } }],
+		['the answer is not an object', { status: 200, body: null }]
+	])('lets nobody into the admin area when the check fails: %s', async (_, answer) => {
+		answers['GET /api/admin/whoami'] = answer;
+		const response = await get('/admin/users', {
+			cookie: cookieHeader(makeSession(3600, 'admin'))
+		});
+		expect(response.status).toBe(503);
+		const html = await response.text();
+		expect(html).toContain('503 - Could not check whether you are an admin');
+		expect(html).not.toContain('href="/admin"');
+	});
+
+	it('goes from a search for a word that exists to its page', async () => {
+		for (const [body, target] of [
+			[{ status: 'found', data: { wordform_metadata: { wordform: 'άλφα' } } }, 'άλφα'],
+			[{ status: 'redirect', data: { wordform: 'βήτα' } }, 'βήτα']
+		] as const) {
+			answers['GET /api/lang/word/el/wordform/x'] = { status: 200, body };
+			const response = await get('/language/el/search/x');
+			expect(response.status).toBe(302);
+			expect(response.headers.get('location')).toBe(
+				`/language/el/wordform/${encodeURIComponent(target)}`
+			);
+		}
+	});
+
+	it('goes on to the word that the API names instead', async () => {
+		answers['GET /api/lang/word/el/wordform/x'] = {
+			status: 200,
+			body: { status: 'redirect', data: { wordform: 'βήτα' } }
+		};
+		const response = await get('/language/el/wordform/x');
+		expect(response.headers.get('location')).toBe(
+			`/language/el/wordform/${encodeURIComponent('βήτα')}`
+		);
+	});
+
+	it.each([
+		{ status: 'found', data: {} },
+		{ status: 'redirect', data: {} }
+	])('reports a search answer that names no word as an error: %o', async (body) => {
+		answers['GET /api/lang/word/el/wordform/x'] = { status: 200, body };
+		expect((await get('/language/el/search/x')).status).toBe(500);
+		if (body.status === 'redirect') {
+			expect((await get('/language/el/wordform/x')).status).toBe(500);
+		}
+	});
+
+	it('goes from a word with several matches to the search page', async () => {
+		answers['GET /api/lang/word/el/wordform/x'] = {
+			status: 200,
+			body: { status: 'multiple_matches', data: {} }
+		};
+		const response = await get('/language/el/wordform/x');
+		expect(response.status).toBe(302);
+		expect(response.headers.get('location')).toBe('/language/el/search/x');
+	});
+
+	it('answers 404, not 500, when the API says a phrase or a flashcard source does not exist', async () => {
+		answers['GET /api/lang/phrase/el/detail/x'] = {
+			status: 404,
+			body: { description: 'No such phrase' }
+		};
+		answers['GET /api/lang/el/flashcards/landing'] = {
+			status: 404,
+			body: { error: 'No such source' }
+		};
+		for (const [path, message] of [
+			['/language/el/phrase/x', 'No such phrase'],
+			['/language/el/flashcards?sourcefile=x', 'No such source']
+		] as const) {
+			const response = await get(path);
+			expect(response.status).toBe(404);
+			expect(await response.text()).toContain(message);
+		}
+	});
+
+	// What the browser asks for when the reader clicks a link. `invalidated` has a digit for each
+	// layout and one for the page: 0 for what the browser already has
+	const data = async (path: string, invalidated: string, cookie: string) => {
+		const url = `${path}/__data.json?next=/admin&x-sveltekit-invalidated=${invalidated}`;
+		return (await get(url, { cookie })).json();
+	};
+
+	it('shows the login page when the session was rejected while a tab was open', async () => {
+		answers['GET /auth/v1/user'] = {
+			status: 403,
+			body: { code: 'bad_jwt', message: 'invalid JWT' }
+		};
+		// The browser still has the signed-in layout, so only the server can tell. Were it left to
+		// the browser, it would go back to /admin, and from there to login again
+		const answer = await data('/auth', '01', cookieHeader(makeSession(3600, 'rejected')));
+		expect(answer.type).toBe('data');
+		expect(JSON.stringify(answer.nodes[1])).toContain('"/admin"');
+	});
+
+	it('has no link that fetches a page for signed-in readers before it is clicked', async () => {
+		answers['GET /api/admin/whoami'] = { status: 200, body: { is_admin: true } };
+		const cookie = cookieHeader(makeSession(3600, 'admin'));
+		for (const path of ['/about', '/admin', '/admin/users']) {
+			const { document } = new JSDOM(await (await get(path, { cookie })).text()).window;
+			const links = [...document.querySelectorAll('a[href^="/admin"], a[href="/auth/profile"]')];
+			expect(links.length).toBeGreaterThan(0);
+			for (const link of links) {
+				// SvelteKit goes by the nearest element that has the attribute
+				const nearest = link.closest('[data-sveltekit-preload-data]');
+				expect(nearest?.getAttribute('data-sveltekit-preload-data'), link.outerHTML).toBe('false');
+			}
+		}
+	});
+
+	it('has the browser ask again on each admin page', async () => {
+		answers['GET /api/admin/whoami'] = { status: 200, body: { is_admin: true } };
+		const answer = await data('/admin', '011', cookieHeader(makeSession(3600, 'admin')));
+		expect(answer.nodes[1].uses).toMatchObject({ url: 1 });
 	});
 
 	it('only follows a local `next` after login', async () => {
@@ -276,6 +442,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 		const location = async (next: string) =>
 			(await get(`/auth?next=${encodeURIComponent(next)}`, { cookie })).headers.get('location');
 		expect(await location('/language/el/lemmas')).toBe('/language/el/lemmas');
+		expect(await location('/')).toBe('/');
 		expect(await location('https://elsewhere.example')).toBe('/auth/profile');
 		expect(await location('//elsewhere.example')).toBe('/auth/profile');
 		// A browser reads these two as another site as well
@@ -297,6 +464,7 @@ describe('redirects', { timeout: 60_000 }, () => {
 				await (await get(`/auth?next=${encodeURIComponent(next)}`)).text()
 			)?.[1];
 		expect(await shown('/language/el/lemmas')).toBe('/language/el/lemmas');
+		expect(await shown('/')).toBe('/');
 		expect(await shown('/\\elsewhere.example/about')).toBe('/auth/profile');
 		expect(await shown('/no-such-page')).toBe('/auth/profile');
 		expect(await shown('/bad%')).toBe('/auth/profile');

@@ -36,6 +36,11 @@ export const handle: Handle = async ({ event, resolve }) => {
       error,
     } = await event.locals.supabase.auth.getUser()
     if (error) {
+      // The client would go on sending the token it read from the cookie, so give the rest of this
+      // request one that is signed out
+      event.locals.supabase = createServerClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, {
+        cookies: { getAll: () => [], setAll: () => {} },
+      })
       return { session: null, user: null }
     }
 

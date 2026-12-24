@@ -2,10 +2,10 @@
     import type { PageData } from './$types';
     // Remove direct import of supabase client
     // import { supabase } from '$lib/supabaseClient'; 
-    import { goto } from '$app/navigation';
+    import { onMount } from 'svelte';
+    import { goto, invalidateAll } from '$app/navigation';
     import { AuthApiError } from '@supabase/supabase-js';
     import type { SupabaseClient } from '@supabase/supabase-js'; // Import type
-    import { redirectBasedOnProfile } from '$lib/navigation';
     import { SITE_NAME } from '$lib/config';
 
     export let data: PageData;
@@ -14,6 +14,12 @@
 
     // Need to update supabase when data changes (e.g., after SSR)
     $: supabase = data.supabase;
+
+    // The server shows this page only to a reader it takes to be signed out. If the browser still has
+    // a session, it is out of date, and so is the header
+    onMount(() => {
+        if (data.session) invalidateAll();
+    });
 
     let email = '';
     let password = '';
@@ -43,8 +49,8 @@
                 }
                 console.error('Login error:', error);
             } else {
-                // Login successful, redirect based on profile
-                await redirectBasedOnProfile(supabase, data.nextUrl);
+                // Back to the page they were on
+                await goto(data.nextUrl);
             }
         } catch (err: any) {
             errorMessage = err.message || 'An unexpected error occurred during login.';
@@ -84,8 +90,8 @@
                 }
                 console.error('Signup error:', error);
             } else {
-                // Signup successful, redirect based on profile
-                await redirectBasedOnProfile(supabase, data.nextUrl);
+                // Back to the page they were on
+                await goto(data.nextUrl);
             }
         } catch (err: any) {
             errorMessage = err.message || 'An unexpected error occurred during signup.';

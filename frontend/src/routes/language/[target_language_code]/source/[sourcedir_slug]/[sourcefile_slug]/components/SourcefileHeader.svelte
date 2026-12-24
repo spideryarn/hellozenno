@@ -668,7 +668,7 @@
           Practice Flashcards
         </a>
         <div class="section-divider"></div>
-        <a href={learnUrl} class="button">
+        <a href={learnUrl} data-sveltekit-preload-data="false" class="button">
           Learn (MVP)
         </a>
       </div>

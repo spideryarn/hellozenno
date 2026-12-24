@@ -79,7 +79,7 @@
       
       // Handle direct navigation for single matches
       if (result.status === 'redirect') {
-        goto(`/language/${targetLanguageCode}/wordform/${result.data.redirect_to}`);
+        goto(`/language/${targetLanguageCode}/wordform/${encodeURIComponent(result.data.wordform)}`);
       } else if (result.status === 'found') {
         const wordform = result.data.wordform_metadata.wordform;
         const lemma = result.data.wordform_metadata.lemma;

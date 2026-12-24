@@ -31,50 +31,6 @@ export type PageType =
  * @param query Optional query parameters
  * @returns The full URL string for client-side navigation
  */
-
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { goto } from '$app/navigation';
-import { apiFetch } from './api';
-import { RouteName } from './generated/routes';
-
-/**
- * Handles post-authentication redirection based on user profile
- * If the user has a target language set, redirects to that language's sources page
- * Otherwise, falls back to the provided URL
- * 
- * @param supabaseClient The Supabase client instance
- * @param fallbackUrl URL to redirect to if no target language is set
- * @returns Promise resolving when redirection is complete
- */
-export async function redirectBasedOnProfile(
-  supabaseClient: SupabaseClient | null,
-  fallbackUrl: string
-): Promise<void> {
-  let destination = fallbackUrl;
-
-  if (supabaseClient) {
-    try {
-      const profile = await apiFetch({
-        supabaseClient,
-        routeName: RouteName.PROFILE_API_GET_CURRENT_PROFILE_API,
-        params: {},
-        options: { method: 'GET' }
-      });
-
-      // If user has a target language set, redirect to sources page
-      if (profile && profile.target_language_code) {
-        destination = getPageUrl('sources', { target_language_code: profile.target_language_code });
-      }
-    } catch (err) {
-      // Keep the original redirect if profile fetch fails
-      console.error('Error fetching profile for redirection:', err);
-    }
-  }
-
-  // Outside the try, so that a failed navigation is not mistaken for a failed profile fetch
-  await goto(destination);
-}
-
 export function getPageUrl(
   page: PageType,
   params: Record<string, string | undefined>,

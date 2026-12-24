@@ -37,7 +37,8 @@
   onMount(() => {
     const { data: { subscription } } = supabase?.auth.onAuthStateChange((event: AuthChangeEvent, newSession: Session | null) => {
       // Important: Check if the session has actually changed to avoid infinite loops
-      if (newSession?.access_token !== session?.access_token) {
+      // Except for a sign-out: a login may still be loading, and would then show signed-in pages
+      if (event === 'SIGNED_OUT' || newSession?.access_token !== session?.access_token) {
         if (import.meta.env.DEV) console.log('Auth state changed detected in root layout, invalidating...');
         invalidateAll(); // Re-run all load functions
       }
@@ -161,14 +162,16 @@
           <div class="d-flex align-items-center">
             <a href="/languages" class="text-decoration-none text-white ms-4">Languages</a>
             <a href="/about" class="text-decoration-none text-white ms-4">About</a>
+            <!-- Links to pages that depend on being signed in do not preload on hover: SvelteKit would
+                 keep the answer, a redirect included, even if the session changes before the click -->
             {#if isAdmin}
-              <a href="/admin" class="text-decoration-none text-white ms-4">Admin</a>
+              <a href="/admin" data-sveltekit-preload-data="false" class="text-decoration-none text-white ms-4">Admin</a>
             {/if}
             
             <!-- Auth Status: Use reactive `session` from data -->
             {#if session}
               <!-- Reusable Dropdown Component for logged-in user -->
-              <div class="ms-4">
+              <div class="ms-4" data-sveltekit-preload-data="false">
                 <DropdownButton 
                   buttonText={'Profile'} 
                   buttonSvelteContent={isAdmin ? ShieldCheck : User}

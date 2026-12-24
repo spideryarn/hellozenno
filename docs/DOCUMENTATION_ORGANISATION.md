@@ -29,6 +29,7 @@ Status: stable • Last updated: 2025-09-15
 - **[reference/ARCHITECTURE.md](reference/ARCHITECTURE.md)** - High-level system architecture
 - **[frontend/docs/FRONTEND_SVELTEKIT_ARCHITECTURE.md](../frontend/docs/FRONTEND_SVELTEKIT_ARCHITECTURE.md)** - Frontend architecture overview
 - **[reference/LEARN_FROM_SOURCEFILE_MVP.md](reference/LEARN_FROM_SOURCEFILE_MVP.md)** - Learn (MVP) flow with code signposts
+- **[reference/IDEAS.md](reference/IDEAS.md)** - Where the app might go one day: not planned or scheduled
 - [backend/docs/MODELS.md](../backend/docs/MODELS.md) - Database schema and models
 - [backend/docs/URL_REGISTRY.md](../backend/docs/URL_REGISTRY.md) - API URL pattern system
 - [frontend/docs/BACKEND_FLASK_API_INTEGRATION.md](../frontend/docs/BACKEND_FLASK_API_INTEGRATION.md) - Type-safe API integration

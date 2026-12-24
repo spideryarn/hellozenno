@@ -77,7 +77,7 @@
   />
   <p class="text-muted small mt-3">Click a row to view details (coming soon).</p>
   <div class="mt-3">
-    <a href="/admin" class="btn btn-sm btn-secondary">Back</a>
+    <a href="/admin" data-sveltekit-preload-data="false" class="btn btn-sm btn-secondary">Back</a>
   </div>
   
 </div>

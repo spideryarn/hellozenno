@@ -21,16 +21,11 @@ export const load: LayoutServerLoad = async ({ locals: { session, user, supabase
       // Continue without profile data
     }
     try {
-      // Build Authorization header from supabase session
-      const { data: { session: s } } = await supabase.auth.getSession();
-      const token = s?.access_token?.trim();
-      const headers = new Headers();
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-
+      const headers = { Authorization: `Bearer ${session.access_token}` };
       const resp = await fetch(`${API_BASE_URL}/api/admin/whoami`, { headers, method: 'GET' });
       if (resp.ok) {
         const json = await resp.json().catch(() => ({ is_admin: false }));
-        is_admin = !!json?.is_admin;
+        is_admin = json?.is_admin === true;
       } else if (resp.status === 403) {
         is_admin = false;
       } else {
