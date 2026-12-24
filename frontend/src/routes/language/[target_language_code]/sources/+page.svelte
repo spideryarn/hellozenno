@@ -37,7 +37,7 @@
     table: 'sourcedir',
     selectableColumns: 'id,path,slug,description,created_by_id,updated_at', 
     client: data.supabase
-  }) : null;
+  }) : undefined;
 
   // Function to generate URLs for each row
   function getSourcedirUrl(row: any): string {
@@ -123,7 +123,7 @@
   </div>
   
   <!-- DataGrid with built-in loading indicator -->
-  {#if sources !== undefined && loadData}
+  {#if sources && sources.length > 0}
     <DataGrid 
       {columns}
       loadData={loadData}
@@ -135,7 +135,7 @@
       defaultSortDir="desc"
       queryModifier={(query) => query.eq('target_language_code', languageCode)}
     />
-  {:else if sources === undefined}
+  {:else}
     <div class="alert alert-info">
       No sources found for {languageName}.
     </div>

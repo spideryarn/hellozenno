@@ -12,7 +12,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
         const provider = supabaseDataProvider({
             table: 'sentence',
-            selectableColumns: 'id,sentence,translation,language_level,updated_at,slug,lemma_words',
+            selectableColumns: 'id,sentence,translation,language_level,updated_at,slug,lemma_words,created_by_id',
             client: locals.supabase,
             jsonArrayColumns: ['lemma_words']
         });
