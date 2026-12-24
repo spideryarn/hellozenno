@@ -129,11 +129,9 @@ overrides record the intent so a later `npm update` cannot quietly undo it.
 | `rollup` | 4.59.1 | 4.63.1 landed 2026-08-28 |
 | `brace-expansion@1` | 1.1.18 | scoped to the 1.x line; 2.x consumers need `^2.0.1` |
 | `picomatch@2` / `picomatch@4` | 2.3.2 / 4.0.5 | 4.0.6 and 4.0.7 both landed 2026-08-24 |
-| `ast-types` | 0.16.1 | dormant since 2022, then 0.16.2 AND 0.16.3 both published 2026-08-30 |
 
 **Revisit from 2026-09-07**, once these have aged. Remove entries one at a time, re-run
 `npm install && npm audit --audit-level=high && npm run check`, and drop the row above.
-Before unpinning `ast-types`, diff 0.16.1...0.16.3 and run `npm audit signatures`.
 
 ### Debugging
 - Logs: `/logs/backend.log`, `/logs/frontend.log`

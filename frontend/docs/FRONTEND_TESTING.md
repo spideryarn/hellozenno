@@ -26,7 +26,10 @@ This guide covers end-to-end (Playwright) and unit/component (Vitest) testing fo
 
 - E2E tests live in `frontend/e2e/` and use `playwright.config.ts`.
 - Unit/component tests colocate with source under `frontend/src/**` using `*.test.ts` files.
-- JSDOM and browser shims: `vitest-setup-client.ts`, `vitest.shims.d.ts`.
+- JSDOM setup: `vitest-setup-client.ts`.
+- `src/ssr.integration.test.ts` starts the real SvelteKit server against a stub Supabase and Flask API.
+  It needs no database and no `.env` values. Run it after any SvelteKit, Vite or `@supabase/ssr`
+  upgrade: it covers the auth cookies, server loads, redirects and error pages.
 
 ## Playwright guidance
 
@@ -124,4 +127,3 @@ npm run test | cat
 - **Troubleshooting**
   - If you see re-optimization messages from Vite, that’s normal on first run.
   - For DOM-based tests, we use jsdom via `vitest-setup-client.ts`.
-  - If Storybook tests appear in the run, they’re executed via the Vitest browser runner and should pass quickly.
