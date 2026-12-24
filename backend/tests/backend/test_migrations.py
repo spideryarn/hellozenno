@@ -460,9 +460,16 @@ def test_dropping_leftover_columns_copes_with_some_or_all_already_gone(
     assert leftovers_in(db_with_leftovers) == set()
 
 
-def test_voice_name_is_kept_if_the_metadata_lacks_it(db_with_leftovers):
-    db_with_leftovers.execute_sql("UPDATE lemmaaudio SET metadata = '{}'")
+@pytest.mark.parametrize("metadata", ["{}", '{"voice_name": "Other"}'])
+@pytest.mark.parametrize("search_path", ["public", "earlier, public"])
+def test_voice_name_is_kept_if_the_metadata_lacks_it(
+    db_with_leftovers, metadata, search_path
+):
+    db_with_leftovers.execute_sql("UPDATE lemmaaudio SET metadata = %s", (metadata,))
     router = ReplaySafeRouter(db_with_leftovers, migrate_dir=str(MIGRATIONS_DIR))
+    assert router.diff == [DROP_LEFTOVERS]
+    db_with_leftovers.execute_sql("CREATE SCHEMA earlier")
+    db_with_leftovers.execute_sql(f"SET search_path = {search_path}")
 
     with pytest.raises(InternalError, match="differs from metadata"):
         router.run()

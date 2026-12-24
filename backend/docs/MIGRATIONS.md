@@ -319,14 +319,14 @@ See `migrations/033_add_user_reference_fields.py` and `migrations/034_add_userle
 ## 2024-09-16 Sentence audio variants refresh
 
 - **045_add_metadata_drop_voice_name_from_lemma_audio**
-  - Adds a JSONB `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and was meant to remove the dedicated `voice_name` column (it did not: 049 does).
+  - Adds a JSON (not JSONB) `metadata` column to `lemmaaudio`, backfills existing rows with `{provider, voice_name}`, and was meant to remove the dedicated `voice_name` column (it did not: 049 does).
   - Creates a `(lemma_id, created_at)` index to support ordered variant lookups. Rollback re-introduces `voice_name` (best-effort) while keeping metadata.
 - **046_create_sentence_audio_table**
   - Introduces `sentenceaudio` for variant storage (FK → `sentence`, optional FK → `auth.users`). Adds indexes on `sentence_id` and `(sentence_id, created_at)` and enforces cascading deletes.
 - **047_drop_sentence_audio_data**
   - Was meant to drop legacy `sentence.audio_data` (it did not: 049 does) now that variants are in `sentenceaudio`. Rollback simply re-adds the column (data loss accepted).
 - **049_drop_leftover_columns**
-  - Drops `phrase.difficulty_level`, `lemmaaudio.voice_name` and `sentence.audio_data`, and what they hold, skipping any already gone. Stops if a lemma audio row's `metadata` lacks its voice name. Rollback does nothing.
+  - Drops `phrase.difficulty_level`, `lemmaaudio.voice_name` and `sentence.audio_data`, and what they hold, skipping any already gone. Stops if a lemma audio row's `metadata` lacks its voice name. Rollback does nothing. (Rolling back further fails at 046, whose rollback doesn't work.)
 
 ## Questions or Improvements?
 

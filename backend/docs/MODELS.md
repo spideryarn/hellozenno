@@ -36,7 +36,7 @@ Pronunciation audio for lemmas
 - Key fields:
   - `lemma_id` (fk → `lemma.id`)
   - `provider` (text)
-  - `metadata` (jsonb) – `{ provider, voice_name, model, settings }`
+  - `metadata` (json) – `{ provider, voice_name, model, settings }`
   - `audio_data` (bytea, MP3)
   - Audit: `created_by_id` (uuid → `auth.users.id`)
   - Timestamps: `created_at`, `updated_at`
@@ -46,7 +46,7 @@ Stored variants for sentence playback
 - Key fields:
   - `sentence_id` (fk → `sentence.id`)
   - `provider` (text)
-  - `metadata` (jsonb) – mirrors the lemma audio metadata schema
+  - `metadata` (json) – mirrors the lemma audio metadata schema
   - `audio_data` (bytea, MP3)
   - Audit: `created_by_id` (uuid → `auth.users.id`)
   - Timestamps: `created_at`, `updated_at`
@@ -97,7 +97,6 @@ Multi-word expressions and idioms
   - `mnemonics` (jsonb, optional)
   - `component_words` (jsonb, optional)
   - `usage_notes` (text, optional)
-  - `difficulty_level` (text, optional)
   - `slug` (text, optional)
   - `literal_translation` (text, optional)
   - `language_level` (text, optional)
