@@ -14,15 +14,15 @@ The tests are organized into the following directories:
 ## Test Environment Configuration
 
 - Test configuration and environment variables are managed through `.env.testing` (gitignored, so each machine needs its own copy), e.g. `source .env.testing && pytest ...`
-- Run tests from the repo root (e.g. `pytest backend/tests/backend/test_blah.py`), not from `backend/`. From `backend/`, `test_typescript_routes_match_flask_routes` cannot find the routes file and silently skips
+- Run tests from the repo root (e.g. `pytest backend/tests/backend/test_blah.py`)
 - Safety checks ensure we only connect to test databases (names must end with `_test`)
 - Test client/configuration/database, setup & teardown, fixtures etc are handled in `tests/backend/conftest.py`, `tests/frontend/conftest.py`, `pytest.ini`, and `tests/fixtures_for_tests.py`
 - Environment variables are validated using `env_config.getenv()`
 
 ## In CI
 
-The "Backend tests" job in `.github/workflows/lint-and-typecheck.yml` runs the whole suite on every
-pull request, on plain Postgres 15 with no Supabase and no real keys. It also shows the smallest
+The "Backend tests" job in `.github/workflows/lint-and-typecheck.yml` runs this suite on every
+pull request to `main`, on plain Postgres 15 with no Supabase and no real keys. It also shows the smallest
 `.env.testing` that works. It installs `requirements-test.txt`.
 
 ## One run at a time

@@ -1,17 +1,80 @@
-"""The guard in tests/network_guard.py notices a request even when the error is swallowed."""
+"""tests/network_guard.py fails a run that uses the network, even when the error is swallowed."""
 
-import anthropic
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
-import requests
 
-from tests.network_guard import take_attempts
+from tests import network_guard
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+HEADER = """
+import socket
+import pytest
+
+def swallowed_request():
+    try:
+        socket.create_connection(("provider.invalid", 443), timeout=5)
+    except OSError:
+        pass
+"""
+
+IN_A_TEST = """
+def test_it():
+    swallowed_request()
+"""
+
+IN_A_FIXTURE_AFTER_THE_TEST = """
+@pytest.fixture(scope="session", autouse=True)
+def cleans_up():
+    yield
+    swallowed_request()
+
+def test_it():
+    pass
+"""
+
+WHILE_IMPORTING = """
+swallowed_request()
+
+def test_it():
+    pass
+"""
+
+ONLY_THIS_MACHINE = """
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "2130706433", "::1"])
+def test_it(host):
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection((host, 1), timeout=5)
+"""
 
 
-def test_a_swallowed_request_is_still_noticed():
-    with pytest.raises(requests.ConnectionError):
-        requests.get("https://api.elevenlabs.io/v1/voices", timeout=5)
-    with pytest.raises(anthropic.APIConnectionError):
-        anthropic.Anthropic(api_key="placeholder", max_retries=0).models.list()
+@pytest.mark.parametrize(
+    "code, passes",
+    [
+        (IN_A_TEST, False),
+        (IN_A_FIXTURE_AFTER_THE_TEST, False),
+        (WHILE_IMPORTING, False),
+        (ONLY_THIS_MACHINE, True),
+    ],
+)
+def test_guard(code, passes, tmp_path):
+    (tmp_path / "test_example.py").write_text(HEADER + code)
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "tests.network_guard", "."],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(BACKEND_DIR)},
+        capture_output=True,
+        text=True,
+    )
+    output = run.stdout + run.stderr
+    assert run.returncode == (0 if passes else 1), output
+    assert ("Tried to reach provider.invalid" in output) == (not passes), output
 
-    # Taking them also stops the guard from failing this test
-    assert set(take_attempts()) == {"api.elevenlabs.io", "api.anthropic.com"}
+
+def test_guard_is_on_for_this_suite(pytestconfig):
+    hooks = pytestconfig.hook.pytest_runtest_teardown.get_hookimpls()
+    assert network_guard.pytest_runtest_teardown in [hook.function for hook in hooks]
