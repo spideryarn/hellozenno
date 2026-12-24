@@ -140,14 +140,6 @@ from views.sourcedir_api import create_sourcedir_api
 url = url_for(endpoint_for(create_sourcedir_api), target_language_code='el')
 ```
 
-### Testing URL Registry
-
-You can test route resolution using the route testing page at `/sys/route-test`. This page allows you to:
-
-1. See all available routes
-2. Test route resolution with different parameters
-3. Get the resolved URL for use in your code
-
 ## Adding New API Routes
 
 When you add new routes to the Flask application:
@@ -194,13 +186,13 @@ Use the `build_url_with_query` helper from `tests/backend/utils_for_testing.py`:
 
 ```python
 from tests.backend.utils_for_testing import build_url_with_query
-from views.sourcedir_views import sourcedirs_list
+from views.sourcedir_api import get_sourcedirs_for_language_api
 
 # Build a URL with both path and query parameters
 url = build_url_with_query(
     client,
-    sourcedirs_list,
-    query_params={"sort": "name", "filter": "active"},
+    get_sourcedirs_for_language_api,
+    query_params={"sort": "date"},
     target_language_code="el"
 )
 ```
@@ -216,7 +208,8 @@ For example:
 - `SOURCEDIR_API_CREATE_SOURCEDIR_API`
 - `WORDFORM_API_GET_WORDFORM_METADATA_API`
 
-API routes typically have names ending with `_API` to distinguish them from legacy view routes.
+The names of API routes end with `_API`. The few that end with `_VW` are the health check, and the routes in
+`sourcefile_views.py` that send an uploaded file. The backend has no pages: use `getPageUrl` for a link to one.
 
 ## Best Practices
 

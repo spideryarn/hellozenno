@@ -7,7 +7,7 @@ This document outlines user experience guidelines for the HelloZenno application
 ### Keyboard Shortcuts
 
 - **ESC**: Cancel/close the modal
-- **ENTER**: Submit form (for single input forms like YouTube URL)
+- **ENTER**: Submit form (for single input forms)
 - **CTRL+ENTER**: Submit form (for multi-input forms like Create From Text)
 
 For complete keyboard shortcut reference across all components, see [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md).

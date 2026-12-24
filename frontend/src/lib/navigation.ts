@@ -20,7 +20,11 @@ export type PageType =
   | 'phrases'
   | 'sentences'
   | 'sources'
-  | 'search';
+  | 'search'
+  | 'wordform'
+  | 'lemma'
+  | 'phrase'
+  | 'sentence';
 
 /**
  * Helper function for generating client-side navigation URLs
@@ -63,6 +67,20 @@ export function getPageUrl(
       url = `/language/${params.target_language_code}/sources`;
       break;
     
+    // One word, phrase or sentence. A word can contain any character.
+    case 'wordform':
+      url = `/language/${params.target_language_code}/wordform/${encodeURIComponent(params.wordform ?? '')}`;
+      break;
+    case 'lemma':
+      url = `/language/${params.target_language_code}/lemma/${encodeURIComponent(params.lemma ?? '')}`;
+      break;
+    case 'phrase':
+      url = `/language/${params.target_language_code}/phrase/${params.slug}`;
+      break;
+    case 'sentence':
+      url = `/language/${params.target_language_code}/sentence/${params.slug}`;
+      break;
+
     // Source directory/file pages
     case 'sourcedir':
       url = `/language/${params.target_language_code}/source/${params.sourcedir_slug}`;

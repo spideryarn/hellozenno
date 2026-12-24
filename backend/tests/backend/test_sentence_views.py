@@ -8,9 +8,9 @@ from tests.fixtures_for_tests import TEST_TARGET_LANGUAGE_CODE, create_test_sent
 import utils.audio_utils as audio_utils  # Import the module directly for mocking
 import json
 from tests.backend.utils_for_testing import build_url_with_query
-from views.sentence_views import sentences_list_vw, get_sentence_vw
 from views.sentence_api import (
     get_sentence_audio_api,
+    get_sentence_by_slug_api,
     get_random_sentence_api,
     delete_sentence_api,
     rename_sentence_api,
@@ -127,34 +127,22 @@ def test_get_random_sentence(client, test_sentence):
     assert b"No matching sentences found" in response.data
 
 
-def test_get_sentences_list(client, test_sentence):
-    """Test listing all sentences."""
-    url = build_url_with_query(
-        client,
-        sentences_list_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-    )
-    response = client.get(url)
-    assert response.status_code == 200
-    assert test_sentence.sentence.encode() in response.data
-
-
 def test_get_sentence_by_slug(client, test_sentence):
     """Test getting a specific sentence by slug."""
     url = build_url_with_query(
         client,
-        get_sentence_vw,
+        get_sentence_by_slug_api,
         target_language_code=TEST_TARGET_LANGUAGE_CODE,
         slug=test_sentence.slug,
     )
     response = client.get(url)
     assert response.status_code == 200
-    assert test_sentence.sentence.encode() in response.data
+    assert response.get_json()["sentence"]["sentence"] == test_sentence.sentence
 
     # Test non-existent sentence
     url = build_url_with_query(
         client,
-        get_sentence_vw,
+        get_sentence_by_slug_api,
         target_language_code=TEST_TARGET_LANGUAGE_CODE,
         slug="nonexistent-slug",
     )
@@ -164,7 +152,7 @@ def test_get_sentence_by_slug(client, test_sentence):
     # Test wrong language code
     url = build_url_with_query(
         client,
-        get_sentence_vw,
+        get_sentence_by_slug_api,
         target_language_code="fr",
         slug=test_sentence.slug,
     )
@@ -186,7 +174,7 @@ def test_delete_sentence(client, test_sentence):
     # Verify it's gone
     url = build_url_with_query(
         client,
-        get_sentence_vw,
+        get_sentence_by_slug_api,
         target_language_code=TEST_TARGET_LANGUAGE_CODE,
         slug=test_sentence.slug,
     )
@@ -260,18 +248,6 @@ def test_rename_sentence(client, test_sentence):
         json={"new_text": new_text},
     )
     assert response.status_code == 404
-
-
-def test_sentence_word_links(client, test_sentence):
-    """Test that word links are correctly generated in sentence view."""
-    url = build_url_with_query(
-        client,
-        get_sentence_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        slug=test_sentence.slug,
-    )
-    response = client.get(url)
-    assert response.status_code == 200
 
     # In the test environment, we just check that the response is successful
     # The actual front-end rendering and JS initialization is not relevant in this testing context

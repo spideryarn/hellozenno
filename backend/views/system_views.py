@@ -4,8 +4,6 @@ import json
 from flask import (
     Blueprint,
     jsonify,
-    request,
-    render_template,
 )
 
 from utils.db_connection import get_db
@@ -79,10 +77,3 @@ def get_db_metrics(db):
             "connected": False,
             "error": safe_error_message(e, "database connection test"),
         }
-
-
-# Route test page for URL registry
-@system_views_bp.route("/route-test")
-def route_test_vw():
-    """Test page for URL registry and route resolution."""
-    return render_template("route_test.jinja")

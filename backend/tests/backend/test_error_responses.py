@@ -8,7 +8,6 @@ from db_models import SentenceAudio
 
 from tests.fixtures_for_tests import TEST_TARGET_LANGUAGE_CODE, create_test_sentence
 from utils.error_utils import GENERIC_ERROR_MESSAGE, register_server_error_handler
-from views.search_api import search_api_bp
 
 DETAIL = "relation secret_table at db.internal does not exist"
 
@@ -21,7 +20,6 @@ def _fail(*args, **kwargs):
 def client(client):
     # Development mode, because that is where detail is most likely to be let through
     client.application.config["IS_PRODUCTION"] = False
-    client.application.register_blueprint(search_api_bp)
     return client
 
 

@@ -1,41 +1,20 @@
 import pytest
-from datetime import datetime
-from config import MAX_IMAGE_SIZE_UPLOAD_ALLOWED
 from io import BytesIO
+from urllib.parse import quote
 from db_models import (
     Lemma,
-    Phrase,
     Sourcedir,
     Sourcefile,
-    SourcefilePhrase,
     SourcefileWordform,
     Wordform,
 )
 from tests.fixtures_for_tests import (
-    SAMPLE_PHRASE_DATA,
     TEST_TARGET_LANGUAGE_CODE,
-    TEST_LANGUAGE_NAME,
-    TEST_SOURCE_DIR,
-    TEST_SOURCE_FILE,
     TEST_IMAGE_PATH_PNG,
 )
 from tests.backend.utils_for_testing import build_url_with_query
-from utils.sourcedir_utils import _get_navigation_info
-import utils.sourcefile_utils
 from utils.vocab_llm_utils import extract_tokens
-from views import sourcefile_views
 from views.sourcedir_api import upload_sourcedir_new_sourcefile_api
-from views.sourcefile_views import (
-    inspect_sourcefile_text_vw,
-    inspect_sourcefile_vw,
-    view_sourcefile_vw,
-    download_sourcefile_vw,
-    play_sourcefile_audio_vw,
-    sourcefile_sentences_vw,
-    next_sourcefile_vw,
-    prev_sourcefile_vw,
-    inspect_sourcefile_phrases_vw,
-)
 from views.sourcefile_api import (
     process_individual_words_api,
     delete_sourcefile_api,
@@ -44,258 +23,47 @@ from views.sourcefile_api import (
     create_sourcefile_from_text_api,
 )
 
-# NOTE: This test file is in the process of being updated to use `build_url_with_query`
-# instead of hardcoded URL strings. However, there are significant issues with URL routing in the
-# test Flask app compared to the production app:
-#
-# 1. There are inconsistencies between blueprint prefixes and route decorations that make
-#    it challenging to use build_url_with_query consistently.
-# 2. Some routes work in production but fail in tests due to different routing configurations.
-# 3. API routes often have issues with `build_url_with_query` due to prefixing inconsistencies.
-# 4. View functions defined with routes like '/api/...' within a blueprint already registered
-#    at '/api/...' cause conflicts in URL generation.
-#
-# For now, we've implemented a mixed approach:
-# 1. Use build_url_with_query for standard view routes where it works reliably (such as delete_sourcefile_vw,
-#    generate_sourcefile_audio_vw, process_individual_words_vw, etc.)
-# 2. Use direct URL strings for:
-#    - API routes (e.g., upload endpoints, YouTube-related endpoints)
-#    - Complicated view routes (e.g., sourcefile inspect/phrases endpoints)
-#    - Routes with known issues in the test environment
-#
-# Working URLs with build_url_with_query:
-# - view_sourcefile_vw, download_sourcefile_vw, play_sourcefile_audio_vw
-# - delete_sourcefile_vw, rename_sourcefile_vw, etc.
-#
-# Routes requiring direct URL strings:
-# - inspect_sourcefile_vw: f"/{lang_code}/{sourcedir_slug}/{sourcefile_slug}"
-# - inspect_sourcefile_phrases_vw: f"/{lang_code}/{sourcedir_slug}/{sourcefile_slug}/phrases"
-# - add_sourcefile_from_youtube_vw: f"/{lang_code}/{sourcedir_slug}/add_from_youtube"
-# - upload_sourcedir_new_sourcefile_api: f"/api/lang/sourcedir/{lang_code}/{sourcedir_slug}/upload"
-#
-# This approach maintains test functionality while providing a path forward toward
-# using build_url_with_query in the future once URL routing is standardized.
-#
-# TODO: Once URL standardization is complete, update all tests to use build_url_with_query.
+def test_uploaded_files_are_sent_whole_or_in_part(client, monkeypatch, tmp_path):
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    folder = Sourcedir.create(path="Φωτογραφίες", target_language_code="el")
 
+    def file(filename, sourcefile_type, **content):
+        slug = Sourcefile.create(
+            sourcedir=folder,
+            filename=filename,
+            sourcefile_type=sourcefile_type,
+            text_target="",
+            text_english="",
+            metadata={},
+            **content,
+        ).slug
+        return f"/language/el/source/{folder.slug}/{slug}"
 
-def test_inspect_sourcefile(client, test_data, monkeypatch):
-    """Test inspecting a source file."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
+    image = file("γάτα.PNG", "image", image_data=b"a picture")
+    audio = file("song.mp3", "audio", audio_data=b"some sound")
+    text = file("story.txt", "text", audio_data=b"read aloud")
 
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
+    shown = client.get(f"{image}/view")
+    assert (shown.data, shown.mimetype) == (b"a picture", "image/png")
+    assert client.get(f"{audio}/view").data == b"some sound"
+    spoken = client.get(f"{text}/audio")
+    assert (spoken.data, spoken.mimetype) == (b"read aloud", "audio/mpeg")
 
-    # Verify we can get the sourcefile from the database
-    sourcefile_obj = Sourcefile.get_by_id(sourcefile.id)
-    assert sourcefile_obj is not None
-    assert sourcefile_obj.slug == sourcefile.slug
+    download = client.get(f"{image}/download")
+    assert download.data == b"a picture"
+    disposition = download.headers["Content-Disposition"]
+    assert disposition.startswith("attachment")
+    assert quote("γάτα.PNG") in disposition
 
-    # Test the direct database access portions of the view function instead of the HTTP layer
-    # This avoids all the template rendering issues
-    from views import sourcefile_views
+    # What a browser asks for when the listener skips ahead
+    part = client.get(f"{audio}/view", headers={"Range": "bytes=5-"})
+    assert (part.status_code, part.data) == (206, b"sound")
 
-    # Mock the render_template function to avoid actual template rendering
-    def mock_render_template(*args, **kwargs):
-        return "Mocked template"
+    for missing in (f"{text}/view", f"{image}/audio", f"{folder.slug}/no/download"):
+        assert client.get(missing).status_code == 404
+    assert client.get(f"/language/fr{image[12:]}/view").status_code == 404
 
-    monkeypatch.setattr(sourcefile_views, "render_template", mock_render_template)
-
-    # Get the sourcefile entry directly using the helper
-    sourcefile_entry = utils.sourcefile_utils._get_sourcefile_entry(
-        TEST_TARGET_LANGUAGE_CODE, sourcedir.slug, sourcefile.slug
-    )
-    assert sourcefile_entry is not None
-    assert sourcefile_entry.id == sourcefile.id
-
-    # Test nonexistent sourcefile
-    from peewee import DoesNotExist
-    import pytest
-
-    with pytest.raises(DoesNotExist):
-        utils.sourcefile_utils._get_sourcefile_entry(
-            TEST_TARGET_LANGUAGE_CODE, sourcedir.slug, "nonexistent-file"
-        )
-
-
-def test_view_sourcefile(client, test_data):
-    """Test viewing a source file."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Verify we can get the sourcefile from the database
-    sourcefile_obj = Sourcefile.get_by_id(sourcefile.id)
-    assert sourcefile_obj is not None
-    # The image_data should contain our test content
-    # Convert memoryview to bytes for comparison
-    assert bytes(sourcefile_obj.image_data) == b"test content"
-
-    # Test the HTTP endpoint using build_url_with_query
-    from tests.backend.utils_for_testing import build_url_with_query
-    from views.sourcefile_views import view_sourcefile_vw
-
-    url = build_url_with_query(
-        client,
-        view_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 200
-    assert response.data == b"test content"
-
-    # Test nonexistent sourcefile
-    url = build_url_with_query(
-        client,
-        view_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug="nonexistent-file",
-    )
-
-    response = client.get(url)
-    assert response.status_code == 404
-
-
-def test_download_sourcefile(client, test_data):
-    """Test downloading a source file."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Test the HTTP endpoint using build_url_with_query
-    from tests.backend.utils_for_testing import build_url_with_query
-    from views.sourcefile_views import download_sourcefile_vw
-
-    url = build_url_with_query(
-        client,
-        download_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 200
-    assert response.data == b"test content"
-
-    # Test nonexistent sourcefile
-    url = build_url_with_query(
-        client,
-        download_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug="nonexistent-txt",
-    )
-
-    response = client.get(url)
-    assert response.status_code == 404
-
-
-def test_play_sourcefile_audio(client, test_data):
-    """Test playing audio for a source file."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Test the HTTP endpoint using build_url_with_query
-    from tests.backend.utils_for_testing import build_url_with_query
-    from views.sourcefile_views import play_sourcefile_audio_vw
-
-    url = build_url_with_query(
-        client,
-        play_sourcefile_audio_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 200
-    assert response.data == b"test audio content"
-
-    # Test nonexistent sourcefile
-    url = build_url_with_query(
-        client,
-        play_sourcefile_audio_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug="nonexistent-txt",
-    )
-
-    response = client.get(url)
-    assert response.status_code == 404
-
-
-def test_sourcefile_sentences(client, test_data, monkeypatch):
-    """Test that sentences are correctly displayed in sourcefile view."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Test the direct database access portions of the view function instead of the HTTP layer
-    from views import sourcefile_views
-    from utils.word_utils import get_sourcefile_lemmas
-
-    # Mock the render_template function to avoid actual template rendering
-    def mock_render_template(*args, **kwargs):
-        return "Mocked template"
-
-    monkeypatch.setattr(sourcefile_views, "render_template", mock_render_template)
-
-    # Mock get_all_sentences to return a test sentence
-    def mock_get_all_sentences(lang_code):
-        return [{"id": 1, "text": "test", "lemma_words": ["test"]}]
-
-    monkeypatch.setattr(sourcefile_views, "get_all_sentences", mock_get_all_sentences)
-
-    # Verify we can get the sourcefile entry
-    sourcefile_entry = Sourcefile.get(
-        Sourcefile.sourcedir == sourcedir, Sourcefile.slug == sourcefile.slug
-    )
-    assert sourcefile_entry is not None
-
-    # Test getting lemmas for the sourcefile
-    lemmas = get_sourcefile_lemmas(
-        TEST_TARGET_LANGUAGE_CODE, sourcedir.slug, sourcefile.slug
-    )
-    assert isinstance(lemmas, list)  # Just verify it returns a list
-
-    # Test nonexistent sourcefile
-    from peewee import DoesNotExist
-    import pytest
-
-    with pytest.raises(DoesNotExist):
-        Sourcefile.get(
-            Sourcefile.sourcedir == sourcedir, Sourcefile.slug == "nonexistent-txt"
-        )
+    assert list(tmp_path.iterdir()) == []  # no copies left on the server
 
 
 def test_delete_sourcefile(client):
@@ -385,177 +153,6 @@ def test_extract_tokens():
     text = "Hello Καλημέρα World"
     tokens = extract_tokens(text)
     assert tokens == {"καλημερα"}  # Should only extract Greek words
-
-
-def test_auto_linking_wordforms(client, fixture_for_testing_db):
-    """Test automatic linking of known wordforms in sourcefile text."""
-    # Create test data
-    with fixture_for_testing_db.bind_ctx(
-        [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
-    ):
-        # Create sourcedir and sourcefile
-        sourcedir = Sourcedir.create(
-            path="test_dir",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        )
-        sourcefile = Sourcefile.create(
-            sourcedir=sourcedir,
-            filename="test.txt",
-            text_target="Καλημέρα σας! Πώς είστε;",  # "Good morning! How are you?"
-            text_english="Good morning! How are you?",
-            metadata={"words": []},  # Empty words list as default metadata
-            sourcefile_type="text",
-        )
-
-        # Create some wordforms in the database (but not linked to sourcefile)
-        lemma1 = Lemma.create(
-            lemma="καλημέρα",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="expression",
-            translations=["good morning"],
-        )
-        wordform1 = Wordform.create(
-            wordform="καλημέρα",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma1,
-            part_of_speech="expression",
-            translations=["good morning"],
-            is_lemma=True,
-        )
-
-        lemma2 = Lemma.create(
-            lemma="είμαι",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="verb",
-            translations=["to be"],
-        )
-        wordform2 = Wordform.create(
-            wordform="είστε",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma2,
-            part_of_speech="verb",
-            translations=["you are"],
-            is_lemma=False,
-        )
-
-        # Need to use direct URL with correct blueprint prefix
-        # The sourcefile_views_bp has url_prefix="/lang" which needs to be included
-        url = build_url_with_query(
-            client,
-            inspect_sourcefile_vw,
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            sourcedir_slug=sourcedir.slug,
-            sourcefile_slug=sourcefile.slug,
-        )
-
-        response = client.get(url, follow_redirects=True)
-        assert response.status_code == 200
-        assert b"test.txt" in response.data
-        assert b"Good morning! How are you?" in response.data
-
-
-def test_auto_linking_case_insensitive(client, fixture_for_testing_db):
-    """Test that auto-linking works regardless of case."""
-    with fixture_for_testing_db.bind_ctx(
-        [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
-    ):
-        # Create test data
-        sourcedir = Sourcedir.create(
-            path="test_dir",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        )
-        sourcefile = Sourcefile.create(
-            sourcedir=sourcedir,
-            filename="test.txt",
-            text_target="ΚΑΛΗΜΕΡΑ καλημέρα ΚαΛηΜέΡα",
-            text_english="Good morning good morning good morning",
-            metadata={"words": []},  # Empty words list as default metadata
-            sourcefile_type="text",
-        )
-
-        # Create wordform in database (lowercase)
-        lemma = Lemma.create(
-            lemma="καλημέρα",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="expression",
-            translations=["good morning"],
-        )
-        wordform = Wordform.create(
-            wordform="καλημέρα",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma,
-            part_of_speech="expression",
-            translations=["good morning"],
-            is_lemma=True,
-        )
-
-        url = build_url_with_query(
-            client,
-            inspect_sourcefile_vw,
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            sourcedir_slug=sourcedir.slug,
-            sourcefile_slug=sourcefile.slug,
-        )
-
-        response = client.get(url, follow_redirects=True)
-        assert response.status_code == 200
-        assert b"test.txt" in response.data
-        assert b"Good morning good morning good morning" in response.data
-
-
-def test_auto_linking_preserves_existing(client, fixture_for_testing_db):
-    """Test that auto-linking preserves existing SourcefileWordform entries."""
-    with fixture_for_testing_db.bind_ctx(
-        [Sourcedir, Sourcefile, Wordform, Lemma, SourcefileWordform]
-    ):
-        # Create test data
-        sourcedir = Sourcedir.create(
-            path="test_dir",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        )
-        sourcefile = Sourcefile.create(
-            sourcedir=sourcedir,
-            filename="test.txt",
-            text_target="Καλημέρα σας!",
-            text_english="Good morning!",
-            metadata={"words": []},  # Empty words list as default metadata
-            sourcefile_type="text",
-        )
-
-        # Create wordform and existing link with custom centrality
-        lemma = Lemma.create(
-            lemma="καλημέρα",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            part_of_speech="expression",
-            translations=["good morning"],
-        )
-        wordform = Wordform.create(
-            wordform="καλημέρα",
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            lemma_entry=lemma,
-            part_of_speech="expression",
-            translations=["good morning"],
-            is_lemma=True,
-        )
-        SourcefileWordform.create(
-            sourcefile=sourcefile,
-            wordform=wordform,
-            centrality=0.8,  # Custom centrality
-            ordering=1,
-        )
-
-        url = build_url_with_query(
-            client,
-            inspect_sourcefile_text_vw,
-            target_language_code=TEST_TARGET_LANGUAGE_CODE,
-            sourcedir_slug=sourcedir.slug,
-            sourcefile_slug=sourcefile.slug,
-        )
-
-        response = client.get(url, follow_redirects=True)
-        assert response.status_code == 200
-        assert b"test.txt" in response.data
-        assert b"Good morning!" in response.data
 
 
 def test_rename_sourcefile(client):
@@ -675,205 +272,6 @@ def test_rename_sourcefile(client):
         json={"new_name": "existing.txt"},
     )
     assert response.status_code == 409
-
-
-def test_sourcefile_navigation(client, fixture_for_testing_db):
-    """Test sourcefile navigation (prev/next) functionality."""
-    # Create test data
-    # Create sourcedir
-    sourcedir = Sourcedir.create(
-        path="test_dir",
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Create multiple sourcefiles in alphabetical order
-    files = ["a.jpg", "b.jpg", "c.jpg"]
-    sourcefiles = []
-    for filename in files:
-        sf = Sourcefile.create(
-            sourcedir=sourcedir,
-            filename=filename,
-            text_target="test",
-            text_english="test",
-            image_data=b"test content",
-            metadata={},  # Empty metadata dictionary
-            sourcefile_type="image",
-        )
-        sourcefiles.append(sf)
-
-    # Test navigation info helper
-    nav_info = _get_navigation_info(sourcedir, sourcefiles[1].slug)  # b.jpg
-    assert nav_info["is_first"] == False
-    assert nav_info["is_last"] == False
-    assert nav_info["total_files"] == 3
-    assert nav_info["current_position"] == 2
-
-    # Test first file
-    nav_info = _get_navigation_info(sourcedir, sourcefiles[0].slug)  # a.jpg
-    assert nav_info["is_first"] == True
-    assert nav_info["is_last"] == False
-    assert nav_info["current_position"] == 1
-
-    # Test last file
-    nav_info = _get_navigation_info(sourcedir, sourcefiles[2].slug)  # c.jpg
-    assert nav_info["is_first"] == False
-    assert nav_info["is_last"] == True
-    assert nav_info["current_position"] == 3
-
-    # Test navigation endpoints
-    # Middle file -> next
-    # We'll continue using build_url_with_query for view functions
-    url = build_url_with_query(
-        client,
-        next_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefiles[1].slug,
-    )
-    response = client.get(url)
-    assert response.status_code == 302
-    assert sourcefiles[2].slug in response.headers["Location"]
-
-    # Middle file -> prev
-    url = build_url_with_query(
-        client,
-        prev_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefiles[1].slug,
-    )
-    response = client.get(url)
-    assert response.status_code == 302
-    assert sourcefiles[0].slug in response.headers["Location"]
-
-    # First file -> prev (should stay on same page)
-    url = build_url_with_query(
-        client,
-        prev_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefiles[0].slug,
-    )
-    response = client.get(url)
-    assert response.status_code == 302
-    assert sourcefiles[0].slug in response.headers["Location"]
-
-    # Last file -> next (should stay on same page)
-    url = build_url_with_query(
-        client,
-        next_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefiles[2].slug,
-    )
-    response = client.get(url)
-    assert response.status_code == 302
-    assert sourcefiles[2].slug in response.headers["Location"]
-
-    # Test non-existent file (should redirect to directory)
-    url = build_url_with_query(
-        client,
-        next_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug="nonexistent-txt",
-    )
-    response = client.get(url)
-    assert response.status_code == 302
-    assert sourcedir.slug in response.headers["Location"]
-    assert "nonexistent-txt" not in response.headers["Location"]
-
-
-def test_sourcefile_phrases(client, test_data):
-    """Test that phrases are correctly displayed in sourcefile view."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Use direct URL with blueprint prefix included
-    # The sourcefile_views_bp has url_prefix="/lang"
-    url = build_url_with_query(
-        client,
-        inspect_sourcefile_phrases_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 200
-    assert b"test.txt" in response.data
-
-
-def test_sourcefile_phrase_metadata(client, test_data):
-    """Test that phrase metadata is correctly displayed in sourcefile view."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Use direct URL with blueprint prefix included
-    # The sourcefile_views_bp has url_prefix="/lang"
-    url = build_url_with_query(
-        client,
-        inspect_sourcefile_phrases_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 200
-    assert b"test.txt" in response.data
-
-
-def test_sourcefile_phrase_ordering(client, test_data):
-    """Test that phrases are correctly ordered in sourcefile view."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Create another phrase with different ordering
-    second_phrase = Phrase.create(
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        canonical_form="second test phrase",
-        raw_forms=["second test phrase"],
-        translations=["second test translation"],
-        part_of_speech="verbal phrase",
-    )
-
-    SourcefilePhrase.create(
-        sourcefile=test_data["sourcefile"],
-        phrase=second_phrase,
-        centrality=0.5,
-        ordering=2,
-    )
-
-    url = build_url_with_query(
-        client,
-        inspect_sourcefile_phrases_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 200
-    assert b"test.txt" in response.data
 
 
 def test_sourcefile_slug_generation(client, fixture_for_testing_db):
@@ -1199,15 +597,6 @@ def test_process_individual_words(client, fixture_for_testing_db):
 
         response = client.post(url)
         assert response.status_code == 204
-
-
-@pytest.fixture(autouse=True)
-def mock_dependencies(monkeypatch):
-    """Mock all necessary dependencies."""
-    monkeypatch.setattr(
-        "views.sourcefile_views.get_language_name", lambda x: TEST_LANGUAGE_NAME
-    )
-    monkeypatch.setattr("views.sourcefile_views.get_all_sentences", lambda x: [])
     # Remove reference to generate_practice_sentences which appears to be missing
     # This might be a function that was removed or moved elsewhere
 
@@ -1224,21 +613,7 @@ def test_upload_png_file(client, fixture_for_testing_db):
         with open(TEST_IMAGE_PATH_PNG, "rb") as f:
             png_content = f.read()
     except FileNotFoundError:
-        # Fall back to any small image from backend/static for test environments
-        import os
-        fallback_paths = [
-            "backend/static/img/favicon.ico",
-            "backend/static/build/favicon-32x32.png",
-        ]
-        png_content = None
-        for p in fallback_paths:
-            if os.path.exists(p):
-                with open(p, "rb") as f:
-                    png_content = f.read()
-                break
-        if png_content is None:
-            # As a last resort, create a tiny PNG header bytes
-            png_content = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        png_content = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
     # Get URL for upload endpoint
     upload_url = build_url_with_query(
