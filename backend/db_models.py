@@ -718,6 +718,39 @@ class Sentence(BaseModel):
         return super().save(*args, **kwargs)
 
     @classmethod
+    def release_from(cls, source: "Sourcefile | Sourcedir"):
+        """Keep the sentences of a file or folder that is about to be deleted.
+
+        They then belong to no text, and those have to differ in both text and address. So one
+        that is already there takes over the recordings and links of the same sentence, and a
+        different sentence with the same address gets a new address.
+        """
+        field = getattr(cls, source._meta.table_name)
+        unattached = cls.sourcefile.is_null() & cls.sourcedir.is_null()
+        for sentence in cls.select().where(field == source):
+            others = cls.select().where(
+                unattached, cls.target_language_code == sentence.target_language_code
+            )
+            same = others.where(cls.sentence == sentence.sentence).first()
+            if same:
+                SentenceAudio.update(sentence=same).where(
+                    SentenceAudio.sentence == sentence
+                ).execute()
+                for link, linked in (
+                    (SentenceLemma, SentenceLemma.lemma),
+                    (LemmaExampleSentence, LemmaExampleSentence.lemma),
+                    (PhraseExampleSentence, PhraseExampleSentence.phrase),
+                ):
+                    already = link.select(linked).where(link.sentence == same)
+                    link.update(sentence=same).where(
+                        link.sentence == sentence, linked.not_in(already)
+                    ).execute()
+                sentence.delete_instance()
+            elif others.where(cls.slug == sentence.slug).exists():
+                sentence.slug = f"{sentence.slug[:240]}-{sentence.id}"
+                sentence.save(only=["slug", "updated_at"])
+
+    @classmethod
     def get_by_slug(cls, target_language_code: str, slug: str) -> "Sentence":
         """The sentence that a page's address shows.
 

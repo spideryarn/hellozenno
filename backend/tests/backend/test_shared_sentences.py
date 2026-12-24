@@ -6,9 +6,9 @@ import shutil
 import pytest
 from peewee import IntegrityError, InternalError
 
-from db_models import Sentence, SentenceAudio, Sourcefile
+from db_models import LemmaExampleSentence, Sentence, SentenceAudio, Sourcefile
 from tests.backend.test_migrations import MIGRATIONS_DIR, fresh_db  # noqa: F401
-from tests.fixtures_for_tests import create_test_sourcefile
+from tests.fixtures_for_tests import create_test_lemma, create_test_sourcefile
 from utils import sitemap_generator
 from utils.migration_router import ReplaySafeRouter
 from utils.sentence_utils import generate_sentence
@@ -82,15 +82,51 @@ def test_finding_a_sentence_uses_an_index(fixture_for_testing_db):
         "translation, slug, provenance) SELECT now(), now(), 'el', 's ' || n, 'x', "
         "'s-' || n, 'manual' FROM generate_series(1, 5000) n"
     )
+    file_id = create_test_sourcefile(db).id
+    db.execute_sql(
+        "INSERT INTO sentence (created_at, updated_at, target_language_code, sentence, "
+        "translation, slug, provenance, sourcefile_id) SELECT now(), now(), 'el', 'f ' || n, "
+        "'x', 'f-' || n, 'learn', %s FROM generate_series(1, 5000) n",
+        (file_id,),
+    )
     db.execute_sql("ANALYZE sentence")
     where = "target_language_code = 'el' AND"
     for condition in (
         f"{where} slug = 's-7'",
         f"{where} sentence = 's 7' AND sourcefile_id IS NULL AND sourcedir_id IS NULL",
-        f"{where} sentence = 's 7' AND sourcefile_id = 1 AND sourcedir_id IS NULL",
+        f"{where} sentence = 's 7' AND sourcefile_id = {file_id} AND sourcedir_id IS NULL",
     ):
         plan = db.execute_sql(f"EXPLAIN (FORMAT JSON) SELECT * FROM sentence WHERE {condition}")
         assert "Seq Scan" not in json.dumps(plan.fetchone()[0]), condition
+
+
+@pytest.mark.parametrize("first_deleted", [0, 1])
+def test_deleting_the_files_keeps_their_sentences(
+    client, files, fixture_for_testing_db, as_admin, first_deleted
+):
+    lemmas = [
+        create_test_lemma(fixture_for_testing_db, lemma=name) for name in ("ένα", "δύο")
+    ]
+    for number, (file, lemma) in enumerate(zip(files, lemmas)):
+        shared, _ = generate_sentence(
+            "el", "Γεια σου", "Hi", ["κοινό", lemma.lemma], sourcefile_id=file.id
+        )
+        LemmaExampleSentence.create(lemma=lemma, sentence=shared)
+        SentenceAudio.create(sentence=shared, audio_data=b"x", metadata={"n": number})
+        generate_sentence("el", ["Πώς;", "Πως!"][number], "x", sourcefile_id=file.id)
+
+    for file in (files[first_deleted], files[1 - first_deleted]):
+        url = f"/api/lang/sourcefile/el/{file.sourcedir.slug}/{file.slug}"
+        assert client.delete(url).status_code == 204
+
+    kept = Sentence.get(sentence="Γεια σου")
+    assert sorted(kept.lemma_words) == sorted(["δύο", "κοινό", "ένα"])
+    assert {link.lemma for link in kept.lemma_examples} == set(lemmas)
+    assert sorted(audio.metadata["n"] for audio in kept.audio_variants) == [0, 1]
+    others = Sentence.select().where(Sentence.id != kept.id)
+    assert {other.sentence for other in others} == {"Πώς;", "Πως!"}
+    assert len({other.slug for other in others}) == 2
+    assert not Sentence.select().where(Sentence.sourcefile.is_null(False)).exists()
 
 
 @pytest.fixture
@@ -112,12 +148,12 @@ def indexes(db):
     return dict(found.fetchall())
 
 
-def add(db, text):
+def add(db, text, sourcefile_id):
     db.execute_sql(
         "INSERT INTO sentence (created_at, updated_at, target_language_code, sentence, "
         "translation, slug, provenance, sourcefile_id) "
-        "VALUES (now(), now(), 'el', %s, 'x', 'same', 'learn', NULL)",
-        (text,),
+        "VALUES (now(), now(), 'el', %s, 'x', 'same', 'learn', %s)",
+        (text, sourcefile_id),
     )
 
 
@@ -138,7 +174,9 @@ def test_the_migration_also_drops_the_imported_copy_and_can_be_undone(before):
 
 def test_the_migration_stops_if_sentences_would_still_have_to_be_unique(before):
     db, router = before
-    db.execute_sql("CREATE UNIQUE INDEX surprise ON sentence (slug, target_language_code)")
+    db.execute_sql(
+        "CREATE UNIQUE INDEX surprise ON sentence (slug) WHERE sourcefile_id IS NOT NULL"
+    )
     old = indexes(db)
     with pytest.raises(InternalError, match="surprise"):
         router.run(MIGRATION)
@@ -149,10 +187,9 @@ def test_the_migration_stops_if_sentences_would_still_have_to_be_unique(before):
 def test_it_cannot_be_undone_once_sentences_are_shared(before):
     db, router = before
     router.run(MIGRATION)
-    db.execute_sql("SET session_replication_role = replica")  # no files needed
-    db.execute_sql("DROP INDEX sentence_slug_lang_manual")
-    add(db, "one")
-    add(db, "two")
+    db.execute_sql("SET session_replication_role = replica")  # the files needn't exist
+    add(db, "one", 1)
+    add(db, "two", 2)
     old = indexes(db)
     with pytest.raises(IntegrityError, match="sentence_slug_language_code_idx"):
         router.rollback()

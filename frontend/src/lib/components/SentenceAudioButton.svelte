@@ -44,12 +44,12 @@
     errorMessage = null;
     isGeneratingAudio = false;
   }
-  $: target_language_code, sentenceSlug, reset();
+  $: target_language_code, sentenceSlug, sentenceId, reset();
   onDestroy(reset);
 
   async function ensureSentenceInfo(): Promise<{ id: string; has_audio: boolean } | null> {
-    // Use provided id/hasAudio if available
-    if ((sentenceId !== undefined && sentenceId !== null) && (hasAudio !== undefined && hasAudio !== null)) {
+    // Several sentences can share a slug, so use the id if we have it
+    if (sentenceId !== undefined && sentenceId !== null) {
       return { id: String(sentenceId), has_audio: Boolean(hasAudio) };
     }
 

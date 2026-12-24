@@ -552,9 +552,15 @@ def delete_sourcefile_api(
         )
 
         try:
-            # Delete the sourcefile - related records will be deleted automatically
-            # due to ON DELETE CASCADE constraints
-            sourcefile_entry.delete_instance()
+            with Sourcefile._meta.database.atomic():  # type: ignore
+                # Locked, so that nobody can add a sentence to it in between
+                Sourcefile.select(Sourcefile.id).where(
+                    Sourcefile.id == sourcefile_entry.id  # type: ignore
+                ).for_update().get()
+                Sentence.release_from(sourcefile_entry)
+                # Its other related records are deleted automatically,
+                # due to ON DELETE CASCADE constraints
+                sourcefile_entry.delete_instance()
             current_app.logger.info(
                 f"Successfully deleted sourcefile: {sourcefile_entry.filename}"
             )
