@@ -431,12 +431,12 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(JSON.stringify(answer.nodes[1])).toContain('"/admin"');
 	});
 
-	it('has no link that fetches a page for signed-in readers before it is clicked', async () => {
+	it('has no link that fetches a page before it is clicked', async () => {
 		answers['GET /api/admin/whoami'] = { status: 200, body: { is_admin: true } };
 		const cookie = cookieHeader(makeSession(3600, 'admin'));
 		for (const path of ['/about', '/admin', '/admin/users']) {
 			const { document } = new JSDOM(await (await get(path, { cookie })).text()).window;
-			const links = [...document.querySelectorAll('a[href^="/admin"], a[href="/auth/profile"]')];
+			const links = [...document.querySelectorAll('a[href]')];
 			expect(links.length).toBeGreaterThan(0);
 			for (const link of links) {
 				// SvelteKit goes by the nearest element that has the attribute
