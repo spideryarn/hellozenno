@@ -93,6 +93,14 @@ source /path/to/venv/bin/activate
 pip install -r backend/requirements.txt
 ```
 
+`deploy.sh` first runs `check_ready.sh`, which stops before anything changes if the virtualenv's
+versions are wrong, or if `.env.prod`, `.env.local` or either `.vercel/project.json` is missing. All
+of those are gitignored, so copy them into a new worktree. Without `project.json`, the Vercel CLI
+would offer to create a new project.
+
+For a worked example, with rollback, see
+[the December 2026 runbook](../../docs/plans/261224a_release_runbook.md).
+
 #### Full Deployment
 ```bash
 ./scripts/prod/deploy.sh  # Deploy both backend and frontend to production
@@ -105,7 +113,20 @@ pip install -r backend/requirements.txt
 ./scripts/prod/deploy_frontend.sh  # Deploy only the frontend
 ```
 
-Each deployment script includes health checks to verify successful deployment.
+Each deployment script includes health checks to verify successful deployment. Then check the live
+site properly, in about a minute, reading only: `python3 scripts/prod/check_live_site.py`
+
+#### Backup
+```bash
+./scripts/prod/backup_db.sh             # to backup/, or $BACKUP_DIR
+./scripts/prod/check_backup.sh <file>   # restores it into a throwaway local Postgres, and compares row counts
+```
+
+`backup_db.sh` uses Supabase's port 5432 rather than the app's 6543. Port 6543 shares each connection
+between users, so `pg_dump`'s settings could be lost, or left behind for the live app.
+
+The deploy scripts pass every `.env.prod` value to `vercel` on the command line, where other programs
+on the same machine can see them while it runs.
 
 Note that neither Vercel project is connected to a git repository, so there is no
 auto-deploy on push - nothing reaches production until someone runs these scripts.

@@ -88,7 +88,8 @@ if [ -f "$ENV_FILE" ]; then
     # Add VERCEL=1
     ENV_ARGS="$ENV_ARGS -e VERCEL=1"
 else
-    echo_warning "Missing .env.prod at $ENV_FILE; proceeding without env injection"
+    echo_error "Missing .env.prod at $ENV_FILE"
+    exit 1
 fi
 
 # Deploy to Vercel - set the root option to the current directory
@@ -142,20 +143,7 @@ else
     # Extract the deployment URL from the output for logging
     DEPLOYMENT_URL=$(echo "$DEPLOY_OUTPUT" | grep -o 'https://[^ ]*\.vercel\.app' | head -1)
     
-    # Use production URL for health check
-    HEALTH_CHECK_URL="https://api.hellozenno.com"
-    
-    # Run health checks
-    echo "Waiting 10s to allow Vercel to deploy..."
-    sleep 10
-
-    echo "Running API health checks on $HEALTH_CHECK_URL..."
-    if curl -s "$HEALTH_CHECK_URL/sys/health-check" | grep -q "healthy"; then
-        echo_success "API health check passed!"
-    else
-        echo_error "API health check failed!"
-        exit 1
-    fi
+    "$PROJECT_ROOT/scripts/prod/check_health.sh"
 
     echo_success "API production deployment completed!"
 fi 

@@ -1,0 +1,134 @@
+# Release runbook: December 2026
+
+**Must be live before 31 December 2026**, when ElevenLabs switches off every voice the live site uses.
+
+See also: `backend/docs/DEVOPS.md` (how deploys work), `backend/docs/MIGRATIONS.md`, `docs/reference/AUDIO.md`.
+
+## What this releases
+
+Production runs commit `f6705b8`, deployed on 31 August 2026. The live frontend's build time and CSS file names match that commit. The API carries no version, but `deploy.sh` ships both together.
+
+So this is everything on `main` since then:
+- PR #14: new voices, word audio that saves, and migration 049
+- PRs #1-#3, #5, #6, #8-#13, #16 and #17: security updates, login, search and admin fixes, Claude Sonnet 5.6, `gpt-transcribe`. Anything merged later ships too, so test it with the rest first
+- The deploy checks used below
+
+**Not included:** #4 (SvelteKit 3) and #7 (drops columns that still hold data; its migration is also numbered 049, so it needs renumbering).
+
+## Before
+
+1. Merge #14, then the PR with this runbook.
+2. Make a clean checkout. The usual one may hold unfinished work, and its virtualenv is too old.
+
+   ```bash
+   cd ~/dev/hellozenno && git fetch origin
+   git worktree add --detach ~/dev/hellozenno-release origin/main
+   cp .env.prod .env.local ~/dev/hellozenno-release/
+   for p in backend frontend; do
+     mkdir -p ~/dev/hellozenno-release/$p/.vercel
+     cp $p/.vercel/project.json ~/dev/hellozenno-release/$p/.vercel/
+   done
+   cd ~/dev/hellozenno-release
+   python3.12 -m venv .venv && source .venv/bin/activate
+   python -m pip install -r backend/requirements.txt
+   ./scripts/prod/check_ready.sh
+   ```
+
+3. Check the voices work on the account production uses. This spends about 100 characters of ElevenLabs credit.
+
+   ```bash
+   python scripts/prod/check_voices.py
+   ```
+
+   Every voice must work.
+4. Back up the database, then test the backup by restoring it into a throwaway local Postgres:
+
+   ```bash
+   BACKUP_DIR=~/dev/hellozenno/backup ./scripts/prod/backup_db.sh
+   ./scripts/prod/check_backup.sh ~/dev/hellozenno/backup/<the file it names>
+   ```
+
+   It must end "Every row of every table was restored". The file holds readers' data: keep it out of git and shared folders.
+5. See which migrations will run. This only reads. It must list 049 and nothing else:
+
+   ```bash
+   (cd backend && USE_LOCAL_TO_PROD=1 python -m utils.migrate migrate --dry-run)
+   ```
+
+6. Write down the deployments that serve the site now, for a rollback:
+
+   ```bash
+   (cd backend && vercel inspect https://api.hellozenno.com)
+   (cd frontend && vercel inspect https://www.hellozenno.com)
+   ```
+
+## Deploy
+
+```bash
+cd ~/dev/hellozenno-release && source .venv/bin/activate && ./scripts/prod/deploy.sh
+```
+
+It checks everything it needs, runs migration 049, writes the sitemaps, deploys the API and checks its health, then deploys the frontend. It stops at the first failure. Don't run anything else against production meanwhile.
+
+**What readers may notice:** very little. Vercel switches to each new version once it is built. For the few minutes between the API and the frontend, the old pages use the new API, which they can. A tab left open from before may reload in full at the next click.
+
+| If it stops at | What has changed | What to do |
+| --- | --- | --- |
+| "Not ready to deploy" | Nothing | Fix what it lists, run it again |
+| The migration | Nothing: it is all or nothing. It gives up after 10 seconds if the table is busy, and refuses if a voice name would be lost | If the table was busy, run it again |
+| The sitemaps, or the API deploy | The migration only. The live API works without the column, and can save word audio again | Fix, run it again |
+| The API health check | The API is new, the frontend is old | Roll back the API, or fix and run it again |
+| The frontend deploy | The API is new, the frontend is old. They work together | `./scripts/prod/deploy_frontend.sh` |
+| The frontend health check | Both are new | Look at the site. If it is broken, roll back the frontend |
+
+If the connection drops and it isn't clear what went live, run the two `vercel inspect` commands again before retrying. On Vercel's free plan you can only roll back to the deployment just before the live one, so don't deploy twice over a problem: roll back first.
+
+If Vercel refuses because of the commit's author, that is because GitHub makes the merge commits. Ask Greg to check that their Vercel account is linked to their GitHub one.
+
+## After
+
+1. Run the quick checks. They read only, and cost nothing:
+
+   ```bash
+   python3 scripts/prod/check_live_site.py
+   ```
+
+2. Then these, in a browser, logged in:
+
+   - [ ] Still logged in from before the deploy, or can log in, and return to the page you were on
+   - [ ] "My Language" is in the profile menu
+   - [ ] Open a text, and hover over a word
+   - [ ] Press the speaker on a word that has no audio: it plays. Reload and press again: it plays at once
+   - [ ] Import a web page: the paragraphs look right
+   - [ ] Import `http://127.0.0.1/`: refused, "not on the public internet"
+   - [ ] Upload a short Greek MP3: its text appears
+   - [ ] `/admin` opens for an admin
+   - [ ] Still logged in after more than an hour
+   - [ ] Log out: the page shows you as logged out, and stays so after a reload
+
+3. Look at both projects' logs in Vercel for new errors, now and the next day.
+4. Remove the clean checkout, which holds production's secrets: `git worktree remove --force ~/dev/hellozenno-release`. Wait until you are sure you won't roll back.
+
+## Rollback
+
+Each part can be rolled back alone. Any mix works, because the old API and the new one both work without the dropped column.
+
+**Frontend or API:** use the deployment you wrote down.
+
+```bash
+(cd frontend && vercel rollback <old frontend deployment>)
+(cd backend && vercel rollback <old API deployment>)
+```
+
+It takes seconds, and needs no build. **Afterwards, Vercel stops putting new deployments live.** So after the next deploy, run `vercel promote <new deployment>` in that folder, which turns this back on.
+
+After 31 December, the old API can play saved recordings but not make new ones. If only the voices are at fault, change `ELEVENLABS_VOICE_POOL` and deploy again instead.
+
+**Migration 049:** don't. While the column exists, no word audio can be saved. `migrate.py rollback` only forgets that 049 ran, so the next deploy runs it again, harmlessly. If something does turn out to need the column, this adds it back without causing the old fault:
+
+```sql
+ALTER TABLE lemmaaudio ADD COLUMN voice_name varchar(255);
+UPDATE lemmaaudio SET voice_name = metadata->>'voice_name';
+```
+
+**The backup** is the last resort: restoring it loses everything readers have done since. Nothing in this release should need it. Ask Greg first.
