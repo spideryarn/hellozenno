@@ -2,6 +2,7 @@
  * Audio sequence playback utilities.
  * Shared by LemmaAudioButton, SentenceAudioButton, and other audio playback components.
  */
+import { ApiError } from '$lib/api';
 
 /**
  * Fisher-Yates shuffle - returns a new shuffled array without modifying the original.
@@ -13,6 +14,24 @@ export function shuffle<T>(arr: T[]): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** What to tell the reader when making a recording failed. */
+export function generationErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return 'Login required to generate audio.';
+    // Written for the reader by the API, e.g. that the speech service is out of credit
+    if (typeof error.body.message === 'string') return error.body.message;
+  }
+  return 'Failed to generate audio.';
+}
+
+/**
+ * Whether the browser refused to play because the click was too long ago, as it can be when the
+ * recording had to be made first. Another click works, if playing starts straight away.
+ */
+export function needsAnotherClick(error: Error | null): boolean {
+  return error?.name === 'NotAllowedError';
 }
 
 export interface PlaybackCallbacks {
@@ -39,35 +58,25 @@ export function playAudioSequence(
   urls: string[],
   callbacks?: PlaybackCallbacks
 ): PlaybackHandle {
-  let cancelled = false;
-  let currentAudio: HTMLAudioElement | null = null;
-  const audioElements: HTMLAudioElement[] = [];
-
   if (!urls.length) {
     callbacks?.onComplete?.();
     return { cancel: () => {} };
   }
 
-  // Pre-create audio elements for preloading
-  urls.forEach((url) => {
-    const audio = new Audio(url);
-    audio.preload = 'auto';
-    audioElements.push(audio);
-  });
+  // One element for them all: Safari gives permission to play sound to each element separately, so
+  // it can refuse a second one that starts without a press of its own.
+  const audio = new Audio();
+  let cancelled = false;
+  let index = 0;
 
   callbacks?.onStart?.(urls.length);
 
-  let index = 0;
-
   const cleanup = () => {
-    audioElements.forEach((audio) => {
-      audio.onended = null;
-      audio.onerror = null;
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-    });
-    currentAudio = null;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
   };
 
   const playNext = () => {
@@ -75,14 +84,13 @@ export function playAudioSequence(
       return;
     }
 
-    if (index >= audioElements.length) {
+    if (index >= urls.length) {
       callbacks?.onProgress?.(urls.length, urls.length);
       cleanup();
       callbacks?.onComplete?.();
       return;
     }
 
-    currentAudio = audioElements[index];
     const currentIndex = index;
     index += 1;
     callbacks?.onProgress?.(index, urls.length);
@@ -98,9 +106,10 @@ export function playAudioSequence(
       playNext();
     };
 
-    currentAudio.onended = () => settle();
-    currentAudio.onerror = () => settle(new Error('Audio playback failed'));
-    currentAudio.play().catch((err) => settle(err));
+    audio.onended = () => settle();
+    audio.onerror = () => settle(new Error('Audio playback failed'));
+    audio.src = urls[currentIndex];
+    audio.play().catch((err) => settle(err));
   };
 
   playNext();
@@ -108,9 +117,6 @@ export function playAudioSequence(
   return {
     cancel: () => {
       cancelled = true;
-      if (currentAudio) {
-        currentAudio.pause();
-      }
       cleanup();
       callbacks?.onCancel?.();
     },

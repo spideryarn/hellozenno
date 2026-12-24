@@ -80,13 +80,14 @@ quick check that the current model and voices still work.
 
 ## What past upgrades taught us
 
-- **Nothing here notices a retired model.** Sonnet 4 was retired in June 2026, and everything that
-  used Claude was broken in production for about ten weeks. The tests fake Claude, the health check
-  doesn't call it, and the warning email was missed.
+- **Between deploys, nothing here notices a retired model.** Sonnet 4 was retired in June 2026, and
+  everything that used Claude was broken in production for about ten weeks. The tests fake Claude, the
+  health check doesn't call it, and the warning email was missed. `deploy.sh` now runs
+  `scripts/prod/check_paid_services.py`, which calls all three providers and stops the deploy if one fails.
 - **Newer models take prompts more literally.** Told to `Use "\n\n" to separate paragraphs`, Sonnet 5.6
   typed a backslash and an n. Read the text, not just whether the JSON parses.
-- **Voices retire too.** Every voice we used was an ElevenLabs default voice, and the whole
-  set ends on one day.
+- **Voices retire too.** Every voice we used was an ElevenLabs default voice, and that whole
+  set ends on one day, 31 December 2026. The ones we use now have no end date.
 - **Test with the SDK version production installs.** anthropic 1.x removed `temperature`, so passing it
   failed in production while an older local version worked. That is why `requirements.txt` limits the
   versions.

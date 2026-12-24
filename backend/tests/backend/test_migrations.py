@@ -1,7 +1,6 @@
 """A fresh database can be built from the migrations, and matches the models.
 
-The rest of the suite creates its tables from the Peewee models, so nothing else notices when
-the migrations stop working, for example because a new peewee-migrate dropped a method they call.
+The rest of the suite also runs on tables built from the migrations: see conftest.py.
 
 Also, replaying old migrations must not change data: see ReplaySafeRouter.
 """
@@ -13,7 +12,7 @@ from urllib.parse import urlparse
 
 import psycopg2
 import pytest
-from peewee import CharField, DatabaseProxy, Model
+from peewee import CharField, DatabaseProxy, InternalError, Model
 from peewee_migrate import Migrator
 from psycopg2 import sql
 
@@ -23,10 +22,9 @@ from utils.env_config import DATABASE_URL
 from utils.migration_router import ReplaySafeRouter, ReplayTouchedDatabaseError
 
 # Columns the models no longer have, but which the migrations leave behind. 038, 045 and 047
-# were meant to drop three of them, and silently did not: see backend/docs/MIGRATIONS.md,
+# were meant to drop three columns, and silently did not: see backend/docs/MIGRATIONS.md,
 # "Removing Fields". A new migration that drops one should also remove it from here.
 KNOWN_LEFTOVER_COLUMNS = {
-    "lemmaaudio.voice_name",
     "phrase.difficulty_level",
     "sentence.audio_data",
     "sentence.lemma_words",
@@ -92,6 +90,15 @@ def test_migrations_build_a_fresh_database_that_matches_the_models(fresh_db):
     }
     assert in_models - in_database == set()
     assert in_database - in_models == KNOWN_LEFTOVER_COLUMNS
+
+    # The app never sets these, so if one is required then nothing can be saved in its table
+    required = {
+        f"{table}.{column.name}"
+        for table in {model._meta.table_name for model in get_models()}
+        for column in fresh_db.get_columns(table)
+        if not column.null and column.default is None
+    }
+    assert required & KNOWN_LEFTOVER_COLUMNS == set()
 
 
 EMPTY_MIGRATION = """
@@ -391,3 +398,58 @@ def test_new_migration_can_use_a_model_from_a_replayed_one(
     assert populated_db.execute_sql("SELECT ignored_dt FROM userlemma").fetchall() == [
         (None,)
     ]
+
+
+DROP_VOICE_NAME = "049_drop_lemma_audio_voice_name"
+
+
+@pytest.fixture
+def db_with_voice_name(fresh_db):
+    """Migrated as far as 048, as production is, with a recording of a lemma."""
+    router = ReplaySafeRouter(fresh_db, migrate_dir=str(MIGRATIONS_DIR))
+    router.run("048_add_sentence_source_fks")
+    fresh_db.execute_sql(
+        "INSERT INTO lemma (id, created_at, updated_at, lemma, target_language_code, "
+        "part_of_speech, translations, is_complete) "
+        "VALUES (1, now(), now(), 'a', 'el', 'noun', '[]', true)"
+    )
+    fresh_db.execute_sql(
+        "INSERT INTO lemmaaudio (created_at, updated_at, lemma_id, provider, voice_name, "
+        "audio_data, metadata) VALUES (now(), now(), 1, 'elevenlabs', 'Old', 'x', "
+        """'{"voice_name": "Old"}')"""
+    )
+    assert "voice_name" in lemma_audio_columns(fresh_db)
+    return fresh_db
+
+
+def lemma_audio_columns(database) -> set[str]:
+    return {column.name for column in database.get_columns("lemmaaudio")}
+
+
+@pytest.mark.parametrize("already_gone", [False, True])
+def test_voice_name_is_dropped_whether_or_not_it_is_there(
+    db_with_voice_name, already_gone
+):
+    if already_gone:
+        db_with_voice_name.execute_sql("ALTER TABLE lemmaaudio DROP COLUMN voice_name")
+
+    _migrate(db_with_voice_name, MIGRATIONS_DIR)
+
+    assert "voice_name" not in lemma_audio_columns(db_with_voice_name)
+    assert db_with_voice_name.execute_sql(
+        "SELECT metadata->>'voice_name' FROM lemmaaudio"
+    ).fetchall() == [("Old",)]
+    # It leaves the other leftover columns alone
+    assert "audio_data" in {c.name for c in db_with_voice_name.get_columns("sentence")}
+
+
+@pytest.mark.parametrize("metadata", ["{}", '{"voice_name": "Other"}'])
+def test_voice_name_is_kept_if_the_metadata_lacks_it(db_with_voice_name, metadata):
+    db_with_voice_name.execute_sql("UPDATE lemmaaudio SET metadata = %s", (metadata,))
+    router = ReplaySafeRouter(db_with_voice_name, migrate_dir=str(MIGRATIONS_DIR))
+
+    with pytest.raises(InternalError, match="differs from metadata"):
+        router.run(DROP_VOICE_NAME)
+
+    assert "voice_name" in lemma_audio_columns(db_with_voice_name)
+    assert DROP_VOICE_NAME not in router.done

@@ -49,6 +49,7 @@
     language_level?: string;
     audio_data_url: string | null;  // null when audio not yet loaded
     audio_status?: 'pending' | 'loading' | 'ready' | 'error';
+    audio_error?: string;  // Why the API couldn't make it, in words for the reader
     sentence_id?: number;  // Needed for ensure-audio calls
   }> = [];
 
@@ -336,7 +337,7 @@
         const errData = await response.json().catch(() => ({}));
         console.warn('Audio prefetch failed:', response.status, errData);
         audioRequestState.set(originalSentenceId, 'error');
-        updateCardIfValid({ audio_status: 'error' });
+        updateCardIfValid({ audio_status: 'error', audio_error: errData?.message });
         return;
       }
 
@@ -698,6 +699,7 @@
     // Reset state to 'pending' to allow the reactive prefetch to pick it up
     audioRequestState.set(card.sentence_id, 'pending');
     cards[currentIndex].audio_status = 'pending';
+    cards[currentIndex].audio_error = undefined;
     cards = [...cards];  // Trigger reactive update
   }
   
@@ -1364,7 +1366,7 @@
                 <AudioPlayer bind:this={audioPlayer} src={currentAudioSrc} downloadUrl={currentAudioSrc} autoplay={true} showControls={true} showSpeedControls={true} showDownload={false} />
               {:else}
                 <Alert type="warning">
-                  No audio available for this card.
+                  {cards[currentIndex]?.audio_error || 'No audio available for this card.'}
                   {#if cards[currentIndex]?.audio_status === 'error'}
                     <button class="btn btn-sm btn-outline-warning ms-2" on:click={retryCurrentCardAudio}>
                       Retry

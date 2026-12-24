@@ -237,7 +237,7 @@ describe('server loading', { timeout: 60_000 }, () => {
 		id: 1,
 		slug: 'hostile',
 		target_language_code: 'el',
-		text: 'plain',
+		sentence: 'plain & <b>simple</b>',
 		translation: '</script><script>window.pwned=1</script>',
 		has_audio: false
 	};
@@ -275,7 +275,13 @@ describe('server loading', { timeout: 60_000 }, () => {
 			body: { sentence, enhanced_sentence_text: '', metadata: {} }
 		};
 		const session = makeSession(3600, 'reader');
-		await get('/language/el/sentence/hostile', { cookie: cookieHeader(session) });
+		const response = await get('/language/el/sentence/hostile', { cookie: cookieHeader(session) });
+		// Without word links there is only the sentence itself
+		const { document } = new JSDOM(await response.text()).window;
+		expect(document.querySelector('.hz-foreign-text p')?.innerHTML).toBe(
+			'plain &amp; &lt;b&gt;simple&lt;/b&gt;'
+		);
+		expect(document.title).toContain('plain & <b>simple</b>');
 		expect(requests).toContainEqual({
 			method: 'GET',
 			path: '/api/lang/sentence/el/hostile',

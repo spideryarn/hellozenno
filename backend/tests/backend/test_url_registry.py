@@ -1,8 +1,7 @@
 """Tests for the URL registry functionality."""
 
-import os
 import re
-import pytest
+from pathlib import Path
 
 from utils.url_registry import endpoint_for, generate_route_registry
 from tests.backend.utils_for_testing import build_url_with_query
@@ -67,12 +66,9 @@ def test_typescript_routes_match_flask_routes(client):
     # Get the app from the client fixture
     app = client.application
 
-    # Path to the TypeScript routes file
-    ts_file_path = "frontend/src/lib/generated/routes.ts"
-
-    # Skip the test if the file doesn't exist (e.g., in CI environments)
-    if not os.path.exists(ts_file_path):
-        pytest.skip(f"TypeScript routes file not found at {ts_file_path}")
+    # Not relative to the current directory, so that this can't be skipped by accident
+    repo_root = Path(__file__).resolve().parents[3]
+    ts_file_path = repo_root / "frontend/src/lib/generated/routes.ts"
 
     # Read the TypeScript routes file
     with open(ts_file_path, "r") as f:

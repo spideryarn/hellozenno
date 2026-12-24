@@ -86,7 +86,13 @@
   {/if}
   
   {#if metadata.url}
-    <p class="metadata-item">Source: <a href={metadata.url} target="_blank" rel="noopener noreferrer" class="metadata-link">{getHostname(metadata.url)}</a></p>
+    <p class="metadata-item">Source:
+      {#if /^https?:\/\//i.test(metadata.url)}
+        <a href={metadata.url} target="_blank" rel="noopener noreferrer" class="metadata-link">{getHostname(metadata.url)}</a>
+      {:else}
+        <span class="metadata-value">{metadata.url}</span>
+      {/if}
+    </p>
   {/if}
   
   {#if metadata.created_by_id}

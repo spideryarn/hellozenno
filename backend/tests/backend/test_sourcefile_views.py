@@ -37,7 +37,6 @@ from views.sourcefile_views import (
     next_sourcefile_vw,
     prev_sourcefile_vw,
     inspect_sourcefile_phrases_vw,
-    process_sourcefile_vw,
 )
 from views.sourcefile_api import (
     process_individual_words_api,
@@ -61,7 +60,7 @@ from views.sourcefile_api import (
 #
 # For now, we've implemented a mixed approach:
 # 1. Use build_url_with_query for standard view routes where it works reliably (such as delete_sourcefile_vw,
-#    process_sourcefile_vw, generate_sourcefile_audio_vw, process_individual_words_vw, etc.)
+#    generate_sourcefile_audio_vw, process_individual_words_vw, etc.)
 # 2. Use direct URL strings for:
 #    - API routes (e.g., upload endpoints, YouTube-related endpoints)
 #    - Complicated view routes (e.g., sourcefile inspect/phrases endpoints)
@@ -69,7 +68,7 @@ from views.sourcefile_api import (
 #
 # Working URLs with build_url_with_query:
 # - view_sourcefile_vw, download_sourcefile_vw, play_sourcefile_audio_vw
-# - delete_sourcefile_vw, process_sourcefile_vw, rename_sourcefile_vw, etc.
+# - delete_sourcefile_vw, rename_sourcefile_vw, etc.
 #
 # Routes requiring direct URL strings:
 # - inspect_sourcefile_vw: f"/{lang_code}/{sourcedir_slug}/{sourcefile_slug}"
@@ -929,77 +928,6 @@ def test_sourcefile_slug_generation(client, fixture_for_testing_db):
     assert sourcefile3.slug == "test-file-jpg"  # Same slug is ok in different sourcedir
 
 
-def test_process_sourcefile(client, monkeypatch, fixture_for_testing_db):
-    """Test processing a sourcefile."""
-    from db_models import SourcefileWordform
-
-    # Mock process_sourcefile at the import site (views.sourcefile_views)
-    # The mock must perform the same side effects that the test asserts
-    def mock_process_sourcefile(sourcefile_entry, **kwargs):
-        # Update the sourcefile as the real function would
-        sourcefile_entry.text_target = "test text"
-        sourcefile_entry.text_english = "test translation"
-        sourcefile_entry.save()
-
-        # Create wordform and link it
-        wordform, _ = Wordform.get_or_create(
-            wordform="test",
-            target_language_code=sourcefile_entry.sourcedir.target_language_code,
-            defaults={"translations": ["test"]},
-        )
-        SourcefileWordform.create(
-            sourcefile=sourcefile_entry,
-            wordform=wordform,
-            ordering=1,
-            centrality=0.5,
-        )
-
-    monkeypatch.setattr(
-        "views.sourcefile_views.process_sourcefile",
-        mock_process_sourcefile,
-    )
-
-    # Create test data
-    sourcedir = Sourcedir.create(
-        path="test_dir",
-        target_language_code="el",
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
-    )
-    sourcefile = Sourcefile.create(
-        sourcedir=sourcedir,
-        filename="test.txt",
-        text_target="original text",
-        text_english="",
-        metadata={},
-        sourcefile_type="text",
-    )
-
-    # Process the sourcefile using build_url_with_query
-    url = build_url_with_query(
-        client,
-        process_sourcefile_vw,
-        target_language_code="el",
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(url)
-    assert response.status_code == 302  # Redirect after success
-
-    # Verify the sourcefile was updated
-    sourcefile = Sourcefile.get_by_id(sourcefile.id)
-    assert sourcefile.text_target == "test text"
-    assert sourcefile.text_english == "test translation"
-
-    # Verify wordforms were created
-    assert sourcefile.wordform_entries.count() == 1
-    wordform_entry = sourcefile.wordform_entries.first()
-    assert wordform_entry.wordform.wordform == "test"
-    assert wordform_entry.ordering == 1
-    assert wordform_entry.centrality == 0.5
-
-
 def test_create_sourcefile_from_text(client, fixture_for_testing_db):
     """Test creating a sourcefile from text."""
     # Create test sourcedir
@@ -1220,22 +1148,8 @@ def test_add_sourcefile_from_youtube(client, monkeypatch, fixture_for_testing_db
     assert b"Test error" in response.data
 
 
-def test_generate_sourcefile_audio(client, monkeypatch, fixture_for_testing_db):
+def test_generate_sourcefile_audio(client, fixture_for_testing_db, elevenlabs):
     """Test generating audio for a sourcefile using ElevenLabs."""
-
-    # Mock outloud_elevenlabs to avoid actual API calls
-    def mock_outloud_elevenlabs(*args, **kwargs):
-        # Simulate API error for very long text
-        # We need to check the raw text before the add_delays function is applied
-        if len(kwargs["text"]) > 1000 or len(args[0]) > 1000:
-            raise Exception("Text too long for ElevenLabs API")
-        # Just create a simple MP3 file
-        with open(kwargs["mp3_filen"], "wb") as f:
-            f.write(b"test audio data")
-
-    monkeypatch.setattr(
-        "gjdutils.outloud_text_to_speech.outloud_elevenlabs", mock_outloud_elevenlabs
-    )
 
     # Create test sourcedir and sourcefile
     sourcedir = Sourcedir.create(
@@ -1305,28 +1219,13 @@ def test_generate_sourcefile_audio(client, monkeypatch, fixture_for_testing_db):
     assert response.status_code == 400
     assert b"No text content available for audio generation" in response.data
 
-    # Test handling of ElevenLabs API error
-    long_sourcefile = Sourcefile.create(
-        sourcedir=sourcedir,
-        filename="long.txt",
-        text_target="x" * 1500,  # Text that's too long
-        text_english="test",
-        metadata={},
-        sourcefile_type="text",
-    )
-
-    url_long = build_url_with_query(
-        client,
-        generate_sourcefile_audio_api,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=long_sourcefile.slug,
-    )
-
-    response = client.post(url_long)
-    # The mock might or might not trigger the error depending on how add_delays affects text length
-    # The important thing is that audio is generated without errors
-    assert response.status_code in [204, 500]
+    # ElevenLabs refuses: say why, and keep the recording there was
+    before = bytes(Sourcefile.get_by_id(sourcefile.id).audio_data)
+    elevenlabs.credit = 0
+    response = client.post(url)
+    assert response.status_code == 502
+    assert "isn't available" in response.get_json()["message"]
+    assert bytes(Sourcefile.get_by_id(sourcefile.id).audio_data) == before
 
 
 def test_delete_sourcefile_with_wordforms(client):
@@ -1476,28 +1375,11 @@ def test_upload_audio_file(client, monkeypatch, fixture_for_testing_db):
     monkeypatch.setattr("utils.audio_utils.transcribe_audio", mock_transcribe_audio)
 
 
-def test_process_png_file(client, monkeypatch, fixture_for_testing_db):
-    """Test processing a PNG file."""
+def test_upload_png_file(client, fixture_for_testing_db):
+    """Test uploading a PNG file."""
     # Create test sourcedir
     sourcedir = Sourcedir.create(
         path="test_dir_png", target_language_code=TEST_TARGET_LANGUAGE_CODE
-    )
-
-    # Mock process_sourcefile at the import site (views.sourcefile_views)
-    # The mock must perform the same side effects that the test asserts
-    from db_models import SourcefileWordform
-
-    def mock_process_sourcefile(sourcefile_entry, **kwargs):
-        # Update the sourcefile as the real function would
-        sourcefile_entry.text_target = "Sample extracted text from PNG"
-        sourcefile_entry.text_english = "Sample English translation"
-        sourcefile_entry.metadata = {"image_processing": {"success": True}}
-        sourcefile_entry.save()
-
-    # Apply the mock to the correct module path
-    monkeypatch.setattr(
-        "views.sourcefile_views.process_sourcefile",
-        mock_process_sourcefile,
     )
 
     # Read the PNG fixture (fallback to JPG if PNG missing in CI)
@@ -1548,21 +1430,3 @@ def test_process_png_file(client, monkeypatch, fixture_for_testing_db):
     )
     assert sourcefile.sourcefile_type == "image"
     assert bytes(sourcefile.image_data) == png_content
-
-    # Use build_url_with_query for the process_sourcefile_vw view function
-    process_url = build_url_with_query(
-        client,
-        process_sourcefile_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-        sourcedir_slug=sourcedir.slug,
-        sourcefile_slug=sourcefile.slug,
-    )
-
-    response = client.get(process_url)
-    assert response.status_code == 302  # Redirect after success
-
-    # Verify the sourcefile was processed
-    sourcefile = Sourcefile.get_by_id(sourcefile.id)
-    assert sourcefile.text_target == "Sample extracted text from PNG"
-    assert sourcefile.text_english == "Sample English translation"
-    assert "image_processing" in sourcefile.metadata

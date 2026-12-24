@@ -4,7 +4,7 @@
    * Stage‑1 scope: static rows with Bootstrap table markup, proper hyperlinks.
    * More functionality (pagination, sort, filter) will be layered in future stages.
    */
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, type Component } from 'svelte';
   import DataGridNavButtons from './DataGridNavButtons.svelte';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
 
@@ -21,8 +21,15 @@
     width?: number | string;
     /** Extra CSS classes for <td>/<th> */
     class?: string;
-    /** If true, accessor result is treated as raw HTML */
-    isHtml?: boolean;
+    /** CSS class for a <span> around the text, for styling that should not cover the whole cell */
+    textClass?: string;
+    /**
+     * Component to show in place of the text, for anything that needs markup.
+     * There is deliberately no option for an HTML string: cells hold stored text.
+     */
+    component?: Component<any>;
+    /** Props for `component` */
+    componentProps?: (row: T) => Record<string, unknown>;
     /** Disable sorting for this column (defaults to true) */
     sortable?: boolean;
     /** Disable filtering for this column (defaults to true) */
@@ -208,6 +215,19 @@
   const showFilters = false; // Temporarily disable filter inputs
 </script>
 
+{#snippet cell(col: ColumnDef, row: any)}
+  {#if col.component}
+    <svelte:component this={col.component} {...col.componentProps?.(row)} />
+  {:else}
+    {@const text = col.accessor ? col.accessor(row) : row[col.id]}
+    {#if col.textClass && text}
+      <span class={col.textClass}>{text}</span>
+    {:else}
+      {text}
+    {/if}
+  {/if}
+{/snippet}
+
 <!-- Top navigation (optional - shows when showTopNav prop is true) -->
 {#if showTopNav}
   <div class="top-nav-container mb-3">
@@ -324,15 +344,7 @@
                 <td class={col.class}>
                   <!-- Apply the anchor to each cell -->
                   <a href={getRowUrl(row)} class="grid-row-link">
-                    {#if col.accessor}
-                      {#if col.isHtml}
-                        {@html col.accessor(row) }
-                      {:else}
-                        {col.accessor(row)}
-                      {/if}
-                    {:else}
-                      {row[col.id]}
-                    {/if}
+                    {@render cell(col, row)}
                   </a>
                 </td>
               {/each}
@@ -342,15 +354,7 @@
             <tr title={getRowTooltip ? getRowTooltip(row) : undefined}>
               {#each columns as col}
                 <td class={col.class}>
-                  {#if col.accessor}
-                    {#if col.isHtml}
-                      {@html col.accessor(row) }
-                    {:else}
-                      {col.accessor(row)}
-                    {/if}
-                  {:else}
-                    {row[col.id]}
-                  {/if}
+                  {@render cell(col, row)}
                 </td>
               {/each}
             </tr>
