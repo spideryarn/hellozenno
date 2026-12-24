@@ -56,6 +56,8 @@ Both helpers:
 
 Sentences add SSML pauses (`should_add_delays=True`); lemmas keep delays off and pass a stable ElevenLabs setting (`{"stability": 0.92}`).
 
+ElevenLabs gives no error for a language that a model doesn't support: it garbles it. So the languages in `ELEVENLABS_OTHER_LANGUAGES` use `ELEVENLABS_MODEL_FOR_OTHER_LANGUAGES`, without the pauses, as that model doesn't understand them. When adding a language to the app, run the live check below.
+
 ---
 
 ## API surface
@@ -107,7 +109,7 @@ The speaker buttons and the Learn page show the reader why ElevenLabs refused, a
 
 ### Checking against the real ElevenLabs
 
-The test suite fakes ElevenLabs' server but uses its real SDK and tables built from the migrations. So it notices an SDK or database change, but not ElevenLabs retiring a voice or model. This does, for about 100 characters of credit:
+The test suite fakes ElevenLabs' server but uses its real SDK and tables built from the migrations. So it notices an SDK or database change, but not ElevenLabs retiring a voice or model, or a language that a model doesn't support. This does, for about 100 characters of credit:
 
 ```bash
 ELEVENLABS_LIVE_API_KEY=... pytest backend/tests/backend/test_elevenlabs_live.py
