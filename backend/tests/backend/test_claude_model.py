@@ -26,6 +26,12 @@ def _api_error(cls, status: int, error_type: str, message: str):
     return cls(message, response=response, body=body)
 
 
+def _not_found_with_body(body):
+    error = _api_error(anthropic.NotFoundError, 404, "", "")
+    error.body = body
+    return error
+
+
 def retired(model: str):
     # The wording the live API used on 2026-12-24.
     return _api_error(
@@ -95,7 +101,7 @@ def test_retired_model_is_replaced_by_newest_sonnet_and_remembered():
     out, extra = _generate(client)
     assert out == "hello"
     assert extra["model"] == "claude-sonnet-98-10"
-    assert vocab_llm_utils.current_claude_model() == "claude-sonnet-98-10"
+    assert vocab_llm_utils._replacement_model == "claude-sonnet-98-10"
 
     _generate(client)
     assert client.called == [
@@ -142,7 +148,7 @@ def test_only_one_retry_and_a_failed_replacement_is_not_remembered():
     with pytest.raises(anthropic.NotFoundError, match="claude-sonnet-99"):
         _generate(client)
     assert client.called == [CLAUDE_MODEL_NAME, "claude-sonnet-99"]
-    assert vocab_llm_utils.current_claude_model() == CLAUDE_MODEL_NAME
+    assert vocab_llm_utils._replacement_model is None
 
 
 @pytest.mark.parametrize(
@@ -155,6 +161,13 @@ def test_only_one_retry_and_a_failed_replacement_is_not_remembered():
             "Message Batch `msgbatch_x` not found.",
         ),
         _api_error(anthropic.NotFoundError, 404, "not_found_error", "Not found"),
+        _api_error(
+            anthropic.NotFoundError, 404, "other_error", f"model: {CLAUDE_MODEL_NAME}"
+        ),
+        # Not from the API itself, such as a proxy's 404
+        _not_found_with_body({"error": "Not Found"}),
+        _not_found_with_body("<html>Not Found</html>"),
+        _not_found_with_body(None),
         retired(CLAUDE_MODEL_NAME + "-other"),
         _api_error(
             anthropic.BadRequestError,

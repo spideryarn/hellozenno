@@ -13,6 +13,7 @@ Exits non-zero if the page cannot be read or understood: that is never "all clea
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import urllib.request
@@ -53,9 +54,12 @@ def _parse_table(page: str) -> dict[str, tuple[str, str]]:
             break
         if len(row) != len(COLUMNS) or row[1] not in STATES:
             raise PageError(f"unexpected row in the model table: {row}")
-        if row[0].startswith("claude-sonnet-") and sonnet_version(row[0]) is None:
-            raise PageError(f"cannot read the version in {row[0]!r}")
-        models[row[0]] = (row[1], row[3])
+        model = row[0]
+        if not re.fullmatch(r"claude-[a-z0-9-]+", model) or model in models:
+            raise PageError(f"unexpected or repeated model ID: {model!r}")
+        if model.startswith("claude-sonnet-") and sonnet_version(model) is None:
+            raise PageError(f"cannot read the version in {model!r}")
+        models[model] = (row[1], row[3])
     return models
 
 

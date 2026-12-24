@@ -61,6 +61,9 @@ def test_versions_are_compared_as_numbers():
         PAGE.replace(NEWEST_ROW, "| claude-sonnet-5-6 | Resting |"),
         PAGE.replace(NEWEST_ROW, "| claude-sonnet-5-6 |"),
         PAGE.replace("| claude-sonnet-5-5 |", "| claude-sonnet-five |"),
+        PAGE.replace("| claude-sonnet-5-5 |", "| [claude-sonnet-5-5](/x) |"),
+        PAGE.replace("| claude-sonnet-5-5 |", "| Claude Sonnet 5.5 |"),
+        PAGE.replace("| claude-sonnet-5-5 |", "| claude-sonnet-5-6 |"),  # twice
     ],
 )
 def test_broken_page_is_an_error_not_all_clear(page):
@@ -81,6 +84,7 @@ class FakeGh:
 
     def __call__(self, method, path, fields=None):
         if method == "GET":
+            assert "state=open" in path and "creator=github-actions[bot]" in path
             return json.loads(json.dumps(self.open_issues))
         self.writes.append((method, path, fields))
         return {}

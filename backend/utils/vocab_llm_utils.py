@@ -62,7 +62,7 @@ def generate_gpt_from_template(*args, **kwargs):
     if "model" in kwargs:
         return _generate_gpt_from_template(*args, **kwargs)
 
-    model = current_claude_model()
+    model = _replacement_model or CLAUDE_MODEL_NAME
     try:
         return _generate_gpt_from_template(*args, **kwargs, model=model)
     except NotFoundError as e:
@@ -83,16 +83,13 @@ def generate_gpt_from_template(*args, **kwargs):
     return result
 
 
-def current_claude_model() -> str:
-    """The model in use: the configured one, unless it turned out to be retired."""
-    return _replacement_model or CLAUDE_MODEL_NAME
-
-
 def _is_model_missing(error: NotFoundError, model: str) -> bool:
     # The API says "model: <id>", sometimes followed by " was not found. It was
     # retired on ...". Other missing things are also 404 not_found_error.
-    body = error.body if isinstance(error.body, dict) else {}
-    message = str((body.get("error") or {}).get("message", ""))
+    details = error.body.get("error") if isinstance(error.body, dict) else None
+    if not isinstance(details, dict) or details.get("type") != "not_found_error":
+        return False
+    message = str(details.get("message"))
     return message == f"model: {model}" or message.startswith(f"model: {model} ")
 
 
