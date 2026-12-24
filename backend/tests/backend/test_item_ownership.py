@@ -756,10 +756,10 @@ def test_examples_are_saved_in_the_order_of_their_addresses(items, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "existing, in_a_file", [("Βήτα", False), ("Βήτα!", False), ("Βήτα", True)]
+    "existing, slug", [("Βήτα", None), ("Βήτα!", None), ("Βήτα", "beta-1a2b3c4d")]
 )
 def test_finishing_a_lemma_while_one_of_its_examples_is_renamed_to_another(
-    client, items, sign_in, monkeypatch, existing, in_a_file
+    client, items, sign_in, monkeypatch, existing, slug
 ):
     """The rename takes the second example's row and then needs the first one's address."""
     sign_in(is_admin=True)
@@ -768,7 +768,7 @@ def test_finishing_a_lemma_while_one_of_its_examples_is_renamed_to_another(
         target_language_code="el",
         sentence=existing,
         translation="Beta",
-        sourcefile=items["sourcefile"] if in_a_file else None,
+        slug=slug,
     )
     save = Sentence.create_or_fill
     url = f"/api/lang/sentence/el/{second.slug}/rename"
@@ -788,15 +788,73 @@ def test_finishing_a_lemma_while_one_of_its_examples_is_renamed_to_another(
 
         monkeypatch.setattr(Sentence, "create_or_fill", rename_after_the_first)
         Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Άλφα", "Βήτα"))
-        if in_a_file:
-            # The file has its own copy
-            assert renames[0].result(timeout=10).status_code == 200
-        else:
-            # By now the text is taken
-            with pytest.raises(IntegrityError):
-                renames[0].result(timeout=10)
+        # By now the text is taken
+        with pytest.raises(IntegrityError):
+            renames[0].result(timeout=10)
     same_address = existing != "Βήτα"
     assert examples_of(lemma) == ["Άλφα", "Βήτα"][: 1 if same_address else 2]
+
+
+def test_finishing_a_lemma_leaves_a_files_own_sentences_alone(items):
+    """Deleting a file locks its sentences first, and then the ones that belong to no text."""
+    lemma = items["lemma"]
+    Sentence.create(
+        target_language_code="el",
+        sentence="Βήτα",
+        translation="Beta",
+        sourcefile=items["sourcefile"],
+    )
+    connection = psycopg2.connect(DATABASE_URL.get_secret_value())
+    try:
+        with connection.cursor() as cursor, ThreadPoolExecutor() as pool:
+            cursor.execute("SELECT 1 FROM sentence WHERE sentence = 'Βήτα' FOR UPDATE")
+
+            def finish():
+                with Lemma._meta.database.connection_context():
+                    Lemma.save_generated(lemma.lemma, "el", an_answer("x", "Βήτα"))
+
+            finished = pool.submit(finish)
+            try:
+                finished.result(timeout=5)
+            finally:
+                connection.rollback()
+    finally:
+        connection.close()
+    assert examples_of(lemma) == ["Βήτα"]
+
+
+def test_an_answer_survives_a_deadlock(items):
+    lemma = items["lemma"]
+    ids = [
+        Sentence.create(
+            target_language_code="el", sentence=text, translation=text
+        ).id
+        for text in ("Άλφα", "Βήτα")
+    ]
+    connection = psycopg2.connect(DATABASE_URL.get_secret_value())
+    try:
+        with connection.cursor() as cursor, ThreadPoolExecutor() as pool:
+            # So that it's always the lemma that Postgres stops
+            cursor.execute("SET deadlock_timeout = '20s'")
+            lock = "SELECT 1 FROM sentence WHERE id = %s FOR UPDATE"
+            cursor.execute(lock, (ids[1],))
+
+            def finish():
+                with Lemma._meta.database.connection_context():
+                    Lemma.save_generated(
+                        lemma.lemma, "el", an_answer("x", "Άλφα", "Βήτα")
+                    )
+
+            finished = pool.submit(finish)
+            try:
+                assert somebody_is_waiting()
+                cursor.execute(lock, (ids[0],))
+            finally:
+                connection.rollback()
+            finished.result(timeout=10)
+    finally:
+        connection.close()
+    assert examples_of(lemma) == ["Άλφα", "Βήτα"]
 
 
 @pytest.mark.parametrize("batch", ["process_individual", "learn"])

@@ -11,12 +11,15 @@ from peewee import (
     fn,
     DoesNotExist,
     IntegrityError,
+    OperationalError,
     ForeignKeyField,
     DeferredForeignKey,
     UUIDField,
 )
 from playhouse.postgres_ext import JSONField
+from psycopg2.errors import DeadlockDetected
 from datetime import datetime
+from functools import wraps
 from typing import Optional
 from slugify import slugify
 from uuid import uuid4
@@ -41,6 +44,21 @@ class AuthUser(Model):
         database = database
         table_name = "users"
         schema = "auth"
+
+
+def retry_after_deadlock(save):
+    """Try once more if Postgres stopped a transaction so that another could go on."""
+
+    @wraps(save)
+    def wrapped(*args, **kwargs):
+        try:
+            return save(*args, **kwargs)
+        except OperationalError as e:
+            if not isinstance(e.orig, DeadlockDetected):
+                raise
+        return save(*args, **kwargs)
+
+    return wrapped
 
 
 def is_blank(field: str, value) -> bool:
@@ -219,6 +237,7 @@ class Lemma(BaseModel):
     )
 
     @classmethod
+    @retry_after_deadlock  # The answer was paid for
     def save_generated(
         cls,
         lemma: str,
@@ -261,13 +280,16 @@ class Lemma(BaseModel):
             for example in examples
             if example.get("phrase") and example.get("translation")
         }
-        # Lock any with the same addresses before adding ours. Somebody renaming one of them to one
-        # that we have just added would be waiting for us, and we would then be waiting for them.
+        # Lock any that ours could clash with before adding ours. Somebody renaming one of them to
+        # one that we have just added would be waiting for us, and we would then be waiting for them.
         list(
             Sentence.select(Sentence.id)
             .where(
                 Sentence.target_language_code == self.target_language_code,
-                Sentence.slug.in_([slugify(phrase) for phrase in translations]),
+                Sentence.sourcefile.is_null(),
+                Sentence.sourcedir.is_null(),
+                Sentence.slug.in_([slugify(phrase)[:255] for phrase in translations])
+                | Sentence.sentence.in_(list(translations)),
             )
             .order_by(Sentence.id)
             .for_update()
