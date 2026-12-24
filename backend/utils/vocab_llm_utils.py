@@ -263,10 +263,17 @@ def metadata_for_lemma_full(
         raise ValueError(
             f"Invalid response format from Claude API: expected dict, got {type(out)}"
         )
+    # gjdutils returns this when the JSON doesn't parse. Saving it would blank the word's entry
+    # and mark it complete, so nothing would try again.
+    if "raw_response" in out:
+        raise ValueError("Claude's answer wasn't valid JSON")
+
+    # Claude sometimes answers with another form of the word. Using that would attach the examples
+    # to a different entry, and leave this one without any.
+    out["lemma"] = lemma
 
     # Add default values for required fields if missing
     defaults = {
-        "lemma": lemma,  # Ensure lemma is always set
         "synonyms": [],
         "antonyms": [],
         "related_words_phrases_idioms": [],
