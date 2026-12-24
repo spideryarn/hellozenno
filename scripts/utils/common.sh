@@ -99,7 +99,7 @@ now_live() {
 # Gives a site's address to a deployment that was made with --skip-domain, waits until it has it, then
 # runs a check. If that fails, puts the version from before back. Always fails unless the new one is
 # live and passed. The check should try again by itself, as one failure may mean nothing. If it returns
-# 3, it couldn't tell, so the new one stays.
+# 3, the new one stays, for a person to decide.
 #
 # Without this, nothing deployed after a rollback goes live: Vercel then stops doing it by itself.
 #   go_live <what vercel printed> <the site's address> <command that checks it>, in the part's folder
@@ -143,8 +143,8 @@ go_live() {
     fi
     [ $status -ne 0 ] || return 0
     if [ $status -eq 3 ]; then
-        echo_error "Couldn't check $new fully, for the reason above, so it is still live at $address"
-        echo "To put the old one back: vercel rollback $old --scope $team"
+        echo_error "$new failed its check, or couldn't be checked: see above. It is STILL LIVE at $address"
+        echo "To put the old one back: (cd $PWD && vercel rollback $old --scope $team)"
         return 1
     fi
     echo_error "$new doesn't work. Putting $old back..."

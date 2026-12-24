@@ -47,13 +47,14 @@ def fetch(url, method="GET", body=None, headers=None):
 
 
 class Page(HTMLParser):
-    """What a reader sees of a page: its text without spaces, as words in it may be links, and how many
-    of its words lead to a word's page."""
+    """What a page's first HTML shows: its text without spaces, as words in it may be links, how many
+    of its words lead to a word's page, and where the rows of its list lead."""
 
     def __init__(self, content):
         super().__init__()
         self.text = ""
         self.words = 0
+        self.rows = set()
         self.hidden = None
         self.in_word = False
         self.feed(content.decode())
@@ -61,11 +62,15 @@ class Page(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in ("head", "script", "style", "template"):
             self.hidden = self.hidden or tag
-        elif tag == "a":
+        elif tag == "a" and not self.hidden:
             attrs = dict(attrs)
-            self.in_word = "word-link" in (attrs.get("class") or "").split() and bool(
-                re.fullmatch(r"/language/el/wordform/[^/]+", attrs.get("href") or "")
+            classes = (attrs.get("class") or "").split()
+            href = attrs.get("href") or ""
+            self.in_word = "word-link" in classes and bool(
+                re.fullmatch(r"/language/el/wordform/[^/]+", href)
             )
+            if "grid-row-link" in classes and href:
+                self.rows.add(href)
 
     def handle_endtag(self, tag):
         if tag == self.hidden:
@@ -205,24 +210,10 @@ def _():
     return "yes"
 
 
-# What these pages ask the API. The other lists come straight from the database
-NEEDS = {
-    "sources": {"/api/lang/language_name/el": lambda answer: answer["name"]},
-    "phrases": {"/api/lang/phrase/el/phrases": lambda answer: answer[0]["id"]},
-    "flashcards": {
-        "/api/lang/el/flashcards/landing": lambda answer: answer["language_name"]
-    },
-}
-
 # `pattern` shows that the page has its content, and isn't only an empty frame
 for path, pattern in {
     "/": "TryHelloZenno",
     "/languages": "Greek",
-    "/language/el/sources": "NewSourceDirectory",
-    "/language/el/lemmas": r"[1-9]\d*rows",
-    "/language/el/wordforms": "WordformsinGreek",
-    "/language/el/sentences": r"[1-9]\d*rows",
-    "/language/el/phrases": r"[1-9]\d*rows",
     "/language/el/flashcards": "StartFlashcards",
     "/auth?next=/languages": "Password",
     "/sitemap.xml": "sitemap-generated-",
@@ -231,40 +222,26 @@ for path, pattern in {
     @check(f"Page {path}", page=True)
     def _():
         joiner = "&" if "?" in path else "?"
-        with needs_api(NEEDS.get(path.split("/")[-1], {})):
+        needs = {}
+        if path.endswith("/flashcards"):
+            needs["/api/lang/el/flashcards/landing"] = lambda api: api["language_name"]
+        with needs_api(needs):
             status, _, content = fetch(f"{SITE}{path}{joiner}{fresh}")
             expect(status == 200, f"status {status}")
             expect(re.search(pattern, Page(content).text), f"'{pattern}' is not on it")
         return f"{len(content) // 1024} KB"
 
 
-def list_rows(page_data, name):
-    """The rows a list page was sent. SvelteKit writes a page's data as one flat list per layout."""
-    for node in json.loads(page_data)["nodes"]:
-        data = (node or {}).get("data")
-        if data and isinstance(data[0], dict) and name in data[0]:
-            index = data[0][name]
-            # Negative ones stand for undefined and such, and 0 is the page's data itself
-            expect(type(index) is int and 0 < index < len(data), f"{name}: no value")
-            rows = data[index]
-            expect(isinstance(rows, list) and rows, f"{name}: no rows")
-            expect(
-                all(type(i) is int and 0 < i < len(data) for i in rows)
-                and all(isinstance(data[i], dict) and "id" in data[i] for i in rows),
-                f"{name}: these aren't rows",
-            )
-            return rows
-    raise AssertionError(f"it was sent no '{name}'")
-
-
+# These come from the database, not our API
 for name in ["sources", "lemmas", "wordforms", "sentences", "phrases"]:
 
     @check(f"The list of {name} has rows", page=True)
     def _():
-        with needs_api(NEEDS.get(name, {})):
-            status, _, content = fetch(f"{SITE}/language/el/{name}/__data.json?{fresh}")
-            expect(status == 200, f"status {status}")
-            return len(list_rows(content, name))
+        status, _, content = fetch(f"{SITE}/language/el/{name}?{fresh}")
+        expect(status == 200, f"status {status}")
+        rows = Page(content).rows
+        expect(rows, "none in the page's first HTML")
+        return len(rows)
 
 
 WORD = "καλός"
