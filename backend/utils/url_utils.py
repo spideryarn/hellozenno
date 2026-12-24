@@ -123,7 +123,10 @@ def fetch_public_url(
 
 def wordform_page_path(target_language_code: str, wordform: str) -> str:
     """The path of a word's page, which is in the frontend."""
-    return f"/language/{target_language_code}/wordform/{urllib.parse.quote(wordform, safe='')}"
+    language, word = (
+        urllib.parse.quote(part, safe="") for part in (target_language_code, wordform)
+    )
+    return f"/language/{language}/wordform/{word}"
 
 
 def fix_url_encoding(url_part):

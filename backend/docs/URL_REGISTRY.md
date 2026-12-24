@@ -217,7 +217,7 @@ The names of API routes end with `_API`. The few that end with `_VW` are the hea
 2. **Always use getPageUrl instead of hardcoding URLs** for frontend navigation
 3. **Use endpoint_for() with url_for() in API code** to make it refactoring-proof
 4. **Use route constants (RouteName)** in TypeScript to benefit from type checking
-5. **Remember that URL parameters are automatically encoded** by the utility functions
+5. **Parameters are encoded for you** by `getApiUrl`, `getPageUrl` and `url_for`, so don't encode them first
 6. **If you change a route in Flask, restart to update TypeScript definitions**
 
 ## Common Issues and Solutions

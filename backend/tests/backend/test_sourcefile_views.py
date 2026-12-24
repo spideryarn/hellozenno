@@ -1,5 +1,6 @@
 import pytest
 from io import BytesIO
+from pathlib import Path
 from urllib.parse import quote
 from db_models import (
     Lemma,
@@ -42,6 +43,8 @@ def test_uploaded_files_are_sent_whole_or_in_part(client, monkeypatch, tmp_path)
     image = file("γάτα.PNG", "image", image_data=b"a picture")
     audio = file("song.mp3", "audio", audio_data=b"some sound")
     text = file("story.txt", "text", audio_data=b"read aloud")
+    # Renaming a file doesn't refuse this
+    two_lines = file("two\r\nlines.mp3", "audio", audio_data=b"")
 
     shown = client.get(f"{image}/view")
     assert (shown.data, shown.mimetype) == (b"a picture", "image/png")
@@ -55,15 +58,50 @@ def test_uploaded_files_are_sent_whole_or_in_part(client, monkeypatch, tmp_path)
     assert disposition.startswith("attachment")
     assert quote("γάτα.PNG") in disposition
 
+    for action in ("view", "download", "audio"):
+        assert client.get(f"{two_lines}/{action}").status_code == 200
+
     # What a browser asks for when the listener skips ahead
     part = client.get(f"{audio}/view", headers={"Range": "bytes=5-"})
     assert (part.status_code, part.data) == (206, b"sound")
 
-    for missing in (f"{text}/view", f"{image}/audio", f"{folder.slug}/no/download"):
+    for missing in (f"{text}/view", f"{image}/audio", f"/language/el/source/{folder.slug}/no/download"):
         assert client.get(missing).status_code == 404
     assert client.get(f"/language/fr{image[12:]}/view").status_code == 404
 
     assert list(tmp_path.iterdir()) == []  # no copies left on the server
+
+
+def test_moving_between_the_files_of_a_folder(client):
+    folder = Sourcedir.create(path="Folder", target_language_code="el")
+    slugs = {
+        name: Sourcefile.create(
+            sourcedir=folder,
+            filename=name,
+            sourcefile_type="text",
+            text_target="",
+            text_english="",
+            metadata={},
+        ).slug
+        for name in ("c.txt", "B.txt", "a.txt")
+    }
+
+    def navigation(name):
+        url = f"/api/lang/sourcefile/el/{folder.slug}/{slugs[name]}/text"
+        found = client.get(url).get_json()["navigation"]
+        return (
+            found["current_position"],
+            found["prev_slug"],
+            found["next_slug"],
+            found["is_first"],
+            found["is_last"],
+        )
+
+    # In alphabetical order, whatever the capitals
+    a, b, c = slugs["a.txt"], slugs["B.txt"], slugs["c.txt"]
+    assert navigation("a.txt") == (1, None, b, True, False)
+    assert navigation("B.txt") == (2, a, c, False, False)
+    assert navigation("c.txt") == (3, b, None, False, True)
 
 
 def test_delete_sourcefile(client):
@@ -597,8 +635,6 @@ def test_process_individual_words(client, fixture_for_testing_db):
 
         response = client.post(url)
         assert response.status_code == 204
-    # Remove reference to generate_practice_sentences which appears to be missing
-    # This might be a function that was removed or moved elsewhere
 
 
 def test_upload_png_file(client, fixture_for_testing_db):
@@ -608,12 +644,9 @@ def test_upload_png_file(client, fixture_for_testing_db):
         path="test_dir_png", target_language_code=TEST_TARGET_LANGUAGE_CODE
     )
 
-    # Read the PNG fixture (fallback to JPG if PNG missing in CI)
-    try:
-        with open(TEST_IMAGE_PATH_PNG, "rb") as f:
-            png_content = f.read()
-    except FileNotFoundError:
-        png_content = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    # Not relative to the current directory, so that the tests can be run from anywhere
+    backend = Path(__file__).resolve().parents[2]
+    png_content = (backend / TEST_IMAGE_PATH_PNG).read_bytes()
 
     # Get URL for upload endpoint
     upload_url = build_url_with_query(

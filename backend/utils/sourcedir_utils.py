@@ -1,5 +1,4 @@
-from flask import abort
-from peewee import DoesNotExist, fn
+from peewee import fn
 from config import (
     SOURCE_EXTENSIONS,
 )
@@ -129,14 +128,6 @@ def _get_navigation_info(sourcedir: Sourcedir, sourcefile_slug: str) -> dict:
         }
 
 
-def get_sourcedir_or_404(target_language_code: str, sourcedir_slug: str) -> Sourcedir:
-    """Get sourcedir by language code and slug, or return 404."""
-    try:
-        return _get_sourcedir_entry(target_language_code, sourcedir_slug)
-    except DoesNotExist:
-        abort(404, description="Source directory not found")
-
-
 def get_sourcedirs_for_language(target_language_code: str, sort_by: str = "date"):
     """
     Get all sourcedirs for a specific language with statistics.
@@ -249,7 +240,7 @@ def get_sourcefiles_for_sourcedir(target_language_code: str, sourcedir_slug: str
     """
     from utils.lang_utils import get_language_name, get_all_languages
     from db_models import Sourcefile
-    from peewee import fn, DoesNotExist
+    from peewee import fn
 
     target_language_name = get_language_name(target_language_code)
 

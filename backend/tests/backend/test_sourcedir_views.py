@@ -24,8 +24,6 @@ from views.sourcedir_api import (
 # Test image path
 TEST_IMAGE_PATH = Path("tests/fixtures/large_image_el.jpg")
 
-    # Avoid brittle hardcoded URL prefixes that may change
-    # Basic sanity checks on content remain above
 
 
 def test_update_sourcedir_language(client, test_data):

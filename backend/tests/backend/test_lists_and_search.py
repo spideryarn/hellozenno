@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 import pytest
 
-from db_models import Lemma, Phrase, Wordform
+from db_models import Lemma, Phrase, Sourcedir, Sourcefile, Wordform
 
 
 def _names(client, path, key):
@@ -43,6 +43,13 @@ def test_lists_are_sorted_and_keep_to_one_language(client):
         Phrase.update(**when).where(Phrase.id == phrase.id).execute()
     Lemma.create(lemma="chat", target_language_code="fr", translations=["cat"])
     Wordform.create(wordform="chat", target_language_code="fr")
+    Phrase.create(
+        canonical_form="chat",
+        target_language_code="fr",
+        raw_forms=["chat"],
+        translations=["cat"],
+        part_of_speech="noun",
+    )
 
     alphabetical, newest = ["beta", "Gamma", "omega"], ["omega", "beta", "Gamma"]
     common = ["Gamma", "omega", "beta"]
@@ -57,6 +64,27 @@ def test_lists_are_sorted_and_keep_to_one_language(client):
         "beta",
         "gamma",
     ]
+
+
+def test_list_of_folders(client):
+    full = Sourcedir.create(path="Full", target_language_code="el")
+    Sourcedir.create(path="empty", target_language_code="el")
+    Sourcedir.create(path="French", target_language_code="fr")
+    Sourcefile.create(
+        sourcedir=full,
+        filename="a.txt",
+        sourcefile_type="text",
+        text_target="",
+        text_english="",
+        metadata={},
+    )
+
+    folders = client.get("/api/lang/sourcedir/el/sources?sort=alpha").get_json()
+
+    assert [
+        (folder["name"], folder["is_empty"], folder["statistics"]["file_count"])
+        for folder in folders["sources"]
+    ] == [("empty", True, 0), ("Full", False, 1)]
 
 
 def _match(wordform):

@@ -36,6 +36,11 @@ def _get_sourcefile_with_content(
         abort(404, description="File not found")
 
 
+def _header_safe(filename: str) -> str:
+    """Without line breaks and the like, which a header can't hold."""
+    return "".join(char if char.isprintable() else " " for char in filename)
+
+
 def access_sourcefile(
     target_language_code: str,
     sourcedir_slug: str,
@@ -61,7 +66,7 @@ def access_sourcefile(
             Path(filename).suffix.lower(), "application/octet-stream"
         ),
         as_attachment=as_attachment,
-        download_name=filename,
+        download_name=_header_safe(filename),
     )
 
 
@@ -102,5 +107,7 @@ def play_sourcefile_audio_vw(
     return send_file(
         BytesIO(sourcefile_entry.audio_data),
         mimetype="audio/mpeg",
-        download_name=Path(str(sourcefile_entry.filename)).with_suffix(".mp3").name,
+        download_name=_header_safe(
+            Path(str(sourcefile_entry.filename)).with_suffix(".mp3").name
+        ),
     )

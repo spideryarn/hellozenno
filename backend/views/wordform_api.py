@@ -78,7 +78,6 @@ def wordforms_list_api(target_language_code: str):
 def get_wordform_metadata_api(target_language_code: str, wordform: str):
     """Get metadata for a wordform and its lemma.
 
-    This API endpoint corresponds to the get_wordform_metadata_vw view function.
     It returns complete metadata for a wordform, including its lemma if available.
     If the wordform doesn't exist, it will search for possible matches.
 

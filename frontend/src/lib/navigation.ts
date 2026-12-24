@@ -41,6 +41,8 @@ export function getPageUrl(
   query?: Record<string, string>
 ): string {
   let url: string;
+  // A word, for one, can contain any character
+  const part = (name: string) => encodeURIComponent(String(params[name]));
   
   // Build the appropriate URL based on the page type
   switch (page) {
@@ -49,58 +51,58 @@ export function getPageUrl(
       url = '/languages';
       break;
     case 'wordforms':
-      url = `/language/${params.target_language_code}/wordforms`;
+      url = `/language/${part('target_language_code')}/wordforms`;
       break;
     case 'lemmas':
-      url = `/language/${params.target_language_code}/lemmas`;
+      url = `/language/${part('target_language_code')}/lemmas`;
       break;
     case 'phrases':
-      url = `/language/${params.target_language_code}/phrases`;
+      url = `/language/${part('target_language_code')}/phrases`;
       break;
     case 'sentences':
-      url = `/language/${params.target_language_code}/sentences`;
+      url = `/language/${part('target_language_code')}/sentences`;
       break;
     case 'search':
-      url = `/language/${params.target_language_code}/search`;
+      url = `/language/${part('target_language_code')}/search`;
       break;
     case 'sources':
-      url = `/language/${params.target_language_code}/sources`;
+      url = `/language/${part('target_language_code')}/sources`;
       break;
     
-    // One word, phrase or sentence. A word can contain any character.
+    // One word, phrase or sentence
     case 'wordform':
-      url = `/language/${params.target_language_code}/wordform/${encodeURIComponent(params.wordform ?? '')}`;
+      url = `/language/${part('target_language_code')}/wordform/${part('wordform')}`;
       break;
     case 'lemma':
-      url = `/language/${params.target_language_code}/lemma/${encodeURIComponent(params.lemma ?? '')}`;
+      url = `/language/${part('target_language_code')}/lemma/${part('lemma')}`;
       break;
     case 'phrase':
-      url = `/language/${params.target_language_code}/phrase/${params.slug}`;
+      url = `/language/${part('target_language_code')}/phrase/${part('slug')}`;
       break;
     case 'sentence':
-      url = `/language/${params.target_language_code}/sentence/${params.slug}`;
+      url = `/language/${part('target_language_code')}/sentence/${part('slug')}`;
       break;
 
     // Source directory/file pages
     case 'sourcedir':
-      url = `/language/${params.target_language_code}/source/${params.sourcedir_slug}`;
+      url = `/language/${part('target_language_code')}/source/${part('sourcedir_slug')}`;
       break;
     case 'sourcefile':
-      url = `/language/${params.target_language_code}/source/${params.sourcedir_slug}/${params.sourcefile_slug}`;
+      url = `/language/${part('target_language_code')}/source/${part('sourcedir_slug')}/${part('sourcefile_slug')}`;
       break;
     case 'sourcefile_text':
-      url = `/language/${params.target_language_code}/source/${params.sourcedir_slug}/${params.sourcefile_slug}/text`;
+      url = `/language/${part('target_language_code')}/source/${part('sourcedir_slug')}/${part('sourcefile_slug')}/text`;
       break;
     case 'sourcefile_words':
-      url = `/language/${params.target_language_code}/source/${params.sourcedir_slug}/${params.sourcefile_slug}/words`;
+      url = `/language/${part('target_language_code')}/source/${part('sourcedir_slug')}/${part('sourcefile_slug')}/words`;
       break;
     case 'sourcefile_phrases':
-      url = `/language/${params.target_language_code}/source/${params.sourcedir_slug}/${params.sourcefile_slug}/phrases`;
+      url = `/language/${part('target_language_code')}/source/${part('sourcedir_slug')}/${part('sourcefile_slug')}/phrases`;
       break;
     
     // Flashcards
     case 'flashcards':
-      url = `/language/${params.target_language_code}/flashcards`;
+      url = `/language/${part('target_language_code')}/flashcards`;
       break;
     
     default:

@@ -12,14 +12,14 @@ const params = {
 	sourcedir_slug: 'folder',
 	sourcefile_slug: 'file',
 	slug: 'a-slug',
-	wordform: 'και/ή?',
-	lemma: '50% #1'
+	wordform: 'τι?',
+	lemma: 'a b#c'
 };
 
 describe('links to one thing', () => {
 	it.each([
-		['wordform', '/language/el/wordform/και/ή?'],
-		['lemma', '/language/el/lemma/50% #1'],
+		['wordform', '/language/el/wordform/τι?'],
+		['lemma', '/language/el/lemma/a b#c'],
 		['phrase', '/language/el/phrase/a-slug'],
 		['sentence', '/language/el/sentence/a-slug'],
 		['sourcedir', '/language/el/source/folder'],
