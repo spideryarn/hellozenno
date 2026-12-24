@@ -228,7 +228,7 @@ migrator.remove_fields(LemmaAudio, "voice_name")
 **If you pass a list, or the class lacks the field, nothing is removed and there is no error.** That
 happened in 038, 045 and 047. 045 left `lemmaaudio.voice_name`, which is `NOT NULL`, so no lemma
 audio could be saved until 049 dropped it. `phrase.difficulty_level` and `sentence.audio_data` are
-still there. Dropping them needs a new migration, because databases that have run these will not run
+still there, though 050 copied the recordings in `sentence.audio_data` to `sentenceaudio`. Dropping them needs a new migration, because databases that have run these will not run
 them again.
 
 ## Cross-Schema Foreign Keys (e.g., to auth.users)
