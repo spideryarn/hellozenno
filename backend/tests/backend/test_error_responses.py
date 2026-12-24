@@ -14,7 +14,6 @@ from utils.error_utils import (
     generation_error_message,
     register_server_error_handler,
 )
-from views.search_api import search_api_bp
 
 DETAIL = "relation secret_table at db.internal does not exist"
 
@@ -27,7 +26,6 @@ def _fail(*args, **kwargs):
 def client(client):
     # Development mode, because that is where detail is most likely to be let through
     client.application.config["IS_PRODUCTION"] = False
-    client.application.register_blueprint(search_api_bp)
     return client
 
 

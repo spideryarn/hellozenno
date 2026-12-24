@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { RouteName, resolveRoute } from '$lib/generated/routes';
+    import { getPageUrl } from '$lib/navigation';
     
     export let wordform: string;
     export let translations: string[] = [];
@@ -8,14 +8,14 @@
     export let target_language_code: string;
 
     // Generate typed routes for navigation
-    const wordformUrl = resolveRoute(RouteName.WORDFORM_VIEWS_GET_WORDFORM_METADATA_VW, {
+    const wordformUrl = getPageUrl('wordform', {
         target_language_code: target_language_code,
         wordform
     });
     
     function navigateToLemma() {
         if (lemma) {
-            const lemmaUrl = resolveRoute(RouteName.LEMMA_VIEWS_GET_LEMMA_METADATA_VW, {
+            const lemmaUrl = getPageUrl('lemma', {
                 target_language_code: target_language_code,
                 lemma
             });

@@ -280,7 +280,6 @@ def lemmas_list_api(target_language_code: str):
 def get_lemma_metadata_api(target_language_code: str, lemma: str):
     """Get detailed metadata for a lemma.
 
-    This API endpoint corresponds to the get_lemma_metadata_vw view function.
     It returns complete metadata for a lemma, including default values for missing fields.
 
     If the lemma doesn't exist, it will be generated using Claude AI.

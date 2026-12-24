@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { RouteName, resolveRoute } from '$lib/generated/routes';
+    import { getPageUrl } from '$lib/navigation';
     
     export let phrase: string;
     export let translations: string[] = [];
@@ -9,7 +9,7 @@
     export let target_language_code: string;
     
     // Generate typed route for navigation
-    const phraseUrl = resolveRoute(RouteName.PHRASE_VIEWS_GET_PHRASE_METADATA_VW, {
+    const phraseUrl = getPageUrl('phrase', {
         target_language_code: target_language_code,
         slug
     });

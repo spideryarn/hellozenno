@@ -285,9 +285,6 @@ def find_or_create_wordform(target_language_code: str, wordform: str):
     """
     Find or create a wordform, handling common search behavior.
 
-    This shared utility function handles the common logic used by both
-    get_wordform_metadata_vw and get_wordform_metadata_api.
-
     This function now synchronously waits for wordform generation to complete
     when a new wordform needs to be created.
 

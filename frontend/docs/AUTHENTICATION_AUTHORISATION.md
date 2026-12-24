@@ -133,7 +133,6 @@ The following features require authentication:
 
 - **AI Generation Operations:**
   - Generating audio for sentences or sourcefiles
-  - Processing YouTube audio sources
   - Completing lemma metadata via LLM
   - Extracting text from images
   - Translating sourcefile text

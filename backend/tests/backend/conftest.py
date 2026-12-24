@@ -26,17 +26,8 @@ from tests.fixtures_for_tests import (
     TEST_TARGET_LANGUAGE_CODE,
     create_complete_test_data,
 )
-from views.core_views import core_views_bp
-from views.wordform_views import wordform_views_bp
-from views.lemma_views import lemma_views_bp
-from views.sourcedir_views import sourcedir_views_bp
 from views.sourcefile_views import sourcefile_views_bp
-from views.phrase_views import phrase_views_bp
-from views.sentence_views import sentence_views_bp
-from views.search_views import search_views_bp
-from views.auth_views import auth_views_bp
 from views.system_views import system_views_bp
-from views.languages_views import languages_views_bp
 
 # Commented out missing API blueprint
 # from views.core_api import core_api_bp
@@ -48,11 +39,10 @@ from views.sourcefile_api import sourcefile_api_bp
 from views.sentence_api import sentence_api_bp
 from views.flashcard_api import flashcard_api_bp
 from views.learn_api import learn_api_bp
+from views.search_api import search_api_bp
 from views.sourcefile_api_processing import sourcefile_processing_api_bp
 from tests.mocks.audio_mocks import FakeElevenLabs
-from tests.mocks.search_mocks import mock_quick_search_for_wordform
 from utils.db_connection import init_db
-from views.flashcard_views import flashcard_views_bp
 from utils.migration_router import ReplaySafeRouter
 from utils.env_config import (
     DATABASE_URL,
@@ -107,16 +97,14 @@ def fixture_for_testing_db():
     # Ensure Supabase auth schema and minimal users table exist for FK references
     try:
         database.execute_sql("CREATE SCHEMA IF NOT EXISTS auth;")
-        database.execute_sql(
-            """
+        database.execute_sql("""
             CREATE TABLE IF NOT EXISTS auth.users (
                 id UUID PRIMARY KEY,
                 email TEXT,
                 created_at TIMESTAMP,
                 last_sign_in_at TIMESTAMP
             );
-            """
-        )
+            """)
         # Add columns if table already exists but is missing them
         database.execute_sql(
             "ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;"
@@ -136,13 +124,11 @@ def fixture_for_testing_db():
 
     # Ensure a dummy auth user exists matching the test g.user_id used in fixtures
     try:
-        database.execute_sql(
-            """
+        database.execute_sql("""
             INSERT INTO auth.users (id, email)
             VALUES ('00000000-0000-0000-0000-000000000000', 'test@example.com')
             ON CONFLICT (id) DO NOTHING;
-            """
-        )
+            """)
     except Exception:
         pass
 
@@ -173,9 +159,7 @@ def test_data(fixture_for_testing_db):
 @pytest.fixture
 def client(fixture_for_testing_db):
     """Create a test client with database connection."""
-    app = Flask(
-        "app", root_path=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    )
+    app = Flask("app", static_folder=None)
     app.config["TESTING"] = True
     app.config["SECRET_KEY"] = "test_key"
 
@@ -183,18 +167,8 @@ def client(fixture_for_testing_db):
     init_db(app, fixture_for_testing_db)
 
     # Register blueprints
-    app.register_blueprint(core_views_bp)
-    app.register_blueprint(languages_views_bp)
-    app.register_blueprint(wordform_views_bp)
-    app.register_blueprint(lemma_views_bp)
-    app.register_blueprint(sourcedir_views_bp)
     app.register_blueprint(sourcefile_views_bp)
-    app.register_blueprint(phrase_views_bp)
-    app.register_blueprint(sentence_views_bp)
-    app.register_blueprint(search_views_bp)
-    app.register_blueprint(auth_views_bp)
     app.register_blueprint(system_views_bp)
-    app.register_blueprint(flashcard_views_bp)
     # Register API blueprints
     # Commented out missing API blueprint
     # app.register_blueprint(core_api_bp)
@@ -206,38 +180,8 @@ def client(fixture_for_testing_db):
     app.register_blueprint(sentence_api_bp)
     app.register_blueprint(learn_api_bp)
     app.register_blueprint(flashcard_api_bp)
+    app.register_blueprint(search_api_bp)
     app.register_blueprint(sourcefile_processing_api_bp)
-
-    # Register custom context processors for testing
-    from utils.url_registry import endpoint_for, generate_route_registry
-
-    # Create route registry for tests
-    with app.app_context():
-        route_registry = generate_route_registry(app)
-
-        @app.context_processor
-        def inject_routes():
-            """Make route registry available to all templates."""
-            return {
-                "route_registry": route_registry,
-                "endpoint_for": endpoint_for,  # Make endpoint_for available in all templates
-            }
-
-        # Create our own minimal function that matches production
-        @app.context_processor
-        def inject_base_view_functions():
-            """Inject minimal view functions needed by the base template.
-
-            This matches the function in api/index.py without importing it directly.
-            """
-            from views.languages_views import languages_list_vw
-            from views.search_views import search_landing_vw
-
-            return {
-                # Only the functions required by base.jinja
-                "languages_list_vw": languages_list_vw,
-                "search_landing_vw": search_landing_vw,
-            }
 
     with app.test_client() as client:
         yield client
@@ -276,6 +220,23 @@ def bypass_api_auth(monkeypatch, client):
         }
         _g.user_id = _g.user["id"]
         _g.profile = {"id": 1}
+
+
+@pytest.fixture
+def real_app(monkeypatch, fixture_for_testing_db):
+    """The app as api/index.py builds it. `client` above has only some of its routes."""
+    # Importing it would otherwise redirect the logs of later tests, and rewrite the frontend's
+    # generated files
+    monkeypatch.setattr("utils.logging_utils.setup_logging", lambda **kwargs: None)
+    monkeypatch.setattr("utils.url_registry.generate_typescript_routes", lambda app: "")
+    monkeypatch.setattr(
+        "utils.language_data_generator.generate_typescript_language_data",
+        lambda app: "",
+    )
+    from api.index import app
+
+    init_db(test_db=fixture_for_testing_db)
+    return app
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { RouteName, resolveRoute } from '$lib/generated/routes';
+    import { getPageUrl } from '$lib/navigation';
     import SentenceAudioButton from './SentenceAudioButton.svelte';
     import { page } from '$app/stores';
     import type { SupabaseClient } from '@supabase/supabase-js';
@@ -12,7 +12,7 @@
     export let supabaseClient: SupabaseClient | null = null;
     
     // Generate typed route for navigation
-    const sentenceUrl = resolveRoute(RouteName.SENTENCE_VIEWS_GET_SENTENCE_VW, {
+    const sentenceUrl = getPageUrl('sentence', {
         target_language_code: target_language_code,
         slug
     });

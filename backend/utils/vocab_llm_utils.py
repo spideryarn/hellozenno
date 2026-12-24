@@ -733,11 +733,7 @@ def create_interactive_word_links(
         wordforms that were found in the text
     """
     from utils.word_utils import ensure_nfc, normalize_text
-    from flask import url_for
-    from utils.url_registry import endpoint_for
-
-    # Import the wordform view function for url_for
-    from views.wordform_views import get_wordform_metadata_vw
+    from utils.url_utils import wordform_page_path
 
     # Track which wordforms we actually find in the text
     found_wordforms = set()
@@ -763,12 +759,8 @@ def create_interactive_word_links(
                 translations = [wf.get("translated_word", "")]
             translation = "; ".join(t for t in translations if t)
             # Use the original word (with its case) in the link text
-            wordform_url = url_for(
-                endpoint_for(get_wordform_metadata_vw),
-                target_language_code=target_language_code,
-                wordform=wf["wordform"],  # Link to the wordform instead of lemma
-                _external=False,
-            )
+            # Link to the wordform instead of lemma
+            wordform_url = wordform_page_path(target_language_code, wf["wordform"])
             return f'<a href="{wordform_url}" class="word-link">{html.escape(word, quote=False)}</a>'
         return html.escape(word, quote=False)
 

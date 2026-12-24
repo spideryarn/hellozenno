@@ -14,8 +14,8 @@ def endpoint_for(view_func: Callable) -> str:
         str: The endpoint string in the format 'blueprint.function_name'
 
     Example:
-        from views.sourcedir_views import sourcedirs_list
-        url_for(endpoint_for(sourcedirs_list), target_language_code='el')
+        from views.sourcedir_api import create_sourcedir_api
+        url_for(endpoint_for(create_sourcedir_api), target_language_code='el')
     """
     # Add diagnostic checks
     if view_func is None:

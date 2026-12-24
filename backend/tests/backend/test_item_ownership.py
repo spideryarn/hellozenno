@@ -101,7 +101,6 @@ OPEN_TO_ALL = {
     "sourcedir_api.create_sourcedir_api",
     "sourcedir_api.update_sourcedir_description_api",
     "sourcedir_api.upload_sourcedir_new_sourcefile_api",
-    "sourcefile_api.add_sourcefile_from_youtube_api",
     "sourcefile_api.create_sourcefile_from_text_api",
     "sourcefile_api.create_sourcefile_from_url_api",
     "sourcefile_api.generate_sourcefile_api",
@@ -893,24 +892,16 @@ def test_learn_leaves_out_a_lemma_deleted_just_after_listing(
             "POST",
             {"json": {"title": "new", "text_target": "Γεια"}},
         ),
-        (
-            "sourcefile/el/empty-dir/youtube",
-            "POST",
-            {"json": {"youtube_url": "https://example.com"}},
-        ),
         ("sourcedir/el/empty-dir/upload", "POST", {}),
     ],
-    ids=["move", "text", "youtube", "upload"],
+    ids=["move", "text", "upload"],
 )
 def test_no_file_goes_into_a_folder_that_has_just_changed(
-    client, items, sign_in, monkeypatch, path, method, request_args, change
+    client, items, sign_in, path, method, request_args, change
 ):
     sign_in()
     folder = items["empty_dir"]
     set_creator(items["sourcefile"], ME)
-    monkeypatch.setattr(
-        sourcefile_api, "download_audio", lambda url: (b"x", {"video_title": "new"})
-    )
     if not request_args:
         file = (io.BytesIO("Γεια".encode()), "new.txt")
         request_args = {"data": {"files[]": file}}

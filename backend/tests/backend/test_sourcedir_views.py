@@ -4,26 +4,16 @@ These tests have been updated to use the new standardized API URL structure
 (/api/lang/sourcedir/...) as described in docs/planning/250317_API_URL_Structure_Standardization.md.
 """
 
-import pytest
 from pathlib import Path
 
 from db_models import (
     Sourcedir,
-    Sourcefile,
 )
-from tests.mocks import mock_quick_search_for_wordform
 from tests.fixtures_for_tests import (
     TEST_TARGET_LANGUAGE_CODE,
-    TEST_LANGUAGE_NAME,
     TEST_SOURCE_DIR,
-    TEST_SOURCE_FILE,
-    TEST_SOURCE_FILE_AUDIO,
 )
 from tests.backend.utils_for_testing import build_url_with_query
-from views.sourcedir_views import (
-    sourcedirs_for_language_vw,
-    sourcefiles_for_sourcedir_vw,
-)
 from views.sourcedir_api import (
     create_sourcedir_api,
     delete_sourcedir_api,
@@ -34,58 +24,6 @@ from views.sourcedir_api import (
 # Test image path
 TEST_IMAGE_PATH = Path("tests/fixtures/large_image_el.jpg")
 
-
-@pytest.fixture(autouse=True)
-def mock_dependencies(monkeypatch):
-    """Mock all necessary dependencies."""
-    monkeypatch.setattr(
-        "views.sourcedir_views.get_language_name", lambda x: TEST_LANGUAGE_NAME
-    )
-
-
-@pytest.fixture
-def app():
-    """Create test Flask app."""
-    from app import create_app
-
-    app = create_app()
-    app.config["TESTING"] = True
-    app.config["SECRET_KEY"] = "test_key"  # Required for flash messages
-    return app
-
-
-def test_sourcedirs_for_language(client, test_data):
-    """Test listing source directories for a language."""
-    # Test default sort (alpha)
-    url = build_url_with_query(
-        client,
-        sourcedirs_for_language_vw,
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-    )
-    response = client.get(url)
-    assert response.status_code == 200
-    assert b"empty_dir" in response.data
-    assert b"test_dir_fr" not in response.data
-
-    # Test date sort
-    url = build_url_with_query(
-        client,
-        sourcedirs_for_language_vw,
-        query_params={"sort": "date"},
-        target_language_code=TEST_TARGET_LANGUAGE_CODE,
-    )
-    response = client.get(url)
-    assert response.status_code == 200
-
-    # Verify empty sourcedirs are marked
-    assert b"delete-btn" in response.data
-
-    # Verify slugs are used in URLs
-    assert b'href="/' in response.data
-    assert b'/empty-dir"' in response.data  # Slugified version of empty_dir
-
-    # Avoid brittle hardcoded URL prefixes that may change
-    # Basic sanity checks on content remain above
 
 
 def test_update_sourcedir_language(as_admin, client, test_data):
@@ -301,39 +239,6 @@ def test_delete_sourcedir(as_admin, client, test_data):
     )
     response = client.delete(url)
     assert response.status_code == 404
-
-
-def test_sourcefiles_for_sourcedir(client, test_data):
-    """Test listing source files in a directory."""
-    # Get the sourcedir entry to get its slug
-    sourcedir = Sourcedir.get(
-        Sourcedir.path == TEST_SOURCE_DIR,
-        Sourcedir.target_language_code == TEST_TARGET_LANGUAGE_CODE,
-    )
-
-    # Get the sourcefile to get its slug
-    sourcefile = test_data["sourcefile"]
-
-    # Direct function call approach - test core functionality
-    # Import the function we need to call directly
-    from utils.sourcedir_utils import _get_sourcedir_entry
-
-    # Verify sourcedir can be fetched by slug
-    sourcedir_entry = _get_sourcedir_entry(TEST_TARGET_LANGUAGE_CODE, sourcedir.slug)
-    assert sourcedir_entry is not None
-    assert sourcedir_entry.path == TEST_SOURCE_DIR
-
-    # Verify we can access sourcefiles
-    sourcefiles = Sourcefile.select().where(Sourcefile.sourcedir == sourcedir_entry)
-    assert sourcefiles.count() > 0
-
-    # Verify our test file is among them
-    found = False
-    for sf in sourcefiles:
-        if sf.filename == TEST_SOURCE_FILE:
-            found = True
-            break
-    assert found, f"Test sourcefile {TEST_SOURCE_FILE} not found"
 
 
 def test_rename_sourcedir(as_admin, client):
