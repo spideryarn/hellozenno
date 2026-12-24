@@ -46,8 +46,7 @@ The SvelteKit frontend runs on port 5173 and generates logs in `logs/frontend.lo
    `PUBLIC_SUPABASE_ANON_KEY`: it once arrived as a row of asterisks, which shows up as SvelteKit 500s
    saying "Expected 3 parts in JWT; got 1". The local value is the `ANON_KEY` that
    `supabase status -o env` prints.
-2. **Use `peewee-migrate` 1.13.0** for the first migration: see [MIGRATIONS.md](MIGRATIONS.md).
-3. **Run the frontend on 5180.** Port 5173 belongs to another repo there. Set
+2. **Run the frontend on 5180.** Port 5173 belongs to another repo there. Set
    `VITE_FRONTEND_URL=http://localhost:5180` in `.env.local`, or the API refuses the browser's calls
    (CORS).
 

@@ -30,7 +30,9 @@ with the code.
 - Before trusting a result, check that nobody else is running the suite: `ps aux | grep pytest`.
 - There is nothing to repair afterwards. The next run on its own rebuilds the tables.
 - Don't reach for `./scripts/local/migrate.sh`. The test tables come from the Peewee models, not
-  from migrations, and that script migrates the **dev** database named in `.env.local`.
+  from migrations, and that script migrates the **dev** database named in `.env.local`. The one
+  exception is `test_migrations.py`, which runs the migrations on a database of its own. It creates
+  and drops that database, so the user in `.env.testing` needs the `CREATEDB` privilege.
 - To compare before and after while others are working, use a separate git worktree with its own
   test database (its name must end in `_test`).
 
