@@ -19,6 +19,12 @@ The tests are organized into the following directories:
 - Test client/configuration/database, setup & teardown, fixtures etc are handled in `tests/backend/conftest.py`, `tests/frontend/conftest.py`, `pytest.ini`, and `tests/fixtures_for_tests.py`
 - Environment variables are validated using `env_config.getenv()`
 
+## In CI
+
+The "Backend tests" job in `.github/workflows/lint-and-typecheck.yml` runs the whole suite on every
+pull request, on plain Postgres 15 with no Supabase and no real keys. It also shows the smallest
+`.env.testing` that works. It installs `requirements-test.txt`.
+
 ## One run at a time
 
 All sessions on a machine share one `hellozenno_test` database. At the start of a run,
@@ -131,6 +137,9 @@ When writing or fixing backend tests, watch for these common issues:
 
 3) External services called during tests (Medium impact)
    - Never call ElevenLabs/Whisper/YouTube in tests. Use mocks from `tests/mocks/`.
+   - A test that tries to reach another server fails with "Tried to reach ...", even if our code
+     catches the error: see `tests/network_guard.py`. Mark a check that is run on purpose, and
+     skipped otherwise, with `@pytest.mark.uses_network`.
    - ElevenLabs is already faked for every test, by the `elevenlabs` fixture in `conftest.py`. It
      replaces their server, not their SDK or our code, so a test fails if we call the SDK wrongly.
      Take the fixture as an argument to see what was requested, or to make it fail.

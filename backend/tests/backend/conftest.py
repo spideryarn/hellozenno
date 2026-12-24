@@ -41,6 +41,7 @@ from views.sentence_api import sentence_api_bp
 from views.learn_api import learn_api_bp
 from tests.mocks.audio_mocks import FakeElevenLabs
 from tests.mocks.search_mocks import mock_quick_search_for_wordform
+from tests.network_guard import no_network  # noqa: F401 (autouse)
 from utils.db_connection import init_db
 from views.flashcard_views import flashcard_views_bp
 from utils.migration_router import ReplaySafeRouter
