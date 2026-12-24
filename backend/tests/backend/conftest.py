@@ -8,6 +8,14 @@ from urllib.parse import urlparse
 # set before `env_config.is_testing()` runs
 os.environ["PYTEST_CURRENT_TEST"] = "1"
 
+# Next, so that it also covers what the imports below do
+from tests.network_guard import (  # noqa: F401 (pytest finds the hooks here)
+    pytest_collection_finish,
+    pytest_runtest_call,
+    pytest_runtest_teardown,
+    pytest_sessionfinish,
+)
+
 import pytest
 from pathlib import Path
 from playhouse.postgres_ext import PostgresqlExtDatabase

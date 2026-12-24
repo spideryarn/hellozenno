@@ -15,9 +15,10 @@ from utils.audio_utils import ensure_audio_data, speech_model
 LIVE_API_KEY = os.environ.get("ELEVENLABS_LIVE_API_KEY", "").strip()
 
 
-pytestmark = pytest.mark.skipif(
-    not LIVE_API_KEY, reason="Set ELEVENLABS_LIVE_API_KEY to run"
-)
+pytestmark = [
+    pytest.mark.uses_network,
+    pytest.mark.skipif(not LIVE_API_KEY, reason="Set ELEVENLABS_LIVE_API_KEY to run"),
+]
 
 
 @pytest.mark.parametrize("voice_name", ELEVENLABS_VOICE_POOL)
