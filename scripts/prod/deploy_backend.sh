@@ -137,11 +137,9 @@ else
     fi
 
     echo "Deploying API to Vercel production..."
-    DEPLOY_CMD="vercel --prod $ENV_ARGS"
+    DEPLOY_CMD="vercel --prod --skip-domain $ENV_ARGS"
     DEPLOY_OUTPUT=$(eval $DEPLOY_CMD)
-    
-    # Extract the deployment URL from the output for logging
-    DEPLOYMENT_URL=$(echo "$DEPLOY_OUTPUT" | grep -o 'https://[^ ]*\.vercel\.app' | head -1)
+    go_live "$DEPLOY_OUTPUT" https://api.hellozenno.com
     
     "$PROJECT_ROOT/scripts/prod/check_health.sh"
 

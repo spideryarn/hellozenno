@@ -2,7 +2,10 @@
 # The whole production release in one command. It notes which deployments are live, runs deploy.sh,
 # checks the live site, then says what is live now and how to roll it back.
 #
-#     ./scripts/prod/release.sh [--skip-paid-check]
+#     ./scripts/prod/release.sh [--skip-paid-check | --frontend-only]
+#
+# --frontend-only leaves the API and the database as they are: to finish a release that deployed only
+# the API, or to fix only the frontend.
 #
 # Works from any folder, and never waits for an answer. Before the first run, and if it is cut off,
 # see docs/plans/261224a_release_runbook.md.
@@ -16,10 +19,14 @@ if [ "$1" = "--logging-to" ]; then # only this script uses this, to call itself
     RELEASE_LOG=$2
     shift 2
 fi
-if [ $# -gt 0 ] && [ "$*" != "--skip-paid-check" ]; then
-    echo "Usage: ./scripts/prod/release.sh [--skip-paid-check]"
-    exit 1
-fi
+case "$*" in
+    "" | --skip-paid-check) FRONTEND_ONLY=false ;;
+    --frontend-only) FRONTEND_ONLY=true ;;
+    *)
+        echo "Usage: ./scripts/prod/release.sh [--skip-paid-check | --frontend-only]"
+        exit 1
+        ;;
+esac
 
 OUT_DIR="${BACKUP_DIR:-backup}"
 mkdir -p "$OUT_DIR"
@@ -59,23 +66,9 @@ if ! python -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/
 fi
 
 step "1 of 4: Checking this checkout, and what is live now"
-./scripts/prod/check_ready.sh
+./scripts/prod/check_ready.sh --skip-build # deploy.sh checks the build
 
-# The team that owns the project, as the Vercel CLI may be set to another one
-team() {
-    python -c 'import json, sys; print(json.load(open(sys.argv[1]))["orgId"])' "$1/.vercel/project.json"
-}
-
-# Prints the ID of the deployment that serves a site. On failure, prints what Vercel said to stderr.
-live_id() {
-    local details id
-    details=$(vercel inspect "$2" --scope "$(team "$1")" 2>&1) || { echo "$details" >&2; return 1; }
-    id=$(echo "$details" | grep -oE 'dpl_[A-Za-z0-9]+' | head -1)
-    [ -n "$id" ] || { echo "$details" >&2; return 1; }
-    echo "$id"
-}
-
-if ! OLD_API=$(live_id backend "$API_URL") || ! OLD_SITE=$(live_id frontend "$SITE_URL"); then
+if ! OLD_API=$(deployment_id backend "$API_URL") || ! OLD_SITE=$(deployment_id frontend "$SITE_URL"); then
     echo_error "Couldn't look up what is live. Nothing has been changed."
     echo "If Vercel says you aren't logged in, Greg needs to run: vercel login"
     exit 1
@@ -87,23 +80,23 @@ fi
 if [ ! -f "$RECORD" ]; then
     echo "$OLD_API $OLD_SITE" > "$RECORD.partial"
     mv "$RECORD.partial" "$RECORD"
-elif [ "$(cat "$RECORD")" != "$OLD_API $OLD_SITE" ]; then
+elif read -r RECORD_API RECORD_SITE < "$RECORD" && [ "$RECORD_SITE" != "$OLD_SITE" ] ||
+    { [ $FRONTEND_ONLY = false ] && [ "$RECORD_API" != "$OLD_API" ]; }; then
     # Deploying a part again would put the version from before out of reach of a rollback
     echo_error "An earlier run of this release got part way, so this one has changed nothing."
     echo "Live before the release: $(cat "$RECORD")"
     echo "Live now:                $OLD_API $OLD_SITE"
     echo "If only the first of the two has changed, finish with:"
-    echo "  cd $PWD && source .venv/bin/activate && ./scripts/prod/check_health.sh && ./scripts/prod/deploy_frontend.sh"
-    echo "Then run: python3 scripts/prod/check_live_site.py"
+    printf '  BACKUP_DIR=%q %q --frontend-only\n' "$OUT_DIR" "$SCRIPT"
     echo "To roll back instead, see docs/plans/261224a_release_runbook.md"
     exit 1
 fi
-echo "Before this release, the API was $OLD_API and the frontend was $OLD_SITE"
+echo "Live now: the API is $OLD_API and the frontend is $OLD_SITE"
 
 # Says whether one part has changed. Fails unless it has.
 report_part() {
     local new
-    if ! new=$(live_id "$2" "$3" 2>/dev/null); then
+    if ! new=$(deployment_id "$2" "$3" 2>/dev/null); then
         echo_warning "$1: couldn't look it up, so it may or may not have changed"
         return 1
     elif [ "$new" = "$4" ]; then
@@ -121,15 +114,19 @@ report() {
     set +e
     step "Result"
     echo "To roll back, if a part below is new and is at fault:"
-    echo "  API:      (cd $PWD/backend && vercel rollback $OLD_API --scope $(team backend))"
-    echo "  Frontend: (cd $PWD/frontend && vercel rollback $OLD_SITE --scope $(team frontend))"
+    if [ $FRONTEND_ONLY = false ]; then
+        echo "  API:      (cd $PWD/backend && vercel rollback $OLD_API --scope $(vercel_team backend))"
+    fi
+    echo "  Frontend: (cd $PWD/frontend && vercel rollback $OLD_SITE --scope $(vercel_team frontend))"
     echo
-    report_part "API" backend "$API_URL" "$OLD_API" || changed=false
+    if [ $FRONTEND_ONLY = false ]; then
+        report_part "API" backend "$API_URL" "$OLD_API" || changed=false
+    fi
     report_part "Frontend" frontend "$SITE_URL" "$OLD_SITE" || changed=false
     if [ $status -eq 0 ] && [ $changed = true ]; then
         echo_success "Released, and the live site passed its checks"
     else
-        [ $status -ne 0 ] || PROBLEM="The checks passed, but not every part is confirmed as new"
+        [ $status -ne 0 ] || PROBLEM="The checks passed, but not everything is confirmed as new"
         echo_error "$PROBLEM"
         echo "A build that had already started can still go live, so look again before you do more."
         echo "What to do next is in docs/plans/261224a_release_runbook.md, under Deploy."
@@ -145,6 +142,10 @@ step "2 of 4: Deploying. The two Vercel builds can each take several minutes, wi
 PROBLEM="deploy.sh stopped. The reason is above"
 ./scripts/prod/deploy.sh "$@"
 step "3 of 4: Checking the live site"
-PROBLEM="Both parts were deployed, but the live site failed a check"
-python scripts/prod/check_live_site.py
-step "4 of 4: Checking that both parts are new"
+PROBLEM="The deploy finished, but the live site failed a check"
+if [ $FRONTEND_ONLY = true ]; then
+    python scripts/prod/check_live_site.py --any-api
+else
+    python scripts/prod/check_live_site.py
+fi
+step "4 of 4: Checking that what was deployed is live"

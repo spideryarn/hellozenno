@@ -1,9 +1,10 @@
 """Error handling utilities for safe error responses."""
 
+from anthropic import APIConnectionError, APIStatusError
 from flask import jsonify, make_response, request
 from loguru import logger
 from playhouse.pool import MaxConnectionsExceeded
-from utils.exceptions import DatabaseOverloadedError
+from utils.exceptions import DatabaseOverloadedError, UserFacingError
 
 
 GENERIC_ERROR_MESSAGE = "An internal error occurred. Please try again later."
@@ -19,6 +20,19 @@ def safe_error_message(
     """
     logger.exception(f"{context}: {error}" if context else str(error))
     return user_message
+
+
+def generation_error_message(error: Exception, context: str) -> str:
+    """Like safe_error_message(), but says why the AI service failed, where we know."""
+    message = GENERIC_ERROR_MESSAGE
+    if isinstance(error, UserFacingError):
+        message = error.user_message
+    elif isinstance(error, APIConnectionError) or (
+        isinstance(error, APIStatusError)
+        and (error.status_code == 429 or error.status_code >= 500)
+    ):
+        message = "The AI service is busy or can't be reached. Please try again in a few minutes."
+    return safe_error_message(error, context, message)
 
 
 # How long to tell a caller to wait out a pool-exhaustion burst. Matches the pool's

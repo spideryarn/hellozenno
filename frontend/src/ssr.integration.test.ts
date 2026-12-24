@@ -412,6 +412,25 @@ describe('redirects', { timeout: 60_000 }, () => {
 		}
 	});
 
+	it.each([
+		[0, false],
+		[2, true]
+	])('offers flashcards for a folder with %i words: %s', async (lemma_count, offered) => {
+		answers['GET /api/lang/el/flashcards/landing'] = {
+			status: 200,
+			body: {
+				target_language_code: 'el',
+				language_name: 'Greek',
+				sourcefile: null,
+				sourcedir: { slug: 'x', name: 'X' },
+				lemma_count
+			}
+		};
+		const html = await (await get('/language/el/flashcards?sourcedir=x')).text();
+		expect(html.includes('Start Flashcards')).toBe(offered);
+		expect(html.includes('no words to practice here yet')).toBe(!offered);
+	});
+
 	// What the browser asks for when the reader clicks a link. `invalidated` has a digit for each
 	// layout and one for the page: 0 for what the browser already has
 	const data = async (path: string, invalidated: string, cookie: string) => {
@@ -431,12 +450,12 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(JSON.stringify(answer.nodes[1])).toContain('"/admin"');
 	});
 
-	it('has no link that fetches a page for signed-in readers before it is clicked', async () => {
+	it('has no link that fetches a page before it is clicked', async () => {
 		answers['GET /api/admin/whoami'] = { status: 200, body: { is_admin: true } };
 		const cookie = cookieHeader(makeSession(3600, 'admin'));
 		for (const path of ['/about', '/admin', '/admin/users']) {
 			const { document } = new JSDOM(await (await get(path, { cookie })).text()).window;
-			const links = [...document.querySelectorAll('a[href^="/admin"], a[href="/auth/profile"]')];
+			const links = [...document.querySelectorAll('a[href]')];
 			expect(links.length).toBeGreaterThan(0);
 			for (const link of links) {
 				// SvelteKit goes by the nearest element that has the attribute
@@ -469,6 +488,25 @@ describe('redirects', { timeout: 60_000 }, () => {
 		expect(await location('/language/el/wordform/α?q=ά#top')).toBe(
 			'/language/el/wordform/%CE%B1?q=%CE%AC#top'
 		);
+	});
+
+	it('goes back to the same search or word after login', async () => {
+		const cookie = cookieHeader(makeSession(3600, 'reader'));
+		answers['GET /api/lang/el/search'] = { status: 200, body: { target_language_name: 'Greek' } };
+		const word = encodeURIComponent('a&b?#+ά');
+		answers[`GET /api/lang/word/el/wordform/${word}`] = {
+			status: 401,
+			body: { authentication_required_for_generation: true }
+		};
+		for (const path of [`/language/el/search?q=${word}`, `/language/el/wordform/${word}`]) {
+			const { document } = new JSDOM(await (await get(path)).text()).window;
+			const links = [...document.querySelectorAll('a[href^="/auth?next="]')];
+			expect(links.length).toBeGreaterThan(1); // One is at the top of every page
+			for (const link of links) {
+				const response = await get(link.getAttribute('href')!, { cookie });
+				expect(response.headers.get('location')).toBe(path);
+			}
+		}
 	});
 
 	it('gives the login form the same destination', async () => {
